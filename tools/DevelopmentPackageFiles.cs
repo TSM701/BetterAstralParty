@@ -47,7 +47,6 @@ namespace BetterAstralParty.Packaging
             catch { lease.Dispose(); throw; }
         }
         public string SourceHash(string relative) { return _sources[relative].Hash; }
-        public string SourceIdentity(string relative) { return _sources[relative].Lease.Identity.Text; }
         // The caller cannot mutate the captured private bytes used by CopySource.
         public byte[] ReviewBytes(string relative) { return (byte[])_sources[relative].Bytes.Clone(); }
         public string CreateOutput(string relative)

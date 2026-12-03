@@ -81,7 +81,7 @@ internal sealed class AutomaticUpdates : IDisposable {
     private void Set(AutomaticUpdateStatus status) {
         // After a commit the next launch runs the new version; later refreshes in this session must not
         // re-offer a switch or download against the old running image.
-        if (Status == AutomaticUpdateStatus.Committed && status != AutomaticUpdateStatus.NotConfigured) return;
+        if (Status == AutomaticUpdateStatus.Committed && !_disposed) return;
         if (Status != status) { Status = status; Revision++; }
         if (status is AutomaticUpdateStatus.Idle or AutomaticUpdateStatus.NotConfigured or AutomaticUpdateStatus.CheckingInstallation or AutomaticUpdateStatus.TransitionRequired or AutomaticUpdateStatus.MissingAssets) {
             _diagnosticAttempt=default;_diagnosticAttemptTarget=null;
@@ -156,7 +156,10 @@ internal sealed class AutomaticUpdates : IDisposable {
         }
         if (AutoDownload == download && ApplyAfterExit == apply) return;
         var stop = AutoDownload && !download && !Applying || ApplyAfterExit && !apply && Status == AutomaticUpdateStatus.Queued;
+        var resume = download && !AutoDownload && _request?.Context.Transition == null;
         AutoDownload = download; ApplyAfterExit = apply; Revision++;
+        // Turning downloads back on undoes the cancel that turning them off made; a cancelled channel switch needs its approval again.
+        if (resume) { _autoSeen = ""; if (Status == AutomaticUpdateStatus.Cancelled) Set(AutomaticUpdateStatus.Idle); else if (Status == AutomaticUpdateStatus.Cancelling) _contextAfterCancel = true; }
         if (stop) { _explicitTransition = null; _applyOnce = false; Retire(); Set(Configured ? _cancel != null ? AutomaticUpdateStatus.Cancelling : AutomaticUpdateStatus.Cancelled : AutomaticUpdateStatus.NotConfigured); }
     }
     // A switched channel with no eligible target waits instead of asking for a review that cannot start.

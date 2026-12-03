@@ -53,7 +53,7 @@ internal static class ShopBulkUi
         internal readonly Queue<(int Id, int Price)> Items = new();
         internal readonly HashSet<int> Ids = new(), DoneIds = new();
         internal int Count, Done, Spent, Current = -1, CurrentPrice;
-        internal bool Free, FromCard, Stop, Bad; internal RuntimeObject? Reply; internal string Result = "";
+        internal bool Free, FromCard, Stop, Bad; internal RuntimeObject? Reply, Sent; internal string Result = "";
     }
 
     // The screen's own button look (its 갱신 and 방 생성): a gray rim, a thick black outline, a flat fill and the shop title's
@@ -254,8 +254,11 @@ internal static class ShopBulkUi
         if (batch.Reply != null)
         {
             if (!batch.Reply.Field<bool>("isCompleted")) return;
-            var failed = batch.Reply.Field<bool>("isTimeOut") || batch.Reply.Field<int>("errId") != 0;
-            Plugin.Diagnostics.Write(FormattableString.Invariant($"shopBulk.reply err={batch.Reply.Field<int>("errId")}; timeout={batch.Reply.Field<bool>("isTimeOut")}"));
+            // A lost connection only marks the request completed (RPCMsgManager.SetRpcActionConnectFailed); an answer puts its own
+            // frame in place of the one sent.
+            var lost = batch.Reply.FieldPointer("frame") == batch.Sent?.Pointer;
+            var failed = lost || batch.Reply.Field<bool>("isTimeOut") || batch.Reply.Field<int>("errId") != 0;
+            Plugin.Diagnostics.Write(FormattableString.Invariant($"shopBulk.reply err={batch.Reply.Field<int>("errId")}; timeout={batch.Reply.Field<bool>("isTimeOut")}; lost={lost}"));
             batch.Reply = null;
             _readAt = 0;
             if (failed) { batch.Current = -1; Finish(batch, "failed"); return; }
@@ -272,7 +275,7 @@ internal static class ShopBulkUi
             if (_coins < price) { Finish(batch, "failed"); return; }
             batch.Reply = logic.Get("store")!.Call("RequestMallBuy", StarShopTab, id, 1, 0, 0)
                 ?? throw new InvalidOperationException("StoreLogic.RequestMallBuy returned no result");
-            batch.Current = id; batch.CurrentPrice = price;
+            batch.Current = id; batch.CurrentPrice = price; batch.Sent = batch.Reply.Field("frame");
             _coins -= price;
             Plugin.Diagnostics.Write(FormattableString.Invariant($"shopBulk.buy goods={id}; price={price}"));
             return;

@@ -12,7 +12,6 @@
     <Compile Include="../../src/ReleaseFeedTransport.cs" Link="ReleaseFeedTransport.cs" />
     <Compile Include="../../src/UpdateDownload.cs" Link="UpdateDownload.cs" />
     <Compile Include="../../src/Observability/*.cs" />
-    <Compile Include="../../diagnostics/MinimalDiagnosticProjection.cs" />
     <Compile Include="../../updater/*.cs" Exclude="../../updater/UpdateHelperProgram.cs" />
     <Reference Include="SemanticVersioning"><HintPath>../../.deps/bepinex/BepInEx/core/SemanticVersioning.dll</HintPath></Reference>
   </ItemGroup>

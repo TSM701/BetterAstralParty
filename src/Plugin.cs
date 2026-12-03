@@ -11,7 +11,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string Guid = "kr.betterastralparty.mod";
     public const string Name = "BetterAstralParty";
-    public const string Version = "2026.11.4-dev.9";
+    public const string Version = "2026.12.0-dev.1";
     public const int InstallBundleProtocol = 1;
     public const string UpdateProtocol = "5";
     public const string SettingsSchema = "1";
@@ -108,24 +108,6 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<bool> ApplyAfterExit { get; private set; } = null!;
     private static UpdatePreferencesBridge? _updatePreferences;
     internal static void PollUpdatePreferences() => _updatePreferences?.Poll(Automatic);
-    private static bool _channelAdoptionChecked;
-    // Once per session after installation inspection: a switch confirmed in the emergency window becomes the saved channel.
-    internal static void AdoptConfirmedChannel()
-    {
-        var snapshot = Automatic.Snapshot;
-        if (_channelAdoptionChecked || Automatic.Status == AutomaticUpdateStatus.CheckingInstallation || snapshot.InstalledChannel.Length == 0 || snapshot.InstalledVersion.Length == 0) return;
-        _channelAdoptionChecked = true;
-        try {
-            using var fence = new Updating.WindowsFileFence(System.IO.Path.GetDirectoryName(Paths.BepInExRootPath)!);
-            if (!Updating.ChannelTransitionIntent.ReadAdoption(fence, out var channel, out var version)) return;
-            var applied = channel.Length != 0 && channel == snapshot.InstalledChannel && version == snapshot.InstalledVersion;
-            // Unresolved update work may still apply the switch; keep the marker until it settles.
-            if (!applied && Automatic.Status is AutomaticUpdateStatus.RecoveryRequired or AutomaticUpdateStatus.FaultDisabled or AutomaticUpdateStatus.FaultStorageFailed) return;
-            if (applied && UpdateChannel.Value != channel) UpdateChannel.Value = channel;
-            Updating.ChannelTransitionIntent.RemoveAdoption(fence);
-            Logger.LogInfo(applied ? "[Update channel] Saved the channel confirmed in the emergency update window: " + channel : "[Update channel] Discarded an emergency channel choice that was not applied.");
-        } catch (Exception ex) { Logger.LogWarning("[Update channel] Emergency channel choice could not be applied: " + ex.GetType().Name); }
-    }
     internal static AutomaticUpdates Automatic { get; private set; } = new(Updating.UpdateDownloads.Production());
     internal static ReleaseUpdates Updates { get; } = ReleaseUpdates.Production(Version, ReleaseChannel.Stable);
     internal static PrivateReleaseSession? UpdateSession { get; private set; }
@@ -201,7 +183,7 @@ public sealed class Plugin : BasePlugin
         Settings = Config;
         try
         {
-            // Only a missing game-side file is restored, so existing settings are never overwritten.
+            // Only a missing or blank game-side file is restored, so existing settings are never overwritten.
             if (SettingsBackup.RestoreIfMissing(Config.ConfigFilePath, SettingsBackup.Folder))
             {
                 Config.Reload();

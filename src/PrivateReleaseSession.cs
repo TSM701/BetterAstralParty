@@ -53,8 +53,7 @@ internal sealed class MemoryReleaseAuthentication : IReleaseAuthentication, IDis
         if (uri.AbsolutePath == "/repos/TSM701/BetterAstralPartyBeta" && uri.Query.Length == 0) return true;
         const string prefix = "/repos/TSM701/BetterAstralPartyBeta/releases";
         if (uri.AbsolutePath == prefix)
-            return uri.Query == "?per_page=100" || Regex.IsMatch(uri.Query,
-                @"\A\?(?:per_page=100&page=[1-9][0-9]{0,5}|page=[1-9][0-9]{0,5}&per_page=100)\z", RegexOptions.CultureInvariant);
+            return uri.Query == "?per_page=30";
         return uri.Query.Length == 0 && Regex.IsMatch(uri.AbsolutePath,
             @"\A/repos/TSM701/BetterAstralPartyBeta/releases/assets/[1-9][0-9]{0,18}\z", RegexOptions.CultureInvariant);
     }

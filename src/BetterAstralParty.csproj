@@ -20,7 +20,6 @@
       <Private>false</Private>
     </Reference>
     <Compile Include="..\diagnostics\DiagnosticBundle.cs" Link="Diagnostics\DiagnosticBundle.cs" />
-    <Compile Include="..\diagnostics\MinimalDiagnosticProjection.cs" Link="Diagnostics\MinimalDiagnosticProjection.cs" />
     <!-- Development-only trace helper never ships in the plugin. -->
     <Compile Remove="SettingsTraceProbe.cs" />
     <Compile Include="..\updater\ReleaseFeedPolicy.cs" Link="Updating\ReleaseFeedPolicy.cs" />
@@ -50,6 +49,7 @@
     <Compile Include="..\updater\OrdinaryInstallRecovery.cs" Link="Updating\OrdinaryInstallRecovery.cs" />
     <Compile Include="..\updater\UpdateRecovery.cs" Link="Updating\UpdateRecovery.cs" />
     <Compile Include="..\updater\UpdateRetention.cs" Link="Updating\UpdateRetention.cs" />
+    <Compile Include="..\updater\MovedGame.cs" Link="Updating\MovedGame.cs" />
     <Compile Include="..\updater\UpdateFaults.cs" Link="Updating\UpdateFaults.cs" />
     <Reference Include="SemanticVersioning">
       <HintPath>$(BepInExRoot)\BepInEx\core\SemanticVersioning.dll</HintPath>

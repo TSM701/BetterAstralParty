@@ -243,7 +243,7 @@ internal static class DeveloperBootstrap
         foreach (var folder in new[] { "developer-tools", "updater", "src/Observability" })
             foreach (var path in Directory.GetFiles(Path.Combine(root, folder), "*.cs")) paths.Add(path);
         foreach (var relative in new[] { "developer-tools/BetterAstralParty.Developer.csproj", "tools/DevelopmentPackageFiles.cs",
-            "tools/GaPackageContract.cs", "tools/SignLocalInstall.cs", "tools/SignRelease.cs", "diagnostics/MinimalDiagnosticProjection.cs",
+            "tools/GaPackageContract.cs", "tools/SignLocalInstall.cs", "tools/SignRelease.cs",
             ".deps/bepinex/BepInEx/core/Mono.Cecil.dll", "NuGet.Config", "Directory.Build.props", "global.json" })
             paths.Add(Path.GetFullPath(Path.Combine(root, relative)));
         return new List<string>(paths).ToArray();

@@ -49,12 +49,12 @@ internal static class RuntimeHealthFixture {
     Check(newActions.All(action=>actionRows.Contains(action.ToString())),"actual typed writer, fenced store and diagnostic ZIP preserve all sixteen current bounded settings actions");
     Check(updateStates.All(state=>stateRows.Contains(state.ToString())),"actual typed writer, fenced store and diagnostic ZIP preserve bounded compatibility update states");
     var currentRecords=first.JsonLines.Split('\n').Where(line=>line.Length>0).ToArray();
-    Check(currentRecords.All(line=>OwnedDiagnosticRecord.Inspect(line,out _,out _,out _)),"owned record parser accepts the actual writer-to-ZIP action and update-state closure");
+    Check(currentRecords.All(line=>MinimalDiagnosticProjection.Inspect(line,out _,out _,out _)),"owned record parser accepts the actual writer-to-ZIP action and update-state closure");
     Check(settingsPhases.Length==21&&settingsPhases.All(phase=>currentRecords.Any(line=>line.Contains("\"phase\":\""+phase+"\"",StringComparison.Ordinal))),"detailed-OFF settings creation checkpoints survive actual background writer, fenced store and ZIP projection");
     var settingsRecord=currentRecords.First(line=>line.Contains("\"phase\":\"SettingsModal\"",StringComparison.Ordinal));
-    Check(!OwnedDiagnosticRecord.TryProject(settingsRecord.Replace("\"SettingsModal\"","\"FAKE_PRIVATE_PHASE\"",StringComparison.Ordinal),out _),"settings checkpoint allowlist still rejects arbitrary phase strings");
+    Check(!MinimalDiagnosticProjection.TryProject(settingsRecord.Replace("\"SettingsModal\"","\"FAKE_PRIVATE_PHASE\"",StringComparison.Ordinal),out _),"settings checkpoint allowlist still rejects arbitrary phase strings");
     var actionRecord=currentRecords.First(line=>line.Contains("\"ui_action\":\"FieldZoom\"",StringComparison.Ordinal));var stateRecord=currentRecords.First(line=>line.Contains("\"update_state\":\"NoCompatibleUpdate\"",StringComparison.Ordinal));
-    Check(!OwnedDiagnosticRecord.TryProject(actionRecord.Replace("\"FieldZoom\"","\"FAKE_UNKNOWN_ACTION\"",StringComparison.Ordinal),out _)&&!OwnedDiagnosticRecord.TryProject(stateRecord.Replace("\"NoCompatibleUpdate\"","\"FAKE_UNKNOWN_STATE\"",StringComparison.Ordinal),out _),"owned action/state additions do not accept unknown strings");
+    Check(!MinimalDiagnosticProjection.TryProject(actionRecord.Replace("\"FieldZoom\"","\"FAKE_UNKNOWN_ACTION\"",StringComparison.Ordinal),out _)&&!MinimalDiagnosticProjection.TryProject(stateRecord.Replace("\"NoCompatibleUpdate\"","\"FAKE_UNKNOWN_STATE\"",StringComparison.Ordinal),out _),"owned action/state additions do not accept unknown strings");
     Check(live.GetProperty("helper").GetProperty("availability").GetString()=="unavailable"&&live.GetProperty("installer").GetProperty("availability").GetString()=="unavailable","separate process live health remains unavailable");
     var second=Collect(root,"second",Health(runtime));using(second.Summary)Check(second.Summary.RootElement.GetProperty("liveHostHealth").GetProperty("runtime").GetProperty("processSession").GetString()!=alias,"new bundle refreshes health/event session aliases");
    }
@@ -90,7 +90,7 @@ internal static class RuntimeHealthFixture {
     Check(records.All(row=>row.GetProperty("mod_version").GetString()==localVersion)&&records.Any(row=>row.GetProperty("target_version").GetString()==localVersion),"reopened local mod and target versions survive previous/current ZIP streams");
     Check(records.Any(row=>row.GetProperty("kind").GetString()=="PreviousSession"&&row.GetProperty("outcome").GetString()=="Completed"),"local-version reopen retains verified completed prior-session outcome");
     var record=result.JsonLines.Split('\n').First(line=>line.Length>0);
-    foreach(var invalid in new[]{"1.3.0-rc.3.local.0","1.3.0-rc.3.local.1000000","v1.3.0-rc.3.local.6","FAKE_PRIVATE_VERSION"}) Check(!OwnedDiagnosticRecord.TryProject(record.Replace(localVersion,invalid,StringComparison.Ordinal),out _),"owned record version rejects uncontrolled value: "+invalid);
+    foreach(var invalid in new[]{"1.3.0-rc.3.local.0","1.3.0-rc.3.local.1000000","v1.3.0-rc.3.local.6","FAKE_PRIVATE_VERSION"}) Check(!MinimalDiagnosticProjection.TryProject(record.Replace(localVersion,invalid,StringComparison.Ordinal),out _),"owned record version rejects uncontrolled value: "+invalid);
    }
   }
   var absent=Collect(root,"unavailable",null);using(absent.Summary){

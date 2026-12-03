@@ -10,6 +10,6 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="../diagnostics/DiagnosticBundle.cs" Link="DiagnosticBundle.cs" />
-    <Compile Include="../diagnostics/MinimalDiagnosticProjection.cs" Link="MinimalDiagnosticProjection.cs" />
+    <Compile Include="../src/Observability/MinimalDiagnosticProjection.cs" Link="MinimalDiagnosticProjection.cs" />
   </ItemGroup>
 </Project>

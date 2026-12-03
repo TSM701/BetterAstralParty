@@ -10,7 +10,7 @@ internal static partial class TestCommands
     private static (string[] Packages,string PublicPins) PrepareMaintenancePackages(DevContext context, string stage, Action<string> pin)
     {
         Directory.CreateDirectory(stage);
-        var sources = new[] { "tools/SetupHost.cs", "tools/GameCompatibility.cs", "tools/GaPackageContract.cs", "src/ReleaseHttpClient.cs", "src/WindowsReleaseCredentialStore.cs", "diagnostics/MinimalDiagnosticProjection.cs", "focus-tests/native-maintenance-integration/FixtureEntry.cs", "focus-tests/native-maintenance-integration/EmergencyFixture.cs" }
+        var sources = new[] { "tools/SetupHost.cs", "tools/GameCompatibility.cs", "tools/GaPackageContract.cs", "src/ReleaseHttpClient.cs", "src/WindowsReleaseCredentialStore.cs", "focus-tests/native-maintenance-integration/FixtureEntry.cs", "focus-tests/native-maintenance-integration/EmergencyFixture.cs" }
             .Concat(Directory.EnumerateFiles(Path.Combine(context.Root,"tools"),"Native*.cs").Select(path=>Path.GetRelativePath(context.Root,path)))
             .Concat(UpdateSources(context).Where(path=>!path.EndsWith("ProductionUpdateKeys.cs",StringComparison.Ordinal))).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         foreach(var source in sources) pin(Path.Combine(context.Root,source)); pin(Path.Combine(context.Root,"updater/ProductionUpdateKeys.cs"));

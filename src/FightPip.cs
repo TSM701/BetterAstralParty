@@ -597,7 +597,7 @@ internal static class FightPip
                 if (Grow < 1f) Cards();
                 Hud(Grow < 1f, context.Scene?.Field("MarkManager")?.Get<bool>("IsActive") == true, NoOwnAction(context.Logic));
             }
-            else { _cards?.Hold(null); _skill?.Hold(null); _move?.Hold(null); }
+            else { _cards?.Hold(null, closed: true); _skill?.Hold(null); _move?.Hold(null); }
             if (Grow < 1f && !Closing) { FadeBubbles(root, Frame.Hit); RaiseLandTip(root, Window); }
             else { RestoreBubbles(); RestoreLandTip(); }
             HoldsEsc = Expanded && !Closing;
@@ -964,23 +964,20 @@ internal static class FightPip
             return self is > 0 && turn is long current && current != self;
         }
 
-        // One object's touchable: held to a value or given back (null). A value other than the one this set is the game's.
+        // One object's touchable: held to a value or given back (null).
         private sealed class Clickable
         {
             private readonly RuntimeObject _item;
-            private bool _kept;
-            private bool? _set;
-            private Clickable(RuntimeObject item) { _item = item; _kept = item.Get<bool>("touchable"); }
+            private readonly FightPipLayout.Held _held;
+            private Clickable(RuntimeObject item) { _item = item; _held = new(item.Get<bool>("touchable")); }
             internal static Clickable? Of(RuntimeObject? item) => item == null ? null : new Clickable(item);
 
-            internal void Hold(bool? value)
+            internal void Hold(bool? value, bool closed = false)
             {
                 if (_item.Get<bool>("isDisposed")) return;
                 var current = _item.Get<bool>("touchable");
-                if (_set != current) _kept = current;
-                var want = value ?? _kept;
+                var want = _held.Next(current, value, closed);
                 if (current != want) _item.Set("touchable", want);
-                _set = value == null ? null : want;
             }
         }
 
@@ -1042,7 +1039,7 @@ internal static class FightPip
                     var kept = Mirror(i);
                     panel.Call("SetScale", kept, kept);
                 }
-                _cards?.Hold(null); _skill?.Hold(null); _move?.Hold(null);
+                _cards?.Hold(null, closed); _skill?.Hold(null); _move?.Hold(null);
             });
             Step("corner", () => GameUi.Dispose(_corner));
             return failed;

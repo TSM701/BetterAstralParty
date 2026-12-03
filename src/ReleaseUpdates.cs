@@ -60,9 +60,9 @@ internal sealed record ReleaseUpdateResult(ReleaseUpdateStatus Status, ReleaseUp
 // Main-thread-owned state; workers return immutable results and private page snapshots only.
 internal sealed class ReleaseUpdates : IDisposable
 {
-    internal const int MaxBytes = 1024 * 1024, MaxPages = 4, MaxNotes = 4096;
-    private sealed record Page(byte[] Body, string? ETag, Uri? Next);
-    private sealed record Scan(ReleaseUpdateResult Result, Dictionary<string, Page>? Pages = null);
+    internal const int MaxBytes = 1024 * 1024, MaxNotes = 4096;
+    private sealed record Page(byte[] Body, string? ETag);
+    private sealed record Scan(ReleaseUpdateResult Result, Page? Page = null);
     private sealed record Pending(Task<Scan> Task, CancellationTokenSource Cancellation, int Generation, string Identity);
     private sealed class CheckFailure : Exception
     {
@@ -80,7 +80,7 @@ internal sealed class ReleaseUpdates : IDisposable
     private HttpClient? _ownedClient;
     private IReleaseAuthentication? _authentication;
     private string _identity = "";
-    private Dictionary<string, Page> _pages = new(StringComparer.Ordinal);
+    private Page? _page;
     private Pending? _pending;
     private ReleaseUpdateResult? _lastSuccess;
     private readonly Dictionary<ReleaseChannel, DateTimeOffset> _lastStarted = new();
@@ -125,6 +125,9 @@ internal sealed class ReleaseUpdates : IDisposable
         && release.ReleaseId == current.ReleaseId && release.ZipAssetId == current.ZipAssetId
         && release.DescriptorAssetId == current.DescriptorAssetId && release.SignatureAssetId == current.SignatureAssetId;
 
+    // Only the newest 30: each release adds about 14 KB, so the whole list would outgrow MaxBytes and stop every check.
+    private static Uri ListEndpoint(string repository) => new("https://api.github.com/repos/" + repository + "/releases?per_page=30");
+
     internal ReleaseUpdates(string current, string repository, HttpClient? client = null,
         IReleaseAuthentication? authentication = null, TimeSpan? timeout = null)
     {
@@ -132,7 +135,7 @@ internal sealed class ReleaseUpdates : IDisposable
         if (!Regex.IsMatch(repository, @"\A[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}\z"))
             throw new ArgumentException("Invalid repository", nameof(repository));
         _current = current; _repository = repository;
-        _endpoint = new Uri("https://api.github.com/repos/" + repository + "/releases?per_page=100");
+        _endpoint = ListEndpoint(repository);
         _timeout = timeout ?? TimeSpan.FromSeconds(15);
         Configure(client, authentication);
     }
@@ -194,11 +197,11 @@ internal sealed class ReleaseUpdates : IDisposable
         if (Channel == channel) return;
         Channel = channel; Clear();
         if (_feed != null) { _feed = ReleaseFeedPolicy.For(channel.ToString()); _repository = _feed.Repository;
-            _endpoint = new Uri("https://api.github.com/repos/" + _repository + "/releases?per_page=100"); _identity = AuthIdentity; }
+            _endpoint = ListEndpoint(_repository); _identity = AuthIdentity; }
         _channelRefresh = true;
         if (_channelCache.TryGetValue(channel, out var cached) && cached.Identity == _identity)
         {
-            _pages = new(cached.Scan.Pages!, StringComparer.Ordinal);
+            _page = cached.Scan.Page;
             _lastSuccess = cached.Scan.Result with { Release = cached.Scan.Result.Release is { } release ? release with { Generation = _generation } : null };
         }
         SyncBackoff();
@@ -218,7 +221,7 @@ internal sealed class ReleaseUpdates : IDisposable
     }
     private void Clear()
     {
-        StopPending(); _pages = new(StringComparer.Ordinal); _lastSuccess = null;
+        StopPending(); _page = null; _lastSuccess = null;
         NotificationVersion = null; _autoDue = true; _transitionScan = _channelRefresh = false;
         // Per-channel cooldown survives account/provider changes; server/IP backoff remains shared.
     }
@@ -282,14 +285,14 @@ internal sealed class ReleaseUpdates : IDisposable
         }
         var cancellation = new CancellationTokenSource(_timeout);
         var token = cancellation.Token;
-        var pages = new Dictionary<string, Page>(_pages, StringComparer.Ordinal);
+        var page = _page;
         var client = _client!; var authentication = _feed is { RequiresAuthentication: false } ? null : _authentication;
         var feed = _feed; var repository = _repository; var endpoint = _endpoint; var generation = _generation;
         var transitionScan = _transitionScan || feed != null && _installedChannel != null && _installedChannel != feed.Channel;
         var channel = Channel; var identity = _identity; var installedChannel = _installedChannel;
         _channelCache.Remove(Channel); // An interrupted newer scan must not resurrect an older success as current.
         _lastStarted[Channel] = now; _autoDue = false; _transitionScan = _channelRefresh = false;
-        _pending = new(Task.Run(() => ReadAsync(client, authentication, pages, channel, repository, endpoint, feed, generation, transitionScan, installedChannel, now, token)),
+        _pending = new(Task.Run(() => ReadAsync(client, authentication, page, channel, repository, endpoint, feed, generation, transitionScan, installedChannel, now, token)),
             cancellation, _generation, identity);
         Set(new(ReleaseUpdateStatus.Checking));
     }
@@ -307,9 +310,9 @@ internal sealed class ReleaseUpdates : IDisposable
         finally { try { pending.Cancellation.Dispose(); } catch { } }
         if (pending.Generation != _generation || pending.Identity != _identity) return;
         var result = scan.Result;
-        if (scan.Pages != null)
+        if (scan.Page != null)
         {
-            _pages = scan.Pages; _lastSuccess = result; _retryAt = DateTimeOffset.MinValue; SyncBackoff(); Set(result);
+            _page = scan.Page; _lastSuccess = result; _retryAt = DateTimeOffset.MinValue; SyncBackoff(); Set(result);
             if (result.Release?.TransitionCandidate != true) _channelCache[Channel] = (_identity, scan);
             else _channelCache.Remove(Channel);
             // A channel-switch candidate is confirmed in the settings, never announced as a new version (no red point).
@@ -324,7 +327,7 @@ internal sealed class ReleaseUpdates : IDisposable
         {
             _channelCache.Remove(Channel);
             if (result.Status is ReleaseUpdateStatus.NotConfigured or ReleaseUpdateStatus.AuthenticationRequired or ReleaseUpdateStatus.AccessUnavailable)
-            { _pages.Clear(); _lastSuccess = null; NotificationVersion = null; }
+            { _page = null; _lastSuccess = null; NotificationVersion = null; }
             _retryAt = result.RetryAt ?? DateTimeOffset.MinValue; SyncBackoff();
             Set(Failure(result.Status, result.RetryAt));
         }
@@ -352,36 +355,21 @@ internal sealed class ReleaseUpdates : IDisposable
     }
 
     private async Task<Scan> ReadAsync(HttpClient client, IReleaseAuthentication? authentication,
-        Dictionary<string, Page> cached, ReleaseChannel channel, string repository, Uri endpoint, ReleaseFeed? feed, int generation, bool transitionScan, string? installedChannel, DateTimeOffset now, CancellationToken token)
+        Page? cached, ReleaseChannel channel, string repository, Uri endpoint, ReleaseFeed? feed, int generation, bool transitionScan, string? installedChannel, DateTimeOffset now, CancellationToken token)
     {
         var diagnosticOperation = DiagnosticOperation.New();
         DiagnosticHub.Stage(DiagnosticFeature.ReleaseCheck, DiagnosticPhase.ReleaseMetadata, DiagnosticOutcome.Begin, diagnosticOperation);
         try
         {
-            var collected = new List<ReleaseUpdate>();
-            var pages = new Dictionary<string, Page>(StringComparer.Ordinal);
-            var visited = new HashSet<string>(StringComparer.Ordinal);
             if (feed != null) {
                 var proof = await ReadPageAsync(client, authentication, ReleaseFeedTransport.IdentityEndpoint(feed), null,
-                    ReleaseFeedTransport.MaxRepositoryBytes, endpoint, feed, now, token).ConfigureAwait(false);
-                try { ReleaseFeedTransport.VerifyIdentity(proof.Page.Body, feed); }
+                    ReleaseFeedTransport.MaxRepositoryBytes, feed, now, token).ConfigureAwait(false);
+                try { ReleaseFeedTransport.VerifyIdentity(proof.Body, feed); }
                 catch { throw new CheckFailure(ReleaseUpdateStatus.AccessUnavailable); }
             }
-            Uri? next = endpoint;
-            var bytes = 0;
-            while (next != null)
-            {
-                token.ThrowIfCancellationRequested();
-                if (pages.Count >= MaxPages || !visited.Add(next.AbsoluteUri)) throw new CheckFailure(ReleaseUpdateStatus.Incomplete);
-                cached.TryGetValue(next.AbsoluteUri, out var previous);
-                var page = await ReadPageAsync(client, authentication, next, previous, MaxBytes - bytes, endpoint, feed, now, token).ConfigureAwait(false);
-                bytes += page.Page.Body.Length; // Cached pages still count toward the bounded JSON work.
-                if (bytes > MaxBytes) throw new CheckFailure(ReleaseUpdateStatus.Failed);
-                collected.AddRange(Parse(page.Page.Body, repository).Select(release => feed == null ? release : release with
-                    { Repository = feed.Repository, RepositoryId = feed.RepositoryId, FeedChannel = feed.Channel, Generation = generation }));
-                pages.Add(next.AbsoluteUri, page.Page);
-                next = page.Next;
-            }
+            var page = await ReadPageAsync(client, authentication, endpoint, cached, MaxBytes, feed, now, token).ConfigureAwait(false);
+            var collected = Parse(page.Body, repository).Select(release => feed == null ? release : release with
+                { Repository = feed.Repository, RepositoryId = feed.RepositoryId, FeedChannel = feed.Channel, Generation = generation }).ToList();
             token.ThrowIfCancellationRequested();
             var eligible = feed == null ? collected : collected.Where(release => ReleaseFeedPolicy.SupportsAutomaticTarget(release.Version, feed.Channel));
             var release = transitionScan ? Select(eligible, "0.0.0", channel) : Select(eligible, _current, channel);
@@ -390,7 +378,7 @@ internal sealed class ReleaseUpdates : IDisposable
                 release = target.CompareTo(current) == 0 && feed?.Channel is ("Stable" or "PreRelease") && installedChannel is ("Stable" or "PreRelease")
                     ? null : release with { TransitionCandidate = true };
             DiagnosticHub.Stage(DiagnosticFeature.ReleaseCheck, DiagnosticPhase.ReleaseMetadata, DiagnosticOutcome.Completed, diagnosticOperation);
-            return new(new(release == null ? ReleaseUpdateStatus.UpToDate : ReleaseUpdateStatus.Available, release, now), pages);
+            return new(new(release == null ? ReleaseUpdateStatus.UpToDate : ReleaseUpdateStatus.Available, release, now), page);
         }
         catch (CheckFailure failure) { RememberBackoff(failure.RetryAt); DiagnosticHub.Failure(DiagnosticFeature.ReleaseCheck, DiagnosticPhase.ReleaseMetadata, DiagnosticHub.CodeForStatus(failure.Status.ToString()), failure, operation: diagnosticOperation); return new(new(failure.Status, RetryAt: failure.RetryAt)); }
         catch (OperationCanceledException ex) {
@@ -400,8 +388,8 @@ internal sealed class ReleaseUpdates : IDisposable
         }
         catch (Exception ex) { DiagnosticHub.Failure(DiagnosticFeature.ReleaseCheck, DiagnosticPhase.ReleaseMetadata, DiagnosticCode.Unknown, ex, operation: diagnosticOperation); return new(new(ReleaseUpdateStatus.Failed)); } // Do not expose server bodies/credentials in errors.
     }
-    private async Task<(Page Page, Uri? Next)> ReadPageAsync(HttpClient client, IReleaseAuthentication? authentication,
-        Uri uri, Page? cached, int remaining, Uri endpoint, ReleaseFeed? feed, DateTimeOffset now, CancellationToken token)
+    private async Task<Page> ReadPageAsync(HttpClient client, IReleaseAuthentication? authentication,
+        Uri uri, Page? cached, int limit, ReleaseFeed? feed, DateTimeOffset now, CancellationToken token)
     {
         for (var attempt = 0; attempt < 2; attempt++)
         {
@@ -416,15 +404,7 @@ internal sealed class ReleaseUpdates : IDisposable
                 throw new CheckFailure(ReleaseUpdateStatus.Failed);
             if (response.StatusCode == HttpStatusCode.NotModified)
             {
-                if (attempt == 0 && cached?.ETag != null)
-                {
-                    var refreshed = cached with
-                    {
-                        ETag = response.Headers.ETag?.ToString() ?? cached.ETag,
-                        Next = response.Headers.Contains("Link") ? NextPage(response, endpoint) : cached.Next
-                    };
-                    return (refreshed, refreshed.Next);
-                }
+                if (attempt == 0 && cached?.ETag != null) return cached with { ETag = response.Headers.ETag?.ToString() ?? cached.ETag };
                 if (attempt == 0) continue; // A 304 without an exact cached representation cannot mean up to date.
                 throw new CheckFailure(ReleaseUpdateStatus.Failed);
             }
@@ -435,35 +415,19 @@ internal sealed class ReleaseUpdates : IDisposable
             if (response.StatusCode == HttpStatusCode.Unauthorized) throw new CheckFailure(ReleaseUpdateStatus.AuthenticationRequired);
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) throw new CheckFailure(ReleaseUpdateStatus.AccessUnavailable);
             if (response.StatusCode != HttpStatusCode.OK) throw new CheckFailure(ReleaseUpdateStatus.Failed);
-            if (response.Content.Headers.ContentLength > remaining) throw new CheckFailure(ReleaseUpdateStatus.Failed);
+            if (response.Content.Headers.ContentLength > limit) throw new CheckFailure(ReleaseUpdateStatus.Failed);
             using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             using var body = new MemoryStream();
             var buffer = new byte[8192];
             int count;
             while ((count = await stream.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false)) != 0)
             {
-                if (body.Length + count > remaining) throw new CheckFailure(ReleaseUpdateStatus.Failed);
+                if (body.Length + count > limit) throw new CheckFailure(ReleaseUpdateStatus.Failed);
                 body.Write(buffer, 0, count);
             }
-            var next = uri.AbsolutePath == endpoint.AbsolutePath ? NextPage(response, endpoint) : null;
-            return (new(body.ToArray(), response.Headers.ETag?.ToString(), next), next);
+            return new(body.ToArray(), response.Headers.ETag?.ToString());
         }
         throw new CheckFailure(ReleaseUpdateStatus.Failed);
-    }
-    private static Uri? NextPage(HttpResponseMessage response, Uri endpoint)
-    {
-        if (!response.Headers.TryGetValues("Link", out var values)) return null;
-        var next = Regex.Matches(string.Join(",", values), "<([^<>]+)>\\s*;\\s*rel=\"next\"");
-        if (next.Count == 0) return null;
-        if (next.Count != 1 || !Uri.TryCreate(next[0].Groups[1].Value, UriKind.Absolute, out var uri)
-            || uri.Scheme != "https" || uri.Host != "api.github.com" || !uri.IsDefaultPort || uri.UserInfo.Length != 0
-            || uri.Fragment.Length != 0 || uri.AbsolutePath != endpoint.AbsolutePath || uri.Query.Length > 100)
-            throw new CheckFailure(ReleaseUpdateStatus.Incomplete);
-        var query = uri.Query.TrimStart('?').Split('&');
-        if (query.Length != 2 || query.Distinct().Count() != 2
-            || !query.Contains("per_page=100") || !query.Any(value => Regex.IsMatch(value, @"\Apage=[1-9][0-9]{0,5}\z")))
-            throw new CheckFailure(ReleaseUpdateStatus.Incomplete);
-        return uri;
     }
     private static DateTimeOffset RetryAt(HttpResponseMessage response, DateTimeOffset now)
     {

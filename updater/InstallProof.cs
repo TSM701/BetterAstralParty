@@ -157,11 +157,5 @@ namespace BetterAstralParty.Updating {
             using(var input=new Inputs(root,package,version))using(var f=new WindowsFileFence(root))
                 return UpdateTransaction.NextWater(f.RootIdentity.Text,UpdateTransaction.ReadHighWater(f),input.Update);
         }
-        internal static string InstalledVersionState(string root) {
-            using(var f=new WindowsFileFence(root)) {
-                string? hash;var high=UpdateTransaction.ReadHighWater(f,out hash);
-                return "BetterAstralParty.InstallerState/v1\nroot="+f.RootIdentity.Text+"\nversion="+(high??"")+"\nwater-sha="+(hash??"")+"\n";
-            }
-        }
     }
 }

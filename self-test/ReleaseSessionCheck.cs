@@ -61,20 +61,20 @@ internal static class ReleaseSessionCheck
         {
             var id = auth.CacheIdentity;
             Check(id.Length == 32 && !id.Contains(Inert) && auth.ToString() == "MemoryReleaseAuthentication", "opaque identity and safe stringification");
-            foreach (var url in new[] { "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=100", "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=100&page=2", "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?&per_page=100", "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases/assets/902" })
+            foreach (var url in new[] { "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=30", "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?&per_page=30", "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases/assets/902" })
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, url);
                 var allowed = !url.Contains("?&");
                 Check(auth.TryAuthorize(request) == allowed && (request.Headers.Authorization != null) == allowed, "exact allowed URI/query boundary");
             }
             foreach (var url in new[] {
-                "http://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=100", "https://api.github.com:443/repos/TSM701/BetterAstralPartyBeta/releases?per_page=100",
-                "https://api.github.com/repos/OTHER/BetterAstralParty/releases?per_page=100", "https://api.github.com/user", "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=100&page=0",
-                "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=100&page=2&x=1", "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases/assets/0",
+                "http://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=30", "https://api.github.com:443/repos/TSM701/BetterAstralPartyBeta/releases?per_page=30",
+                "https://api.github.com/repos/OTHER/BetterAstralParty/releases?per_page=30", "https://api.github.com/user", "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=100",
+                "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=30&page=2", "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases/assets/0",
                 "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases/assets/902?x=1", "https://release-assets.githubusercontent.com/file", "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases/assets/%39%30%32",
-                "https://api.github.com/repos/TSM701/BetterAstralParty/releases?per_page=100", "https://api.github.com/repos/TSM701/BetterAstralParty/releases/assets/902"
+                "https://api.github.com/repos/TSM701/BetterAstralParty/releases?per_page=30", "https://api.github.com/repos/TSM701/BetterAstralParty/releases/assets/902"
             }) { using var request = new HttpRequestMessage(HttpMethod.Get, url); Check(!auth.TryAuthorize(request) && request.Headers.Authorization == null, "bearer cannot leave exact repo API"); }
-            using var post = new HttpRequestMessage(HttpMethod.Post, "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=100");
+            using var post = new HttpRequestMessage(HttpMethod.Post, "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=30");
             Check(!auth.TryAuthorize(post), "write verbs refused");
             elapsed += TimeSpan.FromMinutes(2); Check(auth.CacheIdentity == "" && !auth.TryAuthorize(post), "expired session loses identity/bearer");
         }
@@ -224,11 +224,11 @@ internal static class ReleaseSessionCheck
             var wall = DateTimeOffset.UtcNow; var origin = wall; var elapsed = TimeSpan.Zero;
             using var auth = new MemoryReleaseAuthentication(Inert, TimeSpan.FromHours(8), () => elapsed);
             wall += jump; elapsed = TimeSpan.FromHours(8) - TimeSpan.FromTicks(1);
-            using var before = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=100");
+            using var before = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=30");
             Check(auth.TryAuthorize(before) && auth.CacheIdentity.Length == 32, "normal/backward/forward wall time leaves pre-limit elapsed session valid");
             Check(wall - origin == jump, "fixture applies independent wall adjustment");
             elapsed = TimeSpan.FromHours(8);
-            using var at = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=100");
+            using var at = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases?per_page=30");
             Check(!auth.TryAuthorize(at) && at.Headers.Authorization == null && auth.CacheIdentity == "", "exact eight elapsed hours refuses fresh bearer regardless of wall adjustment");
             elapsed = TimeSpan.Zero;
             using var after = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/TSM701/BetterAstralPartyBeta/releases/assets/902");

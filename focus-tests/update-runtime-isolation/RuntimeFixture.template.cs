@@ -99,7 +99,6 @@ static class Plugin {
     private static bool _catalogWarningShown;
     internal static void ResetCatalogObserver() { Catalogs = null; _catalogWarningShown = false; }
     internal static void PollUpdatePreferences() { Probe.Visit("preferences.poll"); }
-    internal static void AdoptConfirmedChannel() { }
     internal static void ObserveUpdateDiagnostics() { Probe.Visit("updates.diagnostics"); }
 __POLL_CATALOGS__
 }
@@ -122,6 +121,7 @@ static class ShushuShieldUi {
 }
 static class MatchFocus { internal static void Tick() { Probe.Visit("native.matchFocus"); } }
 static class CustomFrameRate { internal static void Apply() { Probe.Visit("customFrame.apply"); } internal static void TickUi() { Probe.Visit("customFrame.ui", true); } }
+static class SmoothShape { internal static void Tick() { Probe.Visit("shapes.tick", true); } }
 static class PvpSafety {
     internal static bool Suspended { get { return Probe.Suspended; } }
     internal static bool Broken { get { return Probe.Broken; } }
@@ -154,6 +154,7 @@ static class ModUi {
     internal static void Reset() { _lastFrame = -1; _pvpCleaned = false; }
     static void FailUi(Exception ex) { Probe.Visit("ui.failed"); Probe.Core = false; }
     static void TickHomeOnly() { Probe.Visit("home.only"); }
+    static void TickSettingsBackup() { Probe.Visit("settings.backup"); }
     static bool? _sliderSave;
     static void FlushSliderSave() { _sliderSave = null; }
 __PREFIX__
@@ -202,6 +203,7 @@ public static class Runner {
         Probe.Reset(); Probe.Pause = Probe.Suspended = true; ModUi.Tick(); Time.frameCount++; ModUi.Tick();
         Probe.Require(Probe.Count("automatic.tick") == 2 && Probe.Count("native.cleanup") == 1 && Probe.Count("native.audioRestore") == 2 && Probe.Count("native.ping") == 0 && Probe.Count("native.homeEsc") == 0 && Probe.Count("healthy.tail") == 0, "PvP still suspends gameplay, restores audio and cleans once while backend remains independent"); cases++;
         Probe.Require(Probe.Count("customFrame.apply") == 2 && Probe.Count("customFrame.ui") == 2, "Custom frame rate, a display setting, keeps working in PvP"); cases++;
+        Probe.Require(Probe.Count("shapes.tick") == 2 && Probe.Count("settings.backup") == 2, "Shape materials stay guarded and changed settings are copied in PvP"); cases++;
         Probe.Reset(); Probe.Pause = Probe.Suspended = true; ModUi.Tick();
         Probe.Require(Probe.Count("home.only") == 0 && Probe.Count("diagnostic.gate.PvpExcluded") == 1, "A known PvP state keeps the home-only path closed"); cases++;
         Probe.Reset(); Probe.Pause = Probe.Suspended = Probe.Broken = true; ModUi.Tick(); Time.frameCount++; ModUi.Tick();

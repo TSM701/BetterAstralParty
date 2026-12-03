@@ -157,6 +157,26 @@ internal static partial class NativeCommonFixture
                 using (var maintenance = new UpdateLaunchGate.Lease(bundle.GameRoot)) NativeMaintenance.CompleteTransaction(bundle, txn, new[] { target });
                 Check(Encoding.ASCII.GetString(Read(target)) == "target" && !NativeMaintenance.HasPending(bundle), "actual completion preserves target bytes and retires pending journal");
                 Check(UpdateTrust.Hash(Read(txn.BackupDir + "\\completed.json")) == txn.JournalHash, "completion preserves exact original journal bytes");
+                var unfinished = txn.JournalRoot + "\\" + new string('a', 32); Directory.CreateDirectory(Io(unfinished)); Write(unfinished + "\\0.bin", Encoding.ASCII.GetBytes("no record"));
+                var next = NativeMaintenance.StartTransaction(bundle, new[] { target }, 4096);
+                using (var maintenance = new UpdateLaunchGate.Lease(bundle.GameRoot)) NativeMaintenance.CompleteTransaction(bundle, next, new[] { target });
+                Check(!Directory.Exists(Io(txn.BackupDir)) && File.Exists(Io(next.BackupDir + "\\completed.json")) && File.Exists(Io(unfinished + "\\0.bin")), "a finished backup replaces the earlier finished ones and nothing else");
+            }
+        }
+        using (var holder = new Bundle("quarantined"))
+        {
+            // Antivirus can take the file just installed: the rollback still brings the old one back, but never over a changed one.
+            var bundle = holder.Value; var taken = bundle.GameRoot + "\\BetterAstralParty-Mod.cmd"; var changed = bundle.GameRoot + "\\AstralParty-Vanilla.cmd";
+            Write(taken, Encoding.ASCII.GetBytes("origin")); Write(changed, Encoding.ASCII.GetBytes("origin"));
+            using (NativeMaintenance.AcquireInstallLock(bundle))
+            {
+                var txn = NativeMaintenance.StartTransaction(bundle, new[] { taken, changed }, 4096);
+                var expected = new Dictionary<string, string?> { [taken] = UpdateTrust.Hash(Encoding.ASCII.GetBytes("target")), [changed] = UpdateTrust.Hash(Encoding.ASCII.GetBytes("target")) };
+                File.Delete(Io(taken)); Write(changed, Encoding.ASCII.GetBytes("someone else"));
+                Reject(() => { using (var maintenance = new UpdateLaunchGate.Lease(bundle.GameRoot)) NativeMaintenance.RestoreTransaction(bundle, txn, new[] { taken, changed }, expected); }, "a file changed by someone else still stops the rollback");
+                Write(changed, Encoding.ASCII.GetBytes("target"));
+                using (var maintenance = new UpdateLaunchGate.Lease(bundle.GameRoot)) NativeMaintenance.RestoreTransaction(bundle, txn, new[] { taken, changed }, expected);
+                Check(Encoding.ASCII.GetString(Read(taken)) == "origin" && Encoding.ASCII.GetString(Read(changed)) == "origin" && !NativeMaintenance.HasPending(bundle), "a rollback restores a file that vanished after it was installed");
             }
         }
         using (var holder = new Bundle("casefold"))

@@ -136,8 +136,8 @@ internal static class HandLayoutUi
             Report("card-pointer-busy"); return;
         }
         if (ModUi.IsOpen) { _pressedPile = null; _outsidePress = false; Report("settings-busy"); return; }
-        // ForbidOperate (for seconds after every fight while the move goes on) and a PiP fight's readyFight lock the cards,
-        // not the piles: they still open to be looked at while the cards stay untouchable (user-reported 2026-11-18, 2026-11-21).
+        // ForbidOperate (while the player's own card or skill use runs) and readyFight(true) lock the cards, not the piles: they
+        // still open to be looked at while the cards stay untouchable (user-reported 2026-11-18, 2026-11-21).
         var cardsLocked = !_container!.Get<bool>("touchable");
         RuntimeObject.Lap("hand.gates", ref lap);
         var live = Live; live.Clear();

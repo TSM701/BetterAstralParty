@@ -12,7 +12,7 @@ internal static class PackagingSigning
         var paths = Directory.EnumerateFiles(Path.Combine(root, "developer-tools"), "*.cs", SearchOption.TopDirectoryOnly).Select(path => "developer-tools/" + Path.GetFileName(path))
             .Concat(Directory.EnumerateFiles(Path.Combine(root, "updater"), "*.cs", SearchOption.TopDirectoryOnly).Select(path => "updater/" + Path.GetFileName(path)))
             .Concat(Directory.EnumerateFiles(Path.Combine(root, "src/Observability"), "*.cs", SearchOption.TopDirectoryOnly).Select(path => "src/Observability/" + Path.GetFileName(path)))
-            .Concat(new[] { "tools/DevelopmentPackageFiles.cs", "tools/GaPackageContract.cs", "tools/SignLocalInstall.cs", "tools/SignRelease.cs", "diagnostics/MinimalDiagnosticProjection.cs" });
+            .Concat(new[] { "tools/DevelopmentPackageFiles.cs", "tools/GaPackageContract.cs", "tools/SignLocalInstall.cs", "tools/SignRelease.cs" });
         return paths.Order(StringComparer.Ordinal).ToArray();
     }
     internal static string[] ToolPaths(string root)

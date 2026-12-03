@@ -10,7 +10,6 @@
     <Compile Include="../../updater/*.cs" Exclude="../../updater/UpdateHelperProgram.cs" />
     <Compile Include="../../src/Observability/*.cs" />
     <Compile Include="../../diagnostics/DiagnosticBundle.cs" />
-    <Compile Include="../../diagnostics/MinimalDiagnosticProjection.cs" />
     <Compile Include="../../updater-safety-tests/CompatibilityFixtureData.cs" />
   </ItemGroup>
 </Project>

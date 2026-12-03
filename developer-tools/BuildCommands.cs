@@ -267,7 +267,6 @@ internal static class BuildCommands
         arguments.AddRange(Directory.EnumerateFiles(Path.Combine(context.Root, "updater"), "*.cs")
             .Where(path => Path.GetFileName(path) != "PublicReleaseEligibility.cs").OrderBy(path => path, StringComparer.Ordinal));
         arguments.AddRange(Directory.EnumerateFiles(Path.Combine(context.Root, "src", "Observability"), "*.cs").OrderBy(path => path, StringComparer.Ordinal));
-        arguments.Add(Path.Combine(context.Root, "diagnostics", "MinimalDiagnosticProjection.cs"));
         Step(context, Path.Combine(context.DotnetRoot, "dotnet.exe"), arguments);
     }
 

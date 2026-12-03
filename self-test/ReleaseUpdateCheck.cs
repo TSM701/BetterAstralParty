@@ -8,6 +8,7 @@ using BetterAstralParty;
 internal static class ReleaseUpdateCheck
 {
     private const string Repository = "TSM701/BetterAstralParty";
+    private const string NextPage = "https://api.github.com/repositories/1410226758/releases?per_page=30&page=2";
     private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch.AddDays(20000);
     private static int _checks;
     private static void Check(bool valid, string message)
@@ -184,23 +185,20 @@ internal static class ReleaseUpdateCheck
         }
         handler.Reply = (request, _) =>
         {
-            var second = request.RequestUri!.Query.Contains("page=2");
             if (request.Headers.Contains("If-None-Match")) return Task.FromResult(Response("", HttpStatusCode.NotModified));
-            return Task.FromResult(Response(Encoding.UTF8.GetString(Json(Item(second ? "2.0.0" : "1.1.0"))),
-                etag: second ? "\"page-2\"" : "\"page-1\"",
-                next: second ? null : "https://api.github.com/repos/" + Repository + "/releases?per_page=100&page=2"));
+            return Task.FromResult(Response(Encoding.UTF8.GetString(Json(Item("2.0.0"), Item("1.1.0"))), etag: "\"list\"", next: NextPage));
         };
         using (var updates = new ReleaseUpdates("1.0.0", Repository, client, auth))
         {
             updates.Check(Now); await Complete(updates);
-            Check(updates.Result.Status == ReleaseUpdateStatus.Available && updates.Result.Release?.Version == "2.0.0", "all release pages scanned");
+            Check(updates.Result.Status == ReleaseUpdateStatus.Available && updates.Result.Release?.Version == "2.0.0", "newest release found");
             Check(updates.TryDownloadPage(out var page) && page!.Host == "github.com", "validated download page available");
             var count = handler.Requests.Count;
             updates.Check(Now.AddMinutes(9), manual: false); updates.Poll();
             Check(handler.Requests.Count == count, "ten-minute cache freshness");
             updates.Check(Now.AddMinutes(11)); await Complete(updates);
-            Check(handler.Requests.Count == count + 2 && updates.Result.Release?.Version == "2.0.0", "304 preserves cached pagination when Link is absent");
-            Check(handler.Requests.Skip(count).Select(x => x.ETag).SequenceEqual(new[] { "\"page-1\"", "\"page-2\"" }), "ETags belong to exact pages");
+            Check(handler.Requests.Count == count + 1 && updates.Result.Release?.Version == "2.0.0", "304 keeps the cached list");
+            Check(handler.Requests.Last().ETag == "\"list\"", "the cached list's ETag is sent");
             count = handler.Requests.Count;
             updates.Check(Now.AddMinutes(11).AddSeconds(30)); updates.Poll();
             Check(handler.Requests.Count == count, "manual cooldown");
@@ -224,7 +222,8 @@ internal static class ReleaseUpdateCheck
             updates.Check(Now.AddMinutes(15));
             Check(updates.Result.Status == ReleaseUpdateStatus.NotConfigured && updates.Result.Release == null, "signout clears cached private release");
         }
-        await RefreshedPagination();
+        await RefreshedList();
+        await LongReleaseList();
         await ResponseFailures();
         await CancellationAndTimeout();
         await ThrottleAcrossContexts();
@@ -281,33 +280,32 @@ internal static class ReleaseUpdateCheck
             Page(updates, Repository, auth, handler);
         }
     }
-    private static async Task RefreshedPagination()
+    private static async Task RefreshedList()
     {
         var round = 0;
         var handler = new Handler();
-        handler.Reply = (request, _) =>
-        {
-            var first = !request.RequestUri!.Query.Contains("&page=");
-            if (first && round == 0)
-                return Task.FromResult(Response(Encoding.UTF8.GetString(Json(Item("1.1.0"))), etag: "\"first\"",
-                    next: "https://api.github.com/repos/" + Repository + "/releases?per_page=100&page=2"));
-            if (first)
-                return Task.FromResult(Response("", HttpStatusCode.NotModified, etag: "\"refreshed\"",
-                    next: round == 1 ? "https://api.github.com/repos/" + Repository + "/releases?per_page=100&page=3" : null));
-            if (round == 2) return Task.FromResult(Response("", HttpStatusCode.NotModified));
-            return Task.FromResult(Response(Encoding.UTF8.GetString(Json(Item(round == 0 ? "2.0.0" : "3.0.0"))), etag: "\"next\""));
-        };
+        handler.Reply = (_, _) => Task.FromResult(round == 0 ? Response(Encoding.UTF8.GetString(Json(Item("2.0.0"))), etag: "\"first\"")
+            : Response("", HttpStatusCode.NotModified, etag: "\"refreshed\""));
         using var client = new HttpClient(handler);
         using var updates = new ReleaseUpdates("1.0.0", Repository, client, new Authentication());
         for (round = 0; round < 3; round++)
         {
             updates.Check(Now.AddMinutes(round * 2)); await Complete(updates);
-            Check(updates.Result.Status == ReleaseUpdateStatus.Available && updates.Result.Release?.Version == (round == 0 ? "2.0.0" : "3.0.0"),
-                "304 updated pagination survives later responses without Link");
+            Check(updates.Result.Status == ReleaseUpdateStatus.Available && updates.Result.Release?.Version == "2.0.0", "304 keeps the cached list");
         }
-        var final = handler.Requests.Skip(4).ToArray();
-        Check(final.Length == 2 && final[0].ETag == "\"refreshed\"" && final[1].Url.EndsWith("&page=3") && final[1].ETag == "\"next\"",
-            "304 refreshed ETag and Next belong to the retained page snapshot");
+        Check(handler.Requests.Select(x => x.ETag).SequenceEqual(new[] { null, "\"first\"", "\"refreshed\"" }), "a 304's new ETag replaces the old one");
+    }
+    // A check must not depend on how many releases exist: GitHub's next page is never followed (its real address starts with
+    // /repositories/<id>/), and 30 releases of 20 KB, more than any published so far, still fit the limit.
+    private static async Task LongReleaseList()
+    {
+        var items = Enumerable.Range(0, 30).Select(i => Item("2.0." + (29 - i), notes: new string('x', 20000))).ToArray();
+        var handler = new Handler { Reply = (_, _) => Task.FromResult(Response(Encoding.UTF8.GetString(Json(items)), next: NextPage)) };
+        using var client = new HttpClient(handler);
+        using var updates = new ReleaseUpdates("1.0.0", Repository, client, new Authentication());
+        updates.Check(Now); await Complete(updates);
+        Check(updates.Result.Status == ReleaseUpdateStatus.Available && updates.Result.Release?.Version == "2.0.29", "a long release list still finds the newest");
+        Check(handler.Requests.Count == 1 && handler.Requests.Single().Url.EndsWith("/releases?per_page=30"), "only the newest 30 releases are requested");
     }
     private static async Task ResponseFailures()
     {
@@ -329,25 +327,6 @@ internal static class ReleaseUpdateCheck
             using var client = new HttpClient(handler); using var updates = new ReleaseUpdates("1.0.0", Repository, client, new Authentication());
             updates.Check(Now); await Complete(updates);
             Check(updates.Result.Status == ReleaseUpdateStatus.Failed, "malformed/oversized response fails");
-        }
-        foreach (var next in new[] {
-            "https://evil.test/releases?per_page=100&page=2",
-            "https://api.github.com/repos/other/repo/releases?per_page=100&page=2",
-            "https://api.github.com/repos/" + Repository + "/releases?token=test&page=2",
-            "https://api.github.com/repos/" + Repository + "/releases?per_page=100&page=1" })
-        {
-            var handler = new Handler { Reply = (_, _) => Task.FromResult(Response("[]", next: next)) };
-            using var client = new HttpClient(handler); using var updates = new ReleaseUpdates("1.0.0", Repository, client, new Authentication());
-            updates.Check(Now); await Complete(updates);
-            Check(updates.Result.Status == ReleaseUpdateStatus.Incomplete && handler.Requests.Count <= 2, "unsafe/cyclic pagination is bounded");
-        }
-        var paging = new Handler(); var pageNumber = 0;
-        paging.Reply = (_, _) => Task.FromResult(Response("[]", next: "https://api.github.com/repos/" + Repository + "/releases?per_page=100&page=" + Interlocked.Increment(ref pageNumber)));
-        using (var client = new HttpClient(paging))
-        using (var updates = new ReleaseUpdates("1.0.0", Repository, client, new Authentication()))
-        {
-            updates.Check(Now); await Complete(updates);
-            Check(updates.Result.Status == ReleaseUpdateStatus.Incomplete && paging.Requests.Count == ReleaseUpdates.MaxPages, "page budget never claims up to date");
         }
         var handler304 = new Handler { Reply = (_, _) => Task.FromResult(Response("", HttpStatusCode.NotModified)) };
         using (var client = new HttpClient(handler304))

@@ -36,11 +36,6 @@ namespace BetterAstralParty.Packaging
             if(verified.Protocol!=UpdateTrust.Protocol || verified.Version!=version || verified.Files.Count!=InstallReceipt.Owned.Length)throw new ArgumentException("Exact native-generation proof required");
             UpdatePackage.VerifyPayload(zip,verified);return verified.DescriptorSha256;
         }
-        public static string VerifyHistoricalUpdate(byte[] descriptor,byte[] signature) {
-            var proof=InstallProof.VerifyUpdateProof(descriptor,signature);
-            if(proof.Protocol!=UpdateTrust.Protocol || proof.SettingsSchema!=1 || proof.Files.Count!=InstallReceipt.Owned.Length)throw new ArgumentException("Signed native-generation history required");
-            return proof.DescriptorSha256;
-        }
         public static byte[] PrepareUpdateDescriptor(string version, string channel, long releaseId, long assetId, byte[] zip, long[] sizes, string[] hashes) {
             return PrepareDescriptor(version,channel,releaseId,assetId,zip,sizes,hashes,false);
         }

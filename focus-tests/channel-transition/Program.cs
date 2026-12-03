@@ -211,6 +211,12 @@ internal static class ChannelTransitionTests
             auth.IdentityValue="inert-fixture-second-session";discovery.Poll();discovery.Check(now.AddMinutes(4));await Finish(discovery);
             Check(discovery.Result.Release?.Version==target,"identity refresh cannot drop lower/equal latest mode");
         }
+        foreach(var status in Enum.GetValues<AutomaticUpdateStatus>()){
+            var kept=UpdateDiscoveryBridge.KeepOperation(new(ReleaseUpdateStatus.Checking),7,"feed",ReleaseChannel.Stable,
+                new(1,7,"request","feed","",0,"Stable","",0,0,0,0,status,false,false,false,"","",false));
+            Check(kept==status is AutomaticUpdateStatus.Downloading or AutomaticUpdateStatus.Preparing or AutomaticUpdateStatus.Ready or AutomaticUpdateStatus.Queued or AutomaticUpdateStatus.RetryWaiting
+                or AutomaticUpdateStatus.Cancelling or AutomaticUpdateStatus.Cancelled or AutomaticUpdateStatus.ManualUpgradeRequired,"a refresh keeps running, cancelled and manual-upgrade operations: "+status);
+        }
         foreach(var selected in Feeds()){
             using var handler=new DiscoveryHandler(selected,"1.4.0");using var client=new HttpClient(handler);using var discovery=new ReleaseUpdates("1.5.0",selected,client,new Authentication());
             discovery.InstalledChannel(selected.Channel);discovery.Check(DateTimeOffset.UtcNow);await Finish(discovery);

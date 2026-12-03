@@ -81,7 +81,7 @@ namespace BetterAstralParty.Observability
             using (var reader = new StringReader(text)) {
                 string? line;
                 while ((line = reader.ReadLine()) != null) {
-                    if (!OwnedDiagnosticRecord.Inspect(line, out var recordSession, out var recordSequence, out var kind)
+                    if (!BetterAstralParty.Diagnostics.MinimalDiagnosticProjection.Inspect(line, out var recordSession, out var recordSequence, out var kind)
                         || recordSequence <= sequence || !first && recordSession != session
                         || first && kind != "SessionStarted" && kind != "Rotation") throw new IOException("Unknown event evidence retained");
                     session = recordSession; sequence = recordSequence; first = false;

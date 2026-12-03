@@ -9,7 +9,6 @@
   <Compile Include="../../src/ReleaseUpdates.cs" />
   <Compile Include="../../src/Observability/*.cs" />
   <Compile Include="../../diagnostics/DiagnosticBundle.cs" />
-  <Compile Include="../../diagnostics/MinimalDiagnosticProjection.cs" />
   <Compile Include="../../src/ReleaseHttpClient.cs" />
   <Compile Include="../../src/AutomaticUpdateSnapshot.cs" />
   <Compile Include="../../src/ReleaseFeedTransport.cs" />

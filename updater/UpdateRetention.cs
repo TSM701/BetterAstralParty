@@ -3,8 +3,8 @@ using System;
 using System.Text;
 namespace BetterAstralParty.Updating {
     internal sealed class RetentionResult {internal int RemovedPackages, AlreadyClean, Preserved;}
-    // Never removes transaction plans, backups, signed descriptors, receipts or user files.
-    // Only the package ZIP of a finished transaction stage is removed, after its signed hash matches.
+    // Never removes transaction plans, signed descriptors, receipts or user files. Of a finished transaction only
+    // the package ZIP goes, after its signed hash matches, and the plugin file it set aside, after its planned one does.
     internal static class UpdateRetention {
         internal static RetentionResult Clean(WindowsFileFence fence,UpdateTrust trust,Action<string>? boundary=null) {
             if(!trust.Configured) throw new UpdateValidationException(UpdateFailure.NotConfigured);
@@ -15,6 +15,9 @@ namespace BetterAstralParty.Updating {
                 var entries=UpdateRecovery.Scan(fence);foreach(var entry in entries) if(entry.Pending) throw new ApplySafetyException(ApplyFailure.RecoveryRequired);
                 var result=new RetentionResult();
                 foreach(var entry in entries) {
+                    UpdateTransaction.DropPlugin(fence,entry);
+                    // Checked before any signature: every finished update stays here, and start-up runs this on each of them.
+                    if(!System.IO.File.Exists(WindowsPath.ForIo(fence.Full(entry.Stage+"/package.zip")))) {result.AlreadyClean++;continue;}
                     try {
                         fence.AssertPrivateDirectory(entry.Stage);
                         var context=UpdateRecovery.RecoveryContext(fence,entry,trust);
@@ -27,7 +30,7 @@ namespace BetterAstralParty.Updating {
                         using(var package=fence.OpenFile(entry.Stage+"/package.zip",true)) {
                             if(package.Stream.Length!=verified.ZipBytes || package.Hash()!=verified.ZipSha256) throw new ApplySafetyException(ApplyFailure.IdentityChanged);
                             boundary?.Invoke("before:delete");
-                            package.RemoveTemporaryPackage();result.RemovedPackages++;
+                            package.RemoveFinished();result.RemovedPackages++;
                             boundary?.Invoke("after:delete");
                         }
                     } catch(ApplySafetyException error) when(error.NativeError==2) {result.AlreadyClean++;}

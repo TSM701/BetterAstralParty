@@ -41,7 +41,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 
 ### 지원 환경
 
-- Windows x64, .NET Framework 4.8, Steam, 설치된 INT(Global) 클라이언트가 필요합니다. CN 클라이언트는 지원하지 않습니다.
+- Windows x64, .NET Framework 4.8, Steam, 설치된 INT(Global) 클라이언트가 필요합니다. 게임은 NTFS 드라이브에 있어야 합니다. CN 클라이언트는 지원하지 않습니다.
 - 한국어 패치는 별도로 설치하세요. 기존에 설치한 패치는 유지합니다.
 - 다른 모드나 기존 공용 로더와 구성·버전이 달라도 설치·실행·업데이트·제거를 막지 않으며 기존 파일과 설정은 보존합니다.
 
@@ -157,7 +157,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 - 진단 로그: 기본 OFF. 오류·성능·공개 전투 계산의 상세 진단을 기록하고, 최근 다섯 개의 로그를 보관합니다. 스위치 왼쪽 폴더 버튼은 진단 ZIP이 저장된 폴더를 엽니다.
 
 설정 보관
-- 자동 보관: 기본 ON. 설정을 바꿀 때마다 `%LOCALAPPDATA%\BetterAstralParty\Settings`에 보관합니다. 제거·재설치나 게임 폴더를 새로 받아 설정 파일이 없을 때만 다음 실행에서 되살리고, 이미 있는 설정은 덮어쓰지 않습니다. 스위치 왼쪽 폴더 버튼은 보관 폴더를 열고, 보관 파일을 다른 PC로 옮길 때 씁니다.
+- 자동 보관: 기본 ON. 설정을 바꿀 때마다 `%LOCALAPPDATA%\BetterAstralParty\Settings`에 보관합니다. 제거·재설치나 게임 폴더를 새로 받아 설정 파일이 없거나 정전으로 내용이 지워졌을 때만 다음 실행에서 되살리고, 이미 있는 설정은 덮어쓰지 않습니다. 스위치 왼쪽 폴더 버튼은 보관 폴더를 열고, 보관 파일을 다른 PC로 옮길 때 씁니다.
 - 지금 보관·보관본 불러오기: 원하는 시점의 설정을 따로 남기고, 두 번 눌러 그 설정으로 되돌립니다. 자동 보관은 이 보관본을 덮어쓰지 않습니다.
 - 모든 설정 초기화: 두 번 누르면 모든 설정을 처음 설치한 상태로 되돌립니다. 되돌리기 전에 지금 보관으로 남겨 두면 보관본 불러오기로 복구할 수 있습니다.
 
@@ -200,7 +200,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 
 ### 제거
 
-최신 전체 패키지의 `Uninstall.cmd`를 실행하면 제거 창이 열립니다. 지울 파일 수를 확인한 뒤 제거를 누르세요. 모드 파일과 설정은 `%LOCALAPPDATA%/BetterAstralParty/Backups/v5`에 백업한 뒤 제거합니다. 공용 BepInEx 파일과 로더 설정, 다른 모드, 한국어 패치는 유지합니다. `%LOCALAPPDATA%\BetterAstralParty`의 설정·리플레이 사본도 남습니다. 1.2.x 이하 버전은 사용하던 패키지의 제거기를 사용하세요.
+최신 전체 패키지의 `Uninstall.cmd`를 실행하면 제거 창이 열립니다. 지울 파일 수를 확인한 뒤 제거를 누르세요. 모드 파일과 설정은 `%LOCALAPPDATA%/BetterAstralParty/Backups/v5`에 백업한 뒤 제거하며, 백업은 가장 최근 것 하나만 남습니다. 공용 BepInEx 파일과 로더 설정, 다른 모드, 한국어 패치는 유지합니다. `%LOCALAPPDATA%\BetterAstralParty`의 설정·리플레이 사본도 남습니다. 1.2.x 이하 버전은 사용하던 패키지의 제거기를 사용하세요.
 
 > [!CAUTION]
 > 정상 제거가 실패하면 `Force-Uninstall.cmd`를 실행하세요. 강제 제거 창에서 지울 파일 수를 확인하고, 전체 목록은 자세히 보기에서 볼 수 있습니다. 되돌릴 수 없다는 확인란을 선택한 뒤 영구 삭제를 누르면 BetterAstralParty 파일·설정·해당 설치의 복구 백업을 백업 없이 삭제합니다. 공용 로더와 다른 모드는 보존합니다.
@@ -271,7 +271,7 @@ BetterAstralParty 자체 코드는 [MIT 라이선스](LICENSE)로 제공합니�
 
 ### Requirements
 
-- Windows x64, .NET Framework 4.8, Steam and an installed INT(Global) client. The CN client is not supported.
+- Windows x64, .NET Framework 4.8, Steam and an installed INT(Global) client. The game must be on an NTFS drive. The CN client is not supported.
 - Install a Korean patch separately if needed. An existing patch is preserved.
 - Differences from other mods or an existing shared loader do not block installation, launch, updates or removal; existing files and settings are preserved.
 
@@ -387,7 +387,7 @@ Diagnostics
 - Diagnostic Log: OFF by default. Records detailed errors, performance and public combat calculations, keeping the five most recent logs. The folder button left of its switch opens the folder diagnostics ZIPs are saved in.
 
 Settings Backup
-- Automatic Backup: ON by default. Backs up settings to `%LOCALAPPDATA%\BetterAstralParty\Settings` whenever settings change. It is restored at the next launch only when the settings file is missing, such as after removal, reinstallation or a fresh game folder; existing settings are never overwritten. The folder button left of its switch opens the backup folder, to move the backup files to another PC.
+- Automatic Backup: ON by default. Backs up settings to `%LOCALAPPDATA%\BetterAstralParty\Settings` whenever settings change. It is restored at the next launch only when the settings file is missing, such as after removal, reinstallation or a fresh game folder, or was emptied by a power cut; existing settings are never overwritten. The folder button left of its switch opens the backup folder, to move the backup files to another PC.
 - Back Up Now / Load Backup: keep the settings of a chosen moment and return to them with two presses. Automatic backups never overwrite this copy.
 - Reset All Settings: two presses return every setting to its first-install value. Use Back Up Now first to be able to restore them with Load Backup.
 
@@ -430,7 +430,7 @@ The mod adds Custom at the bottom of the game's Display > Refresh Rate list. Cho
 
 ### Uninstall
 
-Run `Uninstall.cmd` from the latest complete package; a removal window opens. Check how many files it removes, then press Uninstall. Mod files and settings are backed up under `%LOCALAPPDATA%/BetterAstralParty/Backups/v5` before removal. Shared BepInEx files and loader settings, other mods and Korean patches are preserved. Settings and replay copies under `%LOCALAPPDATA%\BetterAstralParty` stay as well. Installations of 1.2.x or earlier must use their previous package's uninstaller.
+Run `Uninstall.cmd` from the latest complete package; a removal window opens. Check how many files it removes, then press Uninstall. Mod files and settings are backed up under `%LOCALAPPDATA%/BetterAstralParty/Backups/v5` before removal, and only the newest backup is kept. Shared BepInEx files and loader settings, other mods and Korean patches are preserved. Settings and replay copies under `%LOCALAPPDATA%\BetterAstralParty` stay as well. Installations of 1.2.x or earlier must use their previous package's uninstaller.
 
 > [!CAUTION]
 > If normal removal fails, run `Force-Uninstall.cmd`. The force-uninstall window shows how many files it deletes, and Details shows the full list. Tick the box confirming that deleted files cannot be restored, then press Delete permanently; it deletes the BetterAstralParty files, settings and recovery backups for that installation without a backup. Shared loader files and other mods are preserved.

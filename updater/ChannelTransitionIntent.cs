@@ -113,37 +113,8 @@ namespace BetterAstralParty.Updating
             }
             return UpdateTrust.Hash(Encoding.UTF8.GetBytes("BetterAstralParty.ChannelSetting/v1\n" + value + "\n"));
         }
-        // The emergency window records a confirmed cross-channel switch here; after it applies, the plugin
-        // saves that channel through its normal config path so installed and saved channels stay equal.
+        // Written by 1.3.x only; removal still clears a leftover one.
         internal const string AdoptionPath = "BetterAstralParty.channel-adopt";
-        private const string AdoptionHeader = "BetterAstralParty.ChannelAdopt/v1";
-        internal static void WriteAdoption(WindowsFileFence fence, string channel, string version)
-        {
-            if (channel != "Stable" && channel != "PreRelease") throw Prerequisite(); UpdateVersion.Parse(version);
-            RemoveAdoption(fence);
-            UpdateTicket.Write(fence, AdoptionPath, Encoding.ASCII.GetBytes(AdoptionHeader + "\nroot=" + fence.RootIdentity.Text + "\nchannel=" + channel + "\nversion=" + version + "\n"));
-        }
-        // False when absent. A present but invalid marker yields empty values so the caller only removes it.
-        internal static bool ReadAdoption(WindowsFileFence fence, out string channel, out string version)
-        {
-            channel = version = "";
-            try {
-                using (var file = fence.OpenFile(AdoptionPath)) {
-                    var f = Encoding.ASCII.GetString(UpdateTicket.Read(file, 512)).Split('\n');
-                    if (f.Length == 5 && f[0] == AdoptionHeader && f[1] == "root=" + fence.RootIdentity.Text && f[2].StartsWith("channel=", StringComparison.Ordinal)
-                        && f[3].StartsWith("version=", StringComparison.Ordinal) && f[4] == "" && (f[2] == "channel=Stable" || f[2] == "channel=PreRelease")) {
-                        UpdateVersion.Parse(f[3].Substring(8)); channel = f[2].Substring(8); version = f[3].Substring(8);
-                    }
-                }
-            } catch (ApplySafetyException error) when (error.NativeError == 2 || error.NativeError == 3) { fence.Recheck(); return false; }
-            catch (Exception error) when (error is ApplySafetyException || error is ArgumentException || error is FormatException || error is UpdateValidationException || error is System.IO.InvalidDataException) { channel = version = ""; }
-            return true;
-        }
-        internal static void RemoveAdoption(WindowsFileFence fence)
-        {
-            try { using (var file = fence.OpenFile(AdoptionPath, true)) file.RemoveChannelAdoption(); }
-            catch (ApplySafetyException error) when (error.NativeError == 2 || error.NativeError == 3) { fence.Recheck(); }
-        }
         internal static string? WaterHashAt(WindowsFileFence fence)
         {
             try { using (var file = fence.OpenFile(UpdateTransaction.HighWaterPath)) {

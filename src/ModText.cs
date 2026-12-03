@@ -132,7 +132,6 @@ internal static class ModText
         Korean = korean;
         Revision++;
     }
-    internal static string NextMode => Mode switch { "Auto" => "한국어", "한국어" => "English", _ => "Auto" };
     internal static string LanguageState => Mode == "Auto" ? Text("자동") + (Korean ? " (한국어)" : " (EN)") : Mode;
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
@@ -336,7 +335,7 @@ internal static class ModText
         ["한 번 더 누르세요"] = "Press Again",
         ["먼저 지금 보관을 누르세요"] = "Use Back Up Now First",
         ["설정을 자동으로 보관하지 않습니다."] = "Makes no automatic backup.",
-        ["설정을 바꿀 때마다 보관합니다.\n게임 쪽 설정 파일이 없을 때만 되살립니다."] = "Backs up settings whenever they change.\nRestores the backup only when the settings file is missing.",
+        ["설정을 바꿀 때마다 보관합니다.\n게임 쪽 설정 파일이 없거나 비었을 때만 되살립니다."] = "Backs up settings whenever they change.\nRestores the backup only when the settings file is missing or empty.",
         ["지금 설정을 보관본으로 남깁니다.\n자동 보관은 이 보관본을 덮어쓰지 않습니다."] = "Saves the current settings as a backup.\nAutomatic backups never overwrite it.",
         ["남겨 둔 보관본으로 지금 설정을 바꿉니다.\n한 번 더 눌러야 적용됩니다."] = "Replaces the current settings with the saved backup.\nPress twice to apply.",
         ["보관 파일이 있는 폴더를 엽니다.\n다른 PC로 옮길 때 쓰세요."] = "Opens the folder with the backup files.\nUse it to move them to another PC.",

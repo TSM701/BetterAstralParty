@@ -225,14 +225,6 @@ namespace BetterAstralParty.Updating
                 }
                 AssertNoRunning(_images);
             }
-            // Borrowed from this guard; only the guard owns disposal.
-            internal WindowsFileFence.FileLease BorrowImage(string fullPath)
-            {
-                foreach (var file in _files)
-                    if (string.Equals(file.Path, fullPath, StringComparison.OrdinalIgnoreCase)) { file.Recheck(); return file; }
-                throw new ApplySafetyException(ApplyFailure.InvalidState);
-            }
-            internal string ImageHash(string fullPath) { return BorrowImage(fullPath).Hash(); }
             public void Dispose() { foreach (var file in _files) file.Dispose(); _files.Clear(); }
         }
         internal static LaunchLease Acquire(WindowsFileFence fence, IEnumerable<string> relativeImages, bool allowMissing = false)

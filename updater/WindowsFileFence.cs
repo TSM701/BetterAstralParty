@@ -248,6 +248,13 @@ namespace BetterAstralParty.Updating
             }
             catch { handle.Dispose(); throw; }
         }
+        internal bool Holds(string relative) { return _pins.ContainsKey(Full(relative)); }
+        // For evidence that has been read and nothing is written to: every held directory is rechecked by every later operation.
+        internal void Release(string relative)
+        {
+            var path = Full(relative); Pin? pin;
+            if (_pins.TryGetValue(path, out pin)) { _pins.Remove(path); pin.Dispose(); }
+        }
         internal void Recheck()
         {
             if (_disposed) throw new ObjectDisposedException(nameof(WindowsFileFence));
@@ -367,9 +374,6 @@ namespace BetterAstralParty.Updating
         // Verified helper image only: allow execution/read while denying write/delete replacement.
         internal FileLease OpenLaunchImage(string relative)
         { return OpenFileCore(relative, false, false, 1); }
-        // Dedicated diagnostic writer: allow bounded collector reads, deny foreign writes/deletes.
-        internal FileLease OpenDiagnosticFile(string relative,bool create=false)
-        { return OpenFileCore(relative,true,create,1); }
         // In-process update only: the running plugin image may be renamed by handle, never written or deleted.
         internal FileLease OpenLoadedImage(string relative)
         { return OpenFileCore(relative, false, false, 1 | 4, true); }
@@ -426,13 +430,6 @@ namespace BetterAstralParty.Updating
                     throw new ApplySafetyException(ApplyFailure.IdentityChanged);
                 destinationFence.Recheck();
             }
-            internal void RemoveDiagnosticPrevious() {
-                if (!_mutable || !Regex.IsMatch(Path.Substring(_fence.Root.Length + 1).Replace('\\','/'), @"\ABepInEx/BetterAstralParty-Diagnostics/minimal-v1/(?:(?:helper|installer)/)?events-previous\.jsonl\z")) throw new ApplySafetyException(ApplyFailure.UnsafePath);
-                Recheck(); var buffer=Marshal.AllocHGlobal(1);
-                try { Marshal.WriteByte(buffer,1);IoStatus io;var status=NtSetInformationFile(_handle,out io,buffer,1,13);
-                    if(status!=0)throw new ApplySafetyException(ApplyFailure.FileBusy,(int)RtlNtStatusToDosError(status));_fence.Recheck();
-                } finally {Marshal.FreeHGlobal(buffer);}
-            }
             internal void RemoveOrdinaryRecoveryTarget(string relative) {
                 // Called only with an entry from the approved install recovery allowlist.
                 // Delete this held object; never resolve a target pathname again.
@@ -444,13 +441,6 @@ namespace BetterAstralParty.Updating
                     _fence.Recheck();
                 } finally {Marshal.FreeHGlobal(buffer);}
             }
-            internal void RemoveChannelAdoption() {
-                if (!_mutable || Path != _fence.Full("BetterAstralParty.channel-adopt")) throw new ApplySafetyException(ApplyFailure.UnsafePath);
-                Recheck(); var buffer=Marshal.AllocHGlobal(1);
-                try { Marshal.WriteByte(buffer,1);IoStatus io;var status=NtSetInformationFile(_handle,out io,buffer,1,13);
-                    if(status!=0)throw new ApplySafetyException(ApplyFailure.FileBusy,(int)RtlNtStatusToDosError(status));_fence.Recheck();
-                } finally {Marshal.FreeHGlobal(buffer);}
-            }
             // Update fault/operation records directly in the game root, live or archived by earlier versions.
             internal void RemoveUpdateRecord() {
                 if (!_mutable || !Regex.IsMatch(Path.Substring(_fence.Root.Length + 1), @"\A(?:BetterAstralParty\.update-v5\.(?:operation|failure|preferences-failed)|bap-(?:operation-done|fault-ack)-[0-9a-f]{32})\z")) throw new ApplySafetyException(ApplyFailure.UnsafePath);
@@ -459,8 +449,9 @@ namespace BetterAstralParty.Updating
                     if(status!=0)throw new ApplySafetyException(ApplyFailure.FileBusy,(int)RtlNtStatusToDosError(status));_fence.Recheck();
                 } finally {Marshal.FreeHGlobal(buffer);}
             }
-            internal void RemoveTemporaryPackage() {
-                if (!_mutable || !Regex.IsMatch(Path.Substring(_fence.Root.Length + 1).Replace('\\','/'), @"\ABetterAstralParty\.Update/bap-v5-stage-[0-9a-f]{32}/package\.zip\z")) throw new ApplySafetyException(ApplyFailure.UnsafePath);
+            // A finished update's downloaded package and the plugin file it set aside.
+            internal void RemoveFinished() {
+                if (!_mutable || !Regex.IsMatch(Path.Substring(_fence.Root.Length + 1).Replace('\\','/'), @"\ABetterAstralParty\.Update/bap-v5-(?:stage-[0-9a-f]{32}/package\.zip|txn-[0-9a-f]{32}/(?:old|new)-01)\z")) throw new ApplySafetyException(ApplyFailure.UnsafePath);
                 Recheck();
                 var buffer=Marshal.AllocHGlobal(1);
                 try {

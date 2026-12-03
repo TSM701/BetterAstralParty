@@ -74,7 +74,7 @@ namespace BetterAstralParty.Installation
         private readonly LinkLabel _language = new LinkLabel();
         private readonly object _gate = new object();
         private readonly List<string> _log = new List<string>(), _recent = new List<string>();
-        private bool _korean, _removal, _emergency, _busy, _gameRunning, _takeover, _generation, _chosen, _confirmed, _shortcut, _userCancelled, _hideConsole;
+        private bool _korean, _removal, _emergency, _busy, _gameRunning, _takeover, _generation, _chosen, _confirmed, _shortcut, _recovery, _userCancelled, _hideConsole;
         // The check's loaderConsole= state: "fresh" or "on" offer turning BepInEx's log window off; ticked by default only for fresh.
         private string _console = "";
         private View _view = View.Checking;
@@ -160,7 +160,8 @@ namespace BetterAstralParty.Installation
         private string? Ask(string prompt)
         {
             // The window's 제거 button confirmed the listed removal; the engine asks the same question once more.
-            if (_removal && prompt.StartsWith("BetterAstralParty 파일을 백업 후 제거할까요?", StringComparison.Ordinal)) return "y";
+            // A recovery comes before any list, so its removal is still unconfirmed.
+            if (_removal && !_recovery && prompt.StartsWith("BetterAstralParty 파일을 백업 후 제거할까요?", StringComparison.Ordinal)) return "y";
             // The 영구 삭제 button confirmed the listed deletion. The run lists it again before asking; any difference asks anew.
             if (_emergency && prompt.StartsWith("표시한 파일과 복구 백업을 복원 불가능하게 영구 삭제할까요?", StringComparison.Ordinal)) {
                 List<string> listing; lock (_gate) listing = Listing(_runLines);
@@ -199,7 +200,7 @@ namespace BetterAstralParty.Installation
         {
             lock (_gate) _log.Add(T("— 미리 확인 —", "— Check —"));
             var lines = new List<string>(); Exception? failure; var watch = Stopwatch.StartNew();
-            var code = NativeMaintenanceEntry.Operate(new[] { Operation, _removal ? "-WhatIf" : "-CheckOnly", "-GameRoot", game },
+            var code = NativeMaintenanceEntry.Operate(new[] { Operation, _removal ? "-WhatIf" : "-CheckOnly", "-Window", "-GameRoot", game },
                 line => { lines.Add(line); Say(line); }, prompt => null, out failure);
             var estimate = Estimate(watch.Elapsed.TotalSeconds, _emergency);
             var deletion = Listing(lines);
@@ -210,6 +211,8 @@ namespace BetterAstralParty.Installation
             var moves = lines.Select(line => Regex.Match(line, @"([0-9]+) earlier reinstall records")).Where(match => match.Success).Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).FirstOrDefault();
             UI(() => {
                 _game = game; _installed = installed; _gameRunning = running; _version = version; _removeCount = listing; _historyMoves = moves; _estimate = estimate;
+                _recovery = lines.Any(line => line.StartsWith("WhatIf: verified pending maintenance", StringComparison.Ordinal));
+                _shortcut = lines.Any(line => line.StartsWith("Remove the matching BetterAstralParty shortcut only", StringComparison.Ordinal));
                 if (_emergency) {
                     _previewListing = deletion; _confirmed = false;
                     _removeCount = deletion.Count(line => line.StartsWith("  ", StringComparison.Ordinal) && line.Contains(" | SHA256="));
@@ -262,7 +265,8 @@ namespace BetterAstralParty.Installation
                 var code = NativeMaintenanceEntry.Operate(arguments.ToArray(), line => {
                     Say(line); lock (_gate) if (_runLines.Count < 8000) _runLines.Add(line);
                     if (line.StartsWith("적용 완료", StringComparison.Ordinal) || line.StartsWith("기존 설치본 업데이트 완료", StringComparison.Ordinal)
-                        || line.StartsWith("제거 완료", StringComparison.Ordinal) || line.StartsWith("모드 파일 제거 완료", StringComparison.Ordinal)) final = line;
+                        || line.StartsWith("제거 완료", StringComparison.Ordinal) || line.StartsWith("모드 파일 제거 완료", StringComparison.Ordinal)
+                        || line.StartsWith("확인된 파일 제거를 마쳤습니다", StringComparison.Ordinal)) final = line;
                     if (line.StartsWith("취소했습니다.", StringComparison.Ordinal)) cancelled = true;
                 }, Ask, out failure);
                 SetupHost.StageObserved = null;
@@ -423,7 +427,9 @@ namespace BetterAstralParty.Installation
             rows.Add(_gameRunning ? (GlyphKind.Warning, T("게임이 켜져 있습니다. 진행하기 전에 종료하세요", "The game is running. Close it before you continue"))
                 : (GlyphKind.Check, T("게임이 꺼져 있습니다", "The game is closed")));
             if (_removal) {
-                rows.Add(_removeCount == 0 ? (GlyphKind.Info, T("지울 BetterAstralParty 파일이 없습니다", "No BetterAstralParty files to remove"))
+                rows.Add(_recovery ? (GlyphKind.Warning, T("중단된 설치나 제거를 먼저 되돌린 뒤 지울 파일을 보여 줍니다", "Restores an interrupted install or removal first, then lists the files"))
+                    : _removeCount == 0 ? (GlyphKind.Info, _shortcut ? T("예전 Steam 외부 게임만 남아 있습니다", "Only the earlier non-Steam game entry is left")
+                        : T("지울 BetterAstralParty 파일이 없습니다", "No BetterAstralParty files to remove"))
                     : (GlyphKind.Info, T("BetterAstralParty 파일 " + _removeCount + "개를 백업한 뒤 지웁니다", "Backs up, then removes " + _removeCount + " BetterAstralParty files")));
                 if (_removeCount != 0) rows.Add((GlyphKind.Clock, T("예상 시간 " + Span(_estimate), "Takes " + Span(_estimate))));
                 rows.Add((GlyphKind.Check, T("공용 로더와 다른 모드, 한국어 패치는 그대로입니다", "The shared loader and other mods stay")));
@@ -444,7 +450,7 @@ namespace BetterAstralParty.Installation
                 _body.Controls.Add(console);
             }
             var primary = _removal ? T("제거", "Uninstall") : same ? T("다시 설치", "Reinstall") : update ? T("업데이트", "Update") : T("설치", "Install");
-            Footer(new[] { (T("취소", "Cancel"), false, (Action)Close, true), (primary, true, (Action)Execute, !_removal || _removeCount != 0) },
+            Footer(new[] { (T("취소", "Cancel"), false, (Action)Close, true), (primary, true, (Action)Execute, !_removal || _removeCount != 0 || _recovery || _shortcut) },
                 _removal ? new[] { (T("자세히 보기", "Details"), (Action)ShowLog) }
                     : new[] { (T("제거", "Uninstall"), (Action)(() => { _removal = true; Check(); })), (T("진단 ZIP 만들기", "Diagnostics ZIP"), (Action)Diagnostics) });
         }

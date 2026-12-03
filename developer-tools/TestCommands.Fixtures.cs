@@ -32,7 +32,7 @@ internal static partial class TestCommands
         var fixtureRoot = Path.Combine(stage, "native-maintenance-diagnostics-fixture");
         Framework(context, stage, "NativeMaintenanceDiagnosticsFixture", new[] {
             "tools/NativeSteamMaintenance.cs", "updater/WindowsPath.cs", "updater/WindowsFileFence.cs", "updater/WindowsPrivateSecurity.cs", "updater/UpdateWorkPath.cs",
-            "focus-tests/native-steam/FixtureGuard.cs", "diagnostics/DiagnosticBundle.cs", "diagnostics/MinimalDiagnosticProjection.cs",
+            "focus-tests/native-steam/FixtureGuard.cs", "diagnostics/DiagnosticBundle.cs",
             "focus-tests/native-maintenance-diagnostics/FixtureEntry.cs", "focus-tests/native-maintenance-diagnostics/FailureContextCases.cs", generated, mapperSource
         }.Concat(Directory.EnumerateFiles(Path.Combine(context.Root, "src/Observability"), "*.cs").OrderBy(value => value, StringComparer.Ordinal)).ToArray(), failureContext ? new[] { fixtureRoot, Path.Combine(context.Root, "artifacts"), "failure-context" } : new[] { fixtureRoot, Path.Combine(context.Root, "artifacts") }, pin);
         context.WriteJsonCreateNew(Path.Combine(stage, "producer-source-binding.json"), new {

@@ -7,8 +7,20 @@ namespace BetterAstralParty.Development;
 
 internal static partial class TestCommands
 {
+    private static void Cleanup(string stage)
+    {
+        var root = Path.Combine(stage, "cleanup"); var packages = "automatic-update-development/";
+        string Make(string path, bool file = false) { path = Path.Combine(root, path.Replace('/', '\\')); Directory.CreateDirectory(file ? Path.GetDirectoryName(path)! : path); if (file) File.WriteAllText(path, "x"); return path; }
+        var old = new[] { "a/ct-1", "a/developer-host-1", "t/BAP-Catalog-Test-1", "a/cc/build1/checks", "a/" + packages + "done/inputs", "a/" + packages + "done/signed-preview" }.Select(path => Make(path)).ToArray();
+        foreach (var path in new[] { "a/cc/build1/build-source.json", "a/" + packages + "done/final/payload/package-manifest.json", "a/" + packages + "signing-1.reserved.json" }) Make(path, true);
+        foreach (var path in new[] { "a/cc/drafts/checks", "a/" + packages + "open/inputs", "a/" + packages + "done/signatures", "t/ct-1" }) Make(path);
+        var found = ArtifactCleanup.Find(Path.Combine(root, "a"), Path.Combine(root, "t"), DateTime.UtcNow.AddDays(1)).ToArray();
+        Check(found.Order().SequenceEqual(old.Order()), "Cleanup names only scratch, finished checks and the copies of a finished package");
+        Check(!ArtifactCleanup.Find(Path.Combine(root, "a"), Path.Combine(root, "t"), DateTime.UtcNow.AddDays(-1)).Any(), "Cleanup leaves recent folders");
+    }
     private static void BuildVersions(DevContext context, string stage)
     {
+        Cleanup(stage);
         var source = Encoding.UTF8.GetBytes("// 원문과 CRLF 유지\r\n    public const string Version = \"1.3.0-rc.3.local.12\";\r\n// unchanged\r\n");
         var baseline = source.ToArray(); var originalVersion = BuildVersion.SourceVersion(source);
         JsonElement Record(string? version, object? generated) => JsonSerializer.SerializeToElement(new { versionOverride = version, generatedPlugin = generated });

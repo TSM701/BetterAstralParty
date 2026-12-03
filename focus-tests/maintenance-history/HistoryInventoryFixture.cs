@@ -56,6 +56,8 @@ internal static class HistoryInventoryFixture
             CheckCase("TerminalRetention:committed-authenticated-package-cleaned", CommittedPackageCleanup);
             CheckCase("TerminalRetention:changed-package-preserved", ChangedPackagePreserved);
             CheckCase("TerminalRetention:pending-transaction-blocks-cleanup", PendingBlocksCleanup);
+            CheckCase("TerminalRetention:finished-plugin-dropped", FinishedPluginDropped);
+            CheckCase("MovedGame:records-follow-the-new-place", MovedFolder);
             var passed = Cases.All(test => test.Passed);
             Console.WriteLine(JsonSerializer.Serialize(new
             {
@@ -106,16 +108,18 @@ internal static class HistoryInventoryFixture
         throw new InvalidOperationException("Expected RecoveryRequired, but the unsafe evidence was accepted.");
     }
     // Structural protocol-5 transaction plan in the exact layout UpdateRecovery.Scan validates.
-    private static (string Work, string Stage) AddRecord(WindowsFileFence f, bool completed = true, bool wrongRoot = false, string? descriptorHash = null)
+    private static (string Work, string Stage) AddRecord(WindowsFileFence f, bool completed = true, bool wrongRoot = false, string? descriptorHash = null, string? plugin = null)
     {
         var work = Private(f, "txn"); var workId = f.DirectoryIdentity(work).Text;
         var root = wrongRoot ? "00000000:0000000000000000" : f.RootIdentity.Text;
-        var stage = Private(f, "stage");
+        var stage = Private(f, "stage"); var set = "-\t-"; var planned = f.RootIdentity.Text + "\t" + Digest;
+        if (plugin != null) { Write(f, work + "/" + plugin, SignedZip); using var file = f.OpenFile(work + "/" + plugin); set = planned = file.Identity.Text + "\t" + file.Hash(); }
         var text = new StringBuilder(UpdateTransaction.Header + "\nroot=" + root + "\nwork=" + work + "\nwork-id=" + workId
             + "\nstage=" + stage + "\nstage-id=" + f.DirectoryIdentity(stage).Text + "\ndescriptor=" + (descriptorHash ?? Digest)
             + "\noriginal=1.4.0\ncount=" + (InstallReceipt.Owned.Length + 2) + "\n");
         foreach (var path in InstallReceipt.Owned.Concat(new[] { InstallReceipt.Path, UpdateTransaction.HighWaterPath }))
-            text.Append("file=").Append(path).Append("\t-\t-\t").Append(f.RootIdentity.Text).Append('\t').Append(Digest).Append('\n');
+            text.Append("file=").Append(path).Append('\t').Append(path == UpdateTrust.PluginPath ? set : "-\t-").Append('\t')
+                .Append(path == UpdateTrust.PluginPath ? planned : f.RootIdentity.Text + "\t" + Digest).Append('\n');
         var bytes = Bytes(text.Append("settings=-\t-\n").ToString()); Write(f, work + "/plan", bytes);
         if (completed) { Terminal(f, work, bytes, "commit-intent"); Terminal(f, work, bytes, "committed"); }
         return (work, stage);
@@ -193,6 +197,37 @@ internal static class HistoryInventoryFixture
         using var f = Fresh(); var changed = new byte[] { 2 }; var record = SignedCommitted(f, changed);
         var result = UpdateRetention.Clean(f, UpdateTrust.Production());
         Check(result.RemovedPackages == 0 && result.Preserved == 1 && Read(f, record.Stage + "/package.zip").SequenceEqual(changed), "no cleanup permission comes from a signed descriptor alone");
+    }
+    private static void MovedFolder()
+    {
+        string root, here; const string old = "00000000:0000000000000000";
+        using (var f = Fresh())
+        {
+            root = f.Root; here = f.RootIdentity.Text; AddRecord(f, wrongRoot: true);
+            Write(f, InstallReceipt.Path, InstallReceipt.Create(old, PublicVerified, true));
+            Write(f, UpdateTransaction.HighWaterPath, Bytes("BetterAstralParty.HighWater/v1\nroot=" + old + "\nversion=1.4.0\ndescriptor=" + Digest + "\n"));
+            Write(f, UpdateFaults.OperationPath, Bytes("made in the old place")); Recovery(() => Pending(f));
+        }
+        Check(MovedGame.Settle(root) && !MovedGame.Settle(root), "a moved game folder is settled once");
+        using (var f = new WindowsFileFence(root))
+        {
+            var state = InstallReceipt.Parse(Read(f, InstallReceipt.Path)).Channels!;
+            Check(state.Root == here && state.ActiveVersion == PublicVerified.Version, "the receipt keeps its content under the new identity");
+            UpdateLaunchGate.Check(f); UpdateTransaction.ValidateHistory(f, InstallReceipt.Parse(Read(f, InstallReceipt.Path))).Dispose();
+            Check(!File.Exists(f.Full(UpdateTransaction.HighWaterPath)) && !Directory.Exists(f.Full(UpdateWorkPath.Root)), "records bound to the old place are gone");
+        }
+    }
+    private static void FinishedPluginDropped()
+    {
+        using var f = Fresh(); bool There(string path) => File.Exists(WindowsPath.ForIo(f.Full(path)));
+        var done = AddRecord(f, plugin: "old-01").Work + "/old-01"; var changed = AddRecord(f, plugin: "old-01").Work + "/old-01"; Replace(f, changed, new byte[] { 2 });
+        var rolled = AddRecord(f, completed: false, plugin: "new-01").Work; Terminal(f, rolled, Read(f, rolled + "/plan"), "rolled-back");
+        var held = AddRecord(f, plugin: "old-01").Work + "/old-01";
+        using (File.Open(WindowsPath.ForIo(f.Full(held)), FileMode.Open, FileAccess.Read, FileShare.Read)) UpdateRetention.Clean(f, UpdateTrust.Production());
+        Check(!There(done) && !There(rolled + "/new-01"), "a finished update drops the plugin file it set aside");
+        Check(There(changed) && There(held) && There(rolled + "/plan"), "a changed or busy plugin file and the plan stay");
+        UpdateRetention.Clean(f, UpdateTrust.Production()); Check(!There(held) && There(changed), "the next start removes the file that was busy");
+        Check(UpdateRecovery.Scan(f).Count == 4 && Pending(f) == 0, "records without the plugin file still read as finished");
     }
     private static void PendingBlocksCleanup()
     {

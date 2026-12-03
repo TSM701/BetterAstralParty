@@ -34,7 +34,6 @@
     <Compile Include="..\updater\InstallProof.cs" Link="InstallProof.cs" />
     <Compile Include="..\updater\OrdinaryInstallRecovery.cs" Link="OrdinaryInstallRecovery.cs" />
     <Compile Include="..\src\Observability\*.cs" />
-    <Compile Include="..\diagnostics\MinimalDiagnosticProjection.cs" />
   </ItemGroup>
   <PropertyGroup><DefineConstants>$(DefineConstants);BAP_SAFETY_FIXTURE</DefineConstants></PropertyGroup>
 </Project>

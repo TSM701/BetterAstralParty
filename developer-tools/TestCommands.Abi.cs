@@ -329,7 +329,7 @@ internal static partial class TestCommands
         Check(gate >= 0 && poll > 0 && paused > poll && open > paused && core.IndexOf("return;", paused, StringComparison.Ordinal) is var back && back > paused && back < open,
             "Gameplay ticks start after the PvP early return");
         var cleanup = Regex.Match(driver, @"(?s)Action\[\] PvpCleanup\s*=\s*\{.*?\};").Value;
-        var quiet = new[] { "HomeEscQuit", "SmoothShape", "ModFont", "MonsterMoveProbe", "FightDataProbe", "NancyProbe", "NativePassProbe", "MatchWaitProbe", "JitWarmup" };
+        var quiet = new[] { "HomeEscQuit", "SmoothShape", "ModFont", "FightDataProbe", "NancyProbe", "NativePassProbe", "MatchWaitProbe", "JitWarmup" };
         string[] Ticks(string text) => Regex.Matches(text, @"\b([A-Z][A-Za-z0-9]*)\.Tick\(").Select(match => match.Groups[1].Value).Distinct().ToArray();
         var gameplay = Ticks(core[open..]);
         Check(cleanup.Length > 0 && gameplay.Length >= 30 && gameplay.Contains("PlayerIndicatorUi") && gameplay.Contains("FightPip"), "Gameplay ticks found after the PvP gate");

@@ -94,6 +94,21 @@ internal static class FightPipLayout
         return value + (delta > limit ? limit : delta < -limit ? -limit : delta);
     }
 
+    // A native on/off value this holds and then gives back (value null). One other than what it last set is the game's own,
+    // and so is whatever stands once the fight has closed: the game sets the hand itself then, often to the very value held.
+    internal sealed class Held
+    {
+        private bool _game;
+        private bool? _set;
+        internal Held(bool game) => _game = game;
+        internal bool Next(bool current, bool? value, bool closed)
+        {
+            if (closed || _set != current) _game = current;
+            _set = value;
+            return value ?? _game;
+        }
+    }
+
     internal static bool Overlaps((float X, float Y, float Width, float Height) a, (float X, float Y, float Width, float Height) b) =>
         a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
 }

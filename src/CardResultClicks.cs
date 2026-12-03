@@ -32,7 +32,7 @@ internal static class CardResultClicks
         _opened = result;
     }
 
-    // BattleLogic.curPlayerId against the local account, as MonsterMoveProbe reads the turn.
+    // BattleLogic.curPlayerId against the local account.
     private static bool OthersTurn()
     {
         var logic = RuntimeObject.StaticField(RuntimeObject.FindClass("GameLogic", "GameLogicManager"), "_inst");

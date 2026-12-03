@@ -100,6 +100,9 @@ namespace BetterAstralParty.Installation
                                 + "; hresult=0x" + error.HResult.ToString("X8", CultureInfo.InvariantCulture));
                         }
                 }
+                // The window checks before it asks, so its check may already do this; a CheckOnly or WhatIf run changes nothing.
+                if ((!_preview || values.ContainsKey("window")) && MovedGame.Settle(_game))
+                    say("게임 폴더가 옮겨져 업데이트 기록을 새 위치에 맞췄습니다. / The game folder was moved; update records now match its new place.");
                 var recoveryPlan = Get(values, "recoveryplan");
                 using (var bundle = new NativeMaintenanceBundle(_package, _game, recoveryPlan == null ? null : NativeSteamMaintenance.ResolveUserPath(recoveryPlan))) {
                     _version = bundle.Version;
@@ -240,14 +243,6 @@ namespace BetterAstralParty.Installation
         private static void Observe(string value) { if (!_preview) { _say(value); if (Observations.Count < 16) Observations.Add(value.Substring(0, Math.Min(value.Length, 2048))); } }
         internal static void SaveObservations()
         { if (!_preview && Observations.Count != 0) SaveLog("BetterAstralParty Maintenance observation\r\nRun: " + _run + "\r\nVersion: " + _version + "\r\n" + string.Join("\r\n", Observations)); }
-        internal static void SaveCompatibilityWarnings(string root, string[] warnings)
-        {
-            try { using (var fence = new WindowsFileFence(root)) {
-                WindowsFileFence.FileLease file;
-                try { file = fence.OpenFile("BetterAstralParty-Compatibility.log", true); } catch (ApplySafetyException error) when (error.NativeError == 2) { file = fence.OpenFile("BetterAstralParty-Compatibility.log", true, true); }
-                using (file) { var bytes = Encoding.UTF8.GetBytes(string.Join(Environment.NewLine, warnings)); if (bytes.Length > 65536) throw new InvalidDataException("Compatibility log bounds exceeded."); file.Stream.SetLength(0); file.Stream.Write(bytes, 0, bytes.Length); file.Flush(); }
-            } } catch { }
-        }
         internal static string? Failure(Exception error)
         { try { return Record(error, false); } catch { return null; } }
         internal static string? RecoveryAction(Exception error)
@@ -256,6 +251,8 @@ namespace BetterAstralParty.Installation
             while (at != null && depth++ < 8) {
                 if (at.Data["BapRecoveryReason"] as string == "LegacyFlatWorkPending")
                     return "이전 설치 패키지로 복구 또는 제거를 완료한 뒤 다시 시도하세요. 남은 작업 자료를 임의로 이동하거나 삭제하지 마세요. / Complete recovery or removal with the matching previous package, then retry. Do not manually move or delete retained work.";
+                if (at is ApplySafetyException { Failure: ApplyFailure.Unsupported })
+                    return "BetterAstralParty에는 NTFS 드라이브와 Windows 10 이상이 필요합니다. 게임이 다른 형식의 드라이브에 있으면 Steam에서 NTFS 드라이브로 옮긴 뒤 다시 시도하세요. / BetterAstralParty needs an NTFS drive and Windows 10 or newer. If the game is on another kind of drive, move it to an NTFS drive in Steam, then try again.";
                 updateRecords |= at is ApplySafetyException { Failure: ApplyFailure.RecoveryRequired or ApplyFailure.InvalidState };
                 at = at.InnerException;
             }
@@ -272,7 +269,7 @@ namespace BetterAstralParty.Installation
                 var index = depth++;
                 text.Append("Exception: depth=").Append(index).Append("; type=").Append(at.GetType().FullName).Append("; HResult=0x").Append(at.HResult.ToString("X8", CultureInfo.InvariantCulture));
                 if (at is ApplySafetyException || at.Data.Contains("BapRecoveryReason")) {
-                    var reason = at.Data["BapRecoveryReason"] is string candidate && RecoveryReasons.Contains(candidate) ? candidate : "unknown";
+                    var reason = at.Data["BapRecoveryReason"] is string candidate && RecoveryReason.IsMatch(candidate) ? candidate : "unknown";
                     var apply = "unknown"; var native = "unknown";
                     if (at is ApplySafetyException safety) {
                         if (Enum.IsDefined(typeof(ApplyFailure), safety.Failure)) apply = ((int)safety.Failure).ToString(CultureInfo.InvariantCulture);
@@ -332,45 +329,10 @@ namespace BetterAstralParty.Installation
         {
             if (!(value is string stage)) return "unknown";
             if (stage.StartsWith("Emergency ", StringComparison.Ordinal) && EmergencyPhases.Contains(stage.Substring(10))) return stage;
-            return InstallStages.Contains(stage) ? stage : "unknown";
+            return InstallStage.IsMatch(stage) ? stage : "unknown";
         }
-        private static readonly HashSet<string> InstallStages = new HashSet<string>(new[] {
-            "Recovery", "Steam shortcut planning", "Signed automatic update helper preflight", "Interrupted installation/removal recovery", "Completed removal / new installation generation validation",
-            "Whole helper recovery", "Installed ownership / whole bridge validation", "Installed version / channel transition validation", "Compatibility validation", "Package file / shared loader validation",
-            "Maintenance path planning / write permission preflight", "Steam shortcut planning / shutdown", "Previous installation backup", "Loader / mod / launcher copy", "Loader configuration", "Steam shortcut registration", "Automatic update helper installation / ownership verification"
-        }, StringComparer.Ordinal);
-private static readonly HashSet<string> RecoveryReasons = new HashSet<string>(new[] {
-            "EmergencyAllowlistInvalid", "EmergencyBackupScopeInvalid", "EmergencyCaptureStopped", "EmergencyDeleteStopped",
-            "EmergencyDirectoryLimitExceeded", "EmergencyFileLimitExceeded", "EmergencyFinalCheckStopped", "EmergencyGameRootUnavailable",
-            "EmergencyInstallLockLost", "EmergencyLockPreviewChanged", "EmergencyLocksStopped", "EmergencyPreflightStopped",
-            "EmergencyPreviewChanged", "EmergencyProcessesStopped", "EmergencyRecoveryDirectoriesStopped", "EmergencyRecoveryReappeared",
-            "EmergencyRootChanged", "EmergencyRootInventoryLimitExceeded", "EmergencyWorkInventoryLimitExceeded", "EmergencyShortcutPreviewChanged", "EmergencyShortcutStopped",
-            "EmergencyTargetChanged", "EmergencyTargetReappeared", "HelperEvidenceMissing", "HelperInstallConflict",
-            "HelperInstallPending", "HelperUpgradePending", "HighWaterInvalid", "HighWaterProofAmbiguous",
-            "HighWaterProofBusy", "HighWaterProofChanged", "HighWaterProofMissing", "HighWaterRepositoryMismatch",
-            "HighWaterRootMismatch", "HighWaterUnbound", "HistoricalCommitMismatch", "HistoricalOwnedProofMismatch",
-            "HistoricalProofAmbiguous", "HistoricalReceiptMismatch", "HistoricalSigningKeyInvalid", "InstallReceiptMissing",
-            "LegacyFlatWorkPending", "MaintenancePathInvalid", "MaintenancePathTooLong", "OrdinaryHelperRepairFailed", "OrdinaryHelperRepairJournalChanged",
-            "OrdinaryHelperRepairMalformed", "OrdinaryHelperRepairObjectChanged", "OrdinaryHelperRepairProofChanged", "OwnedFileChanged",
-            "PriorInstalledProofMismatch", "PriorProofDigestInvalid", "PriorProofDigestMismatch", "ReinstallArchiveChanged",
-            "ReinstallBackupLockMismatch", "ReinstallInputChanged", "ReinstallInputInvalid", "ReinstallOperationPending",
-            "ReinstallOwnedFilesRemain", "ReinstallPlanChanged", "ReinstallRootChanged", "ReinstallWaterChanged",
-            "RemovalActiveVersionMismatch", "RemovalBackupChanged", "RemovalBackupIncomplete", "RemovalBackupInvalid",
-            "RemovalBackupMissingCore", "RemovalBackupRequired", "RemovalBackupRootMismatch", "RemovalBackupUnexpected",
-            "RemovalChannelMissing", "RemovalEvidenceChanged", "RemovalEvidenceConflict", "RemovalHistoricalAmbiguous",
-            "RemovalHistoricalCommitChanged", "RemovalHistoricalDescriptorInvalid", "RemovalHistoricalMismatch", "RemovalHistoricalProofRequired",
-            "RemovalHistoricalSlotInvalid", "RemovalHistoryMismatch", "RemovalJournalDuplicateKey", "RemovalJournalEntryInvalid",
-            "RemovalJournalInvalid", "RemovalPluginUnsupported", "RemovalProofRequired", "RemovalReceiptMismatch",
-            "RemovalRepositoryMismatch", "RemovedHelperProofInvalid", "RemovedInstallProofInvalid", "ReviewHelperChanged",
-            "ReviewIntentLimit", "ReviewIntentShape", "ReviewObservedHashMismatch", "ReviewObservedSetInvalid",
-            "ReviewOriginChanged", "ReviewOriginObjectChanged", "ReviewOriginalReceiptRequired", "ReviewOriginalSnapshotMismatch",
-            "ReviewPlanBindingMismatch", "ReviewPlanLimit", "ReviewPlanShape", "ReviewPriorProofChanged",
-            "ReviewPriorProofMismatch", "ReviewPriorProofMissing", "ReviewReceiptMismatch", "ReviewSnapshotPathInvalid",
-            "ReviewSnapshotRootMismatch", "ReviewSnapshotSlotInvalid", "SignedInstalledProofRequired", "UnreviewedChangedOwnedFile",
-            "UnsafePath", "UnverifiedReviewIntent", "UpdateOperationPending", "UpdateTransactionPending",
-            "WholeProofCommitMismatch", "WholeProofIncomplete", "WholeProofPathInvalid", "WholeProofReceiptMismatch",
-            "WholeProofRootMismatch"
-        }, StringComparer.Ordinal);
+        // Shape only: the names are this program's own constants, and a list of them went stale and logged "unknown".
+        private static readonly Regex InstallStage = ContextPattern(@"\A[A-Za-z0-9][A-Za-z0-9 ./]{0,79}\z"), RecoveryReason = ContextPattern(@"\A[A-Z][A-Za-z]{2,59}\z");
         private static bool IntField(string value, int minimum, out int result)
         { return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out result) && result >= minimum; }
         private static bool UtcField(string value)

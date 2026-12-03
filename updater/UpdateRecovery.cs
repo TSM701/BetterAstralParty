@@ -25,7 +25,7 @@ namespace BetterAstralParty.Updating
             // unfinished preparation/recovery consumes the bounded active inventory.
             var result = new List<RecoveryEntry>(); var active = 0;
             foreach (var dir in UpdateWorkPath.Directories(fence, "txn")) {
-                var work = dir; if (!UpdateWorkPath.Is(work, "txn")) throw Bad(); fence.AssertPrivateDirectory(work);
+                var work = dir; if (!UpdateWorkPath.Is(work, "txn")) throw Bad(); var heldWork = fence.Holds(work); fence.AssertPrivateDirectory(work);
                 byte[] bytes;
                 try { using (var file = fence.OpenFile(work + "/plan")) bytes = UpdateTicket.Read(file, 16384); }
                 catch (ApplySafetyException error) when (error.NativeError == 2) { if (++active > 128) throw Bad(); continue; }
@@ -34,10 +34,12 @@ namespace BetterAstralParty.Updating
                     || lines[2] != "work=" + work || lines[3] != "work-id=" + fence.DirectoryIdentity(work).Text || lines[8] != "count=" + (InstallReceipt.Owned.Length + 2).ToString(System.Globalization.CultureInfo.InvariantCulture) || lines[lines.Length - 1] != "") throw Bad();
                 if (!Regex.IsMatch(lines[11 + InstallReceipt.Owned.Length], @"\Asettings=(?:-\t-|[0-9A-F]{8}:[0-9A-F]{16}\t[0-9A-F]{64})\z")) throw Bad();
                 if (!lines[4].StartsWith("stage=", StringComparison.Ordinal) || !UpdateWorkPath.Is(lines[4].Substring(6), "stage") || !Regex.IsMatch(lines[6], @"\Adescriptor=[0-9A-F]{64}\z")) throw Bad();
-                var stage = lines[4].Substring(6); fence.AssertPrivateDirectory(stage); if (lines[5] != "stage-id=" + fence.DirectoryIdentity(stage).Text) throw Bad();
+                var stage = lines[4].Substring(6); var heldStage = fence.Holds(stage); fence.AssertPrivateDirectory(stage); if (lines[5] != "stage-id=" + fence.DirectoryIdentity(stage).Text) throw Bad();
                 var hash = UpdateTrust.Hash(bytes); var committed = Marker(fence, work + "/committed", hash); var rolled = Marker(fence, work + "/rolled-back", hash); var intent = Marker(fence, work + "/commit-intent", hash);
                 if (committed && (!intent || rolled) || rolled && intent) throw Bad();
                 if (!committed && !rolled && ++active > 128) throw Bad();
+                // Finished records are never removed, so holding them all would slow each start with every past update.
+                if (committed || rolled) { if (!heldWork) fence.Release(work); if (!heldStage) fence.Release(stage); }
                 result.Add(new RecoveryEntry { Work = work, Stage = stage, Descriptor = lines[6].Substring(11), Pending = !committed && !rolled, Committed = committed });
             }
             return result;

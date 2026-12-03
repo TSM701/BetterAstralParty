@@ -97,7 +97,7 @@ namespace BetterAstralParty.Diagnostics
         public const int MaxCatalogs = 64, MaxCatalogFileBytes = 32 * 1024 * 1024, MaxCatalogBytes = 64 * 1024 * 1024;
         private const int MaxRecoveryDirectories = 64, MaxRecoveryFileBytes = 64 * 1024 * 1024, MaxRecoveryBytes = 64 * 1024 * 1024;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
-        private static readonly Regex Names = Pattern(@"\A(?:(?:Launch|Bootstrap)-[0-9a-f]{32}|BetterAstralParty-InstallError-[0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.log\z");
+        private static readonly Regex Names = Pattern(@"\A(?:(?:Launch|Bootstrap)-[0-9a-f]{32}|Bootstrap-[0-9]{1,5}-[0-9]{1,5}|BetterAstralParty-InstallError-[0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.log\z");
         private static readonly Regex CatalogNames = Pattern(@"(?i)^catalog.*\.(json|hash)$");
         private static readonly Regex Secret = Pattern(@"(?i)(?:\b(?:authorization|proxy-authorization|bearer|basic|cookie|set-cookie|password|passwd|pwd|credential|(?:client[ _-]?)?secret|signature|private[ _-]?key|access[ _-]?key|api[ _-]?key|(?:access|refresh|id|auth)[ _-]?token|token|session[ _-]?id|steam[ _-]?id|user[ _-]?id|account(?:[ _-]?(?:id|name))?|username|nickname|display[ _-]?name|player[ _-]?name|email|chat|ip[ _-]?address)\b|토큰|비밀번호|암호|닉네임|계정|사용자명|인증[ _-]?헤더|비밀[ _-]?키|서명[ _-]?키|gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|-----BEGIN.*(?:PRIVATE|OPENSSH|PGP).*(?:KEY|BLOCK))");
         private static readonly Regex Private = Pattern(@"(?i)(?:[a-z]:[\\/]|\\\\|(?:https?|wss?|ftp)://|\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:[0-9a-f]{1,4}:){4,}[0-9a-f:]+\b|\b[0-9a-f:]*::[0-9a-f:]+\b|(?<![0-9])[0-9]{17}(?![0-9])|\[U:[0-9]:[0-9]{1,10}\]|(?<![A-Za-z0-9])U:[0-9]:[0-9]{1,10}(?![0-9])|(?<![A-Za-z0-9])STEAM_[0-5]:[01]:[0-9]{1,10}(?![0-9])|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|(?:^|[\s\""'=])/(?:home|Users|tmp|var|mnt|media|opt|data)/|\b[A-Za-z0-9_+/=-]{32,}\b)");
@@ -392,11 +392,6 @@ namespace BetterAstralParty.Diagnostics
             }
         }
 
-        // Do not use this convenience string API for shell dispatch. Use AcquireHub/Open instead.
-        public static string GetHub(string primary, string fallback)
-        {
-            using (var lease = AcquireHub(primary, fallback)) return lease.Path;
-        }
         public static FolderLease AcquireHub(string primary, string fallback)
         {
             foreach (var path in new[] { primary, fallback })
@@ -790,9 +785,13 @@ namespace BetterAstralParty.Diagnostics
                 if (rejected > 0) rows.Add(new Row { Source = id, Status = "unsafe-or-locked-candidates", RejectedCandidates = rejected });
                 matches.Sort((a, b) => { int date = b.Value.CompareTo(a.Value); return date == 0 ? StringComparer.Ordinal.Compare(a.Key, b.Key) : date; });
                 if (matches.Count == 0) rows.Add(new Row { Source = id, Status = "no-matching-files" });
-                for (int i = 0; i < Math.Min(matches.Count, MaxRecentPerDirectory); ++i)
+                // Every Install.cmd run leaves a small bootstrap log: only the newest two are taken, so they never crowd out the error logs.
+                int found = matches.Count, bootstraps = 0;
+                matches.RemoveAll(match => match.Key.StartsWith("Bootstrap-", StringComparison.Ordinal) && ++bootstraps > 2);
+                int taken = Math.Min(matches.Count, MaxRecentPerDirectory);
+                for (int i = 0; i < taken; ++i)
                     Read(root, matches[i].Key, id + "/" + (i + 1).ToString("D2", CultureInfo.InvariantCulture), now, rows, payloads, ref raw, ref output, identities);
-                if (matches.Count > MaxRecentPerDirectory) rows.Add(new Row { Source = id, Status = "recent-file-limit", Input = matches.Count - MaxRecentPerDirectory });
+                if (found > taken) rows.Add(new Row { Source = id, Status = "recent-file-limit", Input = found - taken });
             }
         }
         private static readonly Regex EmptyValue = Pattern(@"[:=]\s*[""']?\s*\z");
@@ -1280,7 +1279,7 @@ namespace BetterAstralParty.Diagnostics
                         text = Utf8.GetString(bytes, bom, bytes.Length - bom);
                     }
                     Array.Clear(bytes, 0, bytes.Length);
-                    if (text.IndexOf('\0') >= 0) { row.Status = "invalid-text"; return; }
+                    text = text.Replace("\0", ""); // A power cut can leave NULs in an otherwise readable log.
                     byte[] clean;
                     if (id.StartsWith("game/minimal-", StringComparison.Ordinal))
                     {

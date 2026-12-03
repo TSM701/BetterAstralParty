@@ -221,7 +221,8 @@ namespace BetterAstralParty.Updating {
                     }
                     foreach(var e in entries)if(!completeOnly && expected!=null) {
                         var current=e.Target?.Hash();var oldMatches=e.Existed?current==e.Hash:current==null;
-                        if(!oldMatches) {
+                        // A file that vanished holds nothing to lose (antivirus quarantines a new DLL this way): its backup comes back.
+                        if(!oldMatches && current!=null) {
                             object? expectedHash;if(!expected.TryGetValue(game.Full(e.Relative),out expectedHash) || !Equals(expectedHash,current))throw Bad();
                         }
                     }

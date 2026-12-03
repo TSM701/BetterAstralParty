@@ -13,7 +13,9 @@ internal static class UpdateDiscoveryBridge
         && operation.RequestIdentity.Length != 0 && operation.SourceGeneration == generation
         && operation.FeedIdentity == feedIdentity && operation.Channel == channel.ToString()
         && operation.Status is AutomaticUpdateStatus.Downloading or AutomaticUpdateStatus.Preparing
-            or AutomaticUpdateStatus.Ready or AutomaticUpdateStatus.Queued or AutomaticUpdateStatus.RetryWaiting;
+            or AutomaticUpdateStatus.Ready or AutomaticUpdateStatus.Queued or AutomaticUpdateStatus.RetryWaiting
+            // Dropping these would download the same release again once the refresh ends.
+            or AutomaticUpdateStatus.Cancelling or AutomaticUpdateStatus.Cancelled or AutomaticUpdateStatus.ManualUpgradeRequired;
 
     internal static void Apply(ReleaseUpdates discovery, AutomaticUpdates automatic, string current)
     {

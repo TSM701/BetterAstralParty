@@ -1,7 +1,7 @@
 namespace BetterAstralParty;
 
 // Copies of the mod settings file kept in the per-user folder, so removal, reinstallation or a fresh game folder
-// keep them. The game-side file is replaced only when it is missing at start-up or on an explicit, confirmed load.
+// keep them. The game-side file is replaced only when it is missing or blank at start-up or on an explicit, confirmed load.
 internal static class SettingsBackup
 {
     internal const string AutoName = "auto.cfg", SavedName = "saved.cfg";
@@ -9,14 +9,22 @@ internal static class SettingsBackup
     internal static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BetterAstralParty", "Settings");
     private static long _changedAt = -1;
 
+    // A power cut can leave a file just written empty or filled with NUL bytes.
+    private static bool Missing(string path)
+    {
+        if (!File.Exists(path)) return true;
+        using var file = File.OpenRead(path);
+        return file.ReadByte() <= 0;
+    }
+
     // Start-up restore: prefer the automatic copy (latest), fall back to the saved one.
     internal static bool RestoreIfMissing(string config, string folder)
     {
-        if (File.Exists(config)) return false;
+        if (!Missing(config)) return false;
         var auto = Path.Combine(folder, AutoName); var saved = Path.Combine(folder, SavedName);
-        var source = !File.Exists(auto) ? saved : !File.Exists(saved) ? auto
+        var source = Missing(auto) ? saved : Missing(saved) ? auto
             : File.GetLastWriteTimeUtc(saved) > File.GetLastWriteTimeUtc(auto) ? saved : auto;
-        if (!File.Exists(source)) return false;
+        if (Missing(source)) return false;
         Copy(source, config);
         return true;
     }

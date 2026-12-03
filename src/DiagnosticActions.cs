@@ -80,8 +80,4 @@ internal static class DiagnosticActions
     }
     private static void OpenHub() { using var lease = DiagnosticBundle.AcquireHub(Primary, Fallback); lease.Open(Open); }
     private static void Open(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-#if BAP_DIAGNOSTICS_FIXTURE
-    // Compiled only by the inert fixture; production has no replaceable controller entry point.
-    internal static void UseFixture(DiagnosticActionController controller) => _controller = controller;
-#endif
 }

@@ -404,8 +404,8 @@ internal static partial class NativeMaintenanceIntegrationFixture
                 Check(!File.Exists(WindowsPath.ForIo(Full(Game, name))), "optional Steam ordinary removal removes only owned target: " + kind + "/" + name);
             Check(Read(shortcutsPath).SequenceEqual(shortcutBytes), "missing Steam/root/account or absent owned shortcut leaves every profile byte unchanged: " + kind);
             var afterBackups = Snapshot(NativeMaintenance.JournalRoot(Game));
-            Check(backups.All(row => afterBackups.TryGetValue(row.Key, out var hash) && hash == row.Value) && afterBackups.Count > backups.Count,
-                "optional Steam ordinary removal adds a recoverable backup without deleting any prior evidence: " + kind);
+            var journals = afterBackups.Keys.Where(path => path.EndsWith("completed.json", StringComparison.Ordinal)).ToArray();
+            Check(journals.Length == 1 && !backups.ContainsKey(journals[0]), "optional Steam ordinary removal leaves its own recoverable backup as the only one: " + kind);
             if (kind != "no-shortcut")
             {
                 var reason = kind == "profile-absent" ? "SteamProfileAbsent" : kind.StartsWith("shortcuts-", StringComparison.Ordinal) ? "SteamShortcutPlanUnavailable"

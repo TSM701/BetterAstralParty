@@ -5,7 +5,6 @@ using System.Collections.Generic;
 namespace BetterAstralParty.Updating
 {
     internal enum RecoveryDirection { RestoreOriginal, CompleteTarget }
-    internal enum RecoveryOutcome { NoChanges, OriginalRestored, TargetCompleted }
     // Pure selection/state rules. They do not authenticate journals or grant file writes.
     // Recover must verify signatures, root/file identities and hashes before using them.
     internal static class UpdateRecoveryPolicy
@@ -31,9 +30,5 @@ namespace BetterAstralParty.Updating
             foreach (var entry in entries) if (entry.Pending) { if (selected != null) throw Bad(); selected = entry; }
             return selected;
         }
-        internal static RecoveryOutcome Outcome(TransactionResult result)
-        { if (result == TransactionResult.Committed) return RecoveryOutcome.TargetCompleted;
-            if (result == TransactionResult.RolledBack) return RecoveryOutcome.OriginalRestored;
-            if (result == TransactionResult.Abandoned) return RecoveryOutcome.NoChanges; throw Bad(); }
     }
 }

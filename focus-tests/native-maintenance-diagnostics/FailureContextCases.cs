@@ -138,6 +138,10 @@ internal static partial class NativeMaintenanceDiagnosticsFixture
         Check(NativeMaintenanceEntry.RecoveryAction(unknown)==null,"unknown reasons cannot select or inject recovery actions");
         var unverifiable=NativeMaintenanceEntry.RecoveryAction(new InvalidOperationException("inert wrapper",new ApplySafetyException(ApplyFailure.InvalidState)));
         Check(unverifiable!=null&&unverifiable.Contains("Force-Uninstall.cmd")&&unverifiable.Contains("자동 업데이트 기록")&&unverifiable.Contains("could not be verified"),"unverifiable update records name the clean-up path in both languages");
+        var drive=NativeMaintenanceEntry.RecoveryAction(new ApplySafetyException(ApplyFailure.Unsupported));
+        Check(drive!=null&&drive.Contains("NTFS 드라이브")&&drive.Contains("needs an NTFS drive"),"a game on an exFAT drive is told to move it");
+        var staged=new InvalidOperationException("inert");staged.Data["BapInstallStage"]="Loader / mod copy";staged.Data["BapRecoveryReason"]="RemovalPluginBackupRequired";raw=Save(staged);
+        Check(raw.Contains("BapInstallStage: Loader / mod copy")&&raw.Contains("BapRecoveryReason: RemovalPluginBackupRequired"),"current stage and reason names reach the failure log");
         Check(NativeMaintenanceEntry.RecoveryAction(new ApplySafetyException(ApplyFailure.FileBusy))==null,"other update-safety failures add no recovery action");
     }
     private static void ContextCorrelation(string basis)

@@ -8,7 +8,6 @@
     <Compile Include="*.cs" />
     <Compile Include="..\updater\*.cs" Exclude="..\updater\UpdateHelperProgram.cs" />
     <Compile Include="..\src\Observability\*.cs" />
-    <Compile Include="..\diagnostics\MinimalDiagnosticProjection.cs" />
     <Compile Include="..\src\ReleaseUpdates.cs" Link="ReleaseUpdates.cs" />
     <Compile Include="..\src\ReleaseHttpClient.cs" Link="ReleaseHttpClient.cs" />
     <Compile Include="..\src\ReleaseFeedTransport.cs" Link="ReleaseFeedTransport.cs" />

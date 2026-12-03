@@ -161,7 +161,7 @@ internal static class ApplyBoundaryFixture
     }
     private static void Processes(string root, string other)
     {
-        var game = Path.Combine(root, Images[0]); var otherGame = Path.Combine(other, Images[0]); var gameHash = UpdateTrust.Hash(File.ReadAllBytes(game));
+        var game = Path.Combine(root, Images[0]); var otherGame = Path.Combine(other, Images[0]);
         using (var child = Process.Start(new ProcessStartInfo { FileName = game, Arguments = "--wait-for-release", WorkingDirectory = root,
             UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, RedirectStandardInput = true })!)
         using (var captured = WindowsProcessGuard.Capture((uint)child.Id, game, expectedSession: WindowsProcessGuard.CurrentSession))
@@ -204,9 +204,6 @@ internal static class ApplyBoundaryFixture
         using (var guard = WindowsProcessGuard.Acquire(fence, Images))
         {
             guard.Recheck(); Check(!unrelated.HasExited, "same-name other install does not block exact guard");
-            var borrowed = guard.BorrowImage(game);
-            Check(ReferenceEquals(borrowed, guard.BorrowImage(game)) && borrowed.Hash() == gameHash, "exact held image is borrowed without reopening or transferring ownership");
-            Reject(() => guard.BorrowImage(otherGame), "another installation cannot borrow the held image", ApplyFailure.InvalidState);
             for (var attempt = 0; attempt < 10; attempt++)
             {
                 try { using (var started = Start(game, 0)) { started.WaitForExit(5000); } throw new Exception("EXE lease did not block CreateProcess"); }

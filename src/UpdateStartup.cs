@@ -14,6 +14,7 @@ internal static class UpdateStartup
     {
         try
         {
+            if (MovedGame.Settle(root)) Plugin.Logger.LogInfo("게임 폴더가 옮겨져 업데이트 기록을 새 위치에 맞췄습니다. / The game folder was moved; update records now match its new place.");
             using var fence = new WindowsFileFence(root);
             UpdateLaunchGate.AssertNoReinstall(fence);
             var operation = UpdateFaults.ReadFile(fence, UpdateFaults.OperationPath);
@@ -33,7 +34,7 @@ internal static class UpdateStartup
             else if (operation != null) UpdateFaults.SettleGuard(fence, operation);
             if (operation != null) UpdateFaults.Complete(fence, operation);
             UpdateLaunchGate.Check(fence);
-            // Downloaded ZIPs of finished updates are no longer needed; plans, backups and descriptors stay.
+            // Finished updates no longer need their downloaded ZIP and the plugin file they replaced; plans and descriptors stay.
             try { UpdateRetention.Clean(fence, trust); }
             catch (Exception error) { DiagnosticHub.Failure(DiagnosticFeature.Coordinator, DiagnosticPhase.Recovery, DiagnosticCode.Unknown, error); }
             // Rollback restores the previous plugin file while this process still runs the newer image.

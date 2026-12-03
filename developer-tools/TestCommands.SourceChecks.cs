@@ -447,7 +447,7 @@ internal static partial class TestCommands
             ["kind"] = "DiagnosticKind", ["feature"] = "DiagnosticFeature", ["phase"] = "DiagnosticPhase", ["outcome"] = "DiagnosticOutcome",
             ["code"] = "DiagnosticCode", ["ui_action"] = "DiagnosticUiAction", ["error_type"] = "DiagnosticErrorType", ["error_site"] = "DiagnosticSite",
             ["update_state"] = "DiagnosticUpdateState", ["settings.language"] = "DiagnosticLanguage", ["settings.channel"] = "DiagnosticChannel", ["settings.hand_mode"] = "DiagnosticHandMode" };
-        foreach (var file in new[] { "src/Observability/OwnedDiagnosticRecord.cs", "diagnostics/MinimalDiagnosticProjection.cs" })
+        foreach (var file in new[] { "src/Observability/MinimalDiagnosticProjection.cs" })
         {
             var lists = Regex.Matches(ReadSource(context, file), @"\{ ""([\w.]+)"", ""([^""]+)""\.Split").ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value.Split(','), StringComparer.Ordinal);
             Check(lists.Count == keys.Count, "Diagnostic reader maps every enum field: " + file);

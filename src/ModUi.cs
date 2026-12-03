@@ -218,7 +218,7 @@ internal static partial class ModUi
             Plugin.Updates.Tick(DateTimeOffset.UtcNow, (Plugin.AutomaticChecks.Value || Plugin.Updates.TransitionCheckPending) && (!Compatibility.Allowed("CoreUi") || !Compatibility.Allowed("HomeMenu") || GameUi.HomeAvailable) && Plugin.Automatic.Status != AutomaticUpdateStatus.CheckingInstallation);
             Plugin.UpdateSession?.Poll();
             UpdateDiscoveryBridge.Apply(Plugin.Updates, Plugin.Automatic, Plugin.Version);
-            Plugin.PollUpdatePreferences(); Plugin.Automatic.Tick(DateTimeOffset.UtcNow); Plugin.AdoptConfirmedChannel();
+            Plugin.PollUpdatePreferences(); Plugin.Automatic.Tick(DateTimeOffset.UtcNow);
             Plugin.UpdateSession?.Poll();
             Plugin.ObserveUpdateDiagnostics();
         }
@@ -241,6 +241,9 @@ internal static partial class ModUi
             return;
         }
         CustomFrameRate.TickUi();
+        // The home button and the settings window also draw and save while gameplay is paused.
+        SmoothShape.Tick();
+        TickSettingsBackup();
         if (Compatibility.Allowed(UpdateNotificationUi.Feature))
         {
             try { GameUi.RefreshReleaseNotification(); GameUi.RefreshUpdateProgress(); }
@@ -291,9 +294,7 @@ internal static partial class ModUi
         try
         {
             Plugin.PollCatalogs(DateTime.UtcNow);
-            TickSettingsBackup();
             ModText.Select(Plugin.Language.Value);
-            SmoothShape.Tick();
             GameUi.Tick(); Mark(1);
             if (measure) coreEnd = System.Diagnostics.Stopwatch.GetTimestamp();
             BattleMenuUi.Tick(); Mark(2);
@@ -332,7 +333,7 @@ internal static partial class ModUi
             IndicatorDetails.Tick(); PlayerIndicatorUi.Tick(); Mark(16);
             WalkDirectionUi.Tick(); Mark(17);
             PlayerTabUi.Tick(); Mark(18);
-            MonsterMoveProbe.Tick(); FightDataProbe.Tick(); NancyProbe.Tick(); NativePassProbe.Tick(); MatchWaitProbe.Tick(); Mark(19);
+            FightDataProbe.Tick(); NancyProbe.Tick(); NativePassProbe.Tick(); MatchWaitProbe.Tick(); Mark(19);
             if (measure) fieldEnd = System.Diagnostics.Stopwatch.GetTimestamp();
             if (measure) statusEnd = System.Diagnostics.Stopwatch.GetTimestamp();
             try { TickSettings(); }
@@ -401,7 +402,7 @@ internal static partial class ModUi
         UpdateNotificationUi.Clear,
         GameUi.Stop, PingDetailsUi.Reset, BattleStatusUi.Clear, EncounterCounterUi.Clear, ShushuShieldUi.Clear,
         PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, FieldZoomUi.Clear,
-        () => PlayerIndicatorUi.Clear("compatibility"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, CharacterNameUi.RestoreAll, BattleMenuUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, ShopBulkUi.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
+        () => PlayerIndicatorUi.Clear("compatibility"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, CharacterNameUi.RestoreAll, BattleMenuUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, ShopBulkUi.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
         // As in PvpCleanup: the input-attention tray icon and the latches of features the blocked frame no longer ticks.
         InputAttention.Stop, AutoThanksUi.Clear, PingFocusGuard.Reset,
         () => { ClosePanel(true); GameUi.Dispose(_modal); _modal = null; });

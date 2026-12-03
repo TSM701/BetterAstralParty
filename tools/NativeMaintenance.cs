@@ -198,7 +198,29 @@ namespace BetterAstralParty.Installation
             return true;
         }
         internal static void CompleteTransaction(NativeMaintenanceBundle bundle, Transaction txn, string[] targets)
-        { bundle.AssertRoot(); SetupHost.RestoreOrdinaryInstall(bundle.GameRoot, txn.JournalRoot, txn.JournalHash, targets, "", true, bundle.RootIdentity); }
+        {
+            bundle.AssertRoot(); SetupHost.RestoreOrdinaryInstall(bundle.GameRoot, txn.JournalRoot, txn.JournalHash, targets, "", true, bundle.RootIdentity);
+            DropOlderBackups(txn);
+        }
+        // Only the newest finished backup is read again (NativeReinstallGeneration.Latest), so each completed one replaces the
+        // earlier ones. A failure here keeps them and never turns a finished installation or removal into a failed one.
+        private static void DropOlderBackups(Transaction txn)
+        {
+            try {
+                using (var fence = new WindowsFileFence(txn.JournalRoot))
+                    foreach (var directory in WindowsPath.Directories(txn.JournalRoot, "*").ToArray()) {
+                        var id = WindowsPath.Leaf(directory); var io = WindowsPath.ForIo(directory);
+                        if (id == WindowsPath.Leaf(txn.BackupDir) || !Regex.IsMatch(id, @"\A[0-9a-f]{32}\z") || !File.Exists(io + "\\completed.json") && !File.Exists(io + "\\restored.json")) continue;
+                        var identity = fence.DirectoryIdentity(id).Text;
+                        foreach (var file in Directory.GetFiles(io)) {
+                            var name = id + "/" + WindowsPath.Leaf(WindowsPath.FromIo(file));
+                            using (var held = fence.OpenFile(name, true)) held.RemoveOrdinaryRecoveryTarget(name);
+                        }
+                        fence.RemoveEmptyRecoveryDirectory(id, identity);
+                    }
+            }
+            catch (Exception error) when (error is ApplySafetyException || error is IOException || error is UnauthorizedAccessException) { }
+        }
         internal static void RestoreTransaction(NativeMaintenanceBundle bundle, Transaction txn, string[] targets, Dictionary<string, string?> expectedCurrent)
         { bundle.AssertRoot(); SetupHost.RestoreOrdinaryInstall(bundle.GameRoot, txn.JournalRoot, txn.JournalHash, targets, Encoding.UTF8.GetString(MaintenanceJson.Write(expectedCurrent)), false, bundle.RootIdentity); }
     }

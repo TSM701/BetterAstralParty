@@ -59,6 +59,16 @@ static class FightPipCheck
         Check(Near(FightPipLayout.Step(0f, 1f, .1f, .25f), .4f) && Near(FightPipLayout.Step(.9f, 1f, .1f, .25f), 1f)
             && Near(FightPipLayout.Step(1f, 0f, .1f, .25f), .6f), "eased progress steps and stops at its target");
 
+        // The hand after a watched fight (second report 2026-12-04): locked by the fight, opened for the small window, opened by
+        // the game as the fight closes. Giving back the lock instead left the hand locked in 65 of 69 such fights.
+        var hand = new FightPipLayout.Held(false);
+        Check(hand.Next(false, true, false) && hand.Next(true, true, false) && hand.Next(true, null, closed: true) && hand.Next(true, null, closed: true),
+            "the hand stays open once the fight has closed");
+        hand = new FightPipLayout.Held(false);
+        Check(hand.Next(false, true, false) && !hand.Next(true, null, false), "full screen in the middle of the fight gives the lock back");
+        hand = new FightPipLayout.Held(true);
+        Check(!hand.Next(true, false, false) && !hand.Next(false, false, false) && hand.Next(false, null, false), "a held button gets its own value back");
+
         var pip = (1094f, 87f, 738f, 457f);
         Check(FightPipLayout.Overlaps((1600f, 300f, 220f, 70f), pip), "a bubble over it fades");
         Check(!FightPipLayout.Overlaps((1600f, 600f, 220f, 70f), pip), "a bubble under it stays");

@@ -52,6 +52,5 @@ internal static partial class TestCommands
     private static string[] UpdateFixtureSources(DevContext context, bool program, bool productionKeys) =>
         Directory.EnumerateFiles(Path.Combine(context.Root, "updater"), "*.cs")
             .Where(path => (program || Path.GetFileName(path) != "UpdateHelperProgram.cs") && (productionKeys || Path.GetFileName(path) != "ProductionUpdateKeys.cs"))
-            .Concat(Directory.EnumerateFiles(Path.Combine(context.Root, "src/Observability"), "*.cs"))
-            .Append(Path.Combine(context.Root, "diagnostics/MinimalDiagnosticProjection.cs")).OrderBy(path => path, StringComparer.Ordinal).ToArray();
+            .Concat(Directory.EnumerateFiles(Path.Combine(context.Root, "src/Observability"), "*.cs")).OrderBy(path => path, StringComparer.Ordinal).ToArray();
 }

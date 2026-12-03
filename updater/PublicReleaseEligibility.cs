@@ -3,10 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Net;
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Threading;
 #if NET6_0_OR_GREATER
 using System.Text.Json;
 #endif
@@ -90,46 +86,6 @@ namespace BetterAstralParty.Updating
             var flagged = Flag(item, "prerelease");
             return !Flag(item, "draft") && ReleaseFeedPolicy.For(context.Channel).Delivers(flagged)
                 && (context.Channel == "Beta" || flagged && context.Channel == "PreRelease" || !UpdateVersion.Parse(tag).IsPrerelease);
-        }
-#if BAP_FIXTURE_HELPER || BAP_LAUNCHER_RECOVERY_FIXTURE
-        internal static Func<Uri, UpdateContext, VerifiedUpdateDescriptor, byte[]>? FixtureRead = null;
-        internal static byte[] FixtureMetadata(Uri uri, UpdateContext context, VerifiedUpdateDescriptor descriptor)
-        {
-            var value = uri == RepositoryEndpoint(context) ? "{\"id\":" + context.RepositoryId + ",\"full_name\":\"" + context.Repository + "\",\"private\":false}"
-                : "{\"id\":" + context.ReleaseId + ",\"draft\":false,\"prerelease\":" + (context.Channel == "PreRelease" ? "true" : "false")
-                + ",\"tag_name\":\"" + context.ReleaseTag + "\",\"html_url\":\"https://github.com/" + context.Repository + "/releases/tag/" + context.ReleaseTag + "\",\"assets\":[{\"id\":" + context.AssetId
-                + ",\"name\":\"" + descriptor.AssetName + "\"},{\"id\":777001,\"name\":\"" + ReleaseFeedPolicy.UpdateManifestAsset + "\"},{\"id\":777002,\"name\":\"" + ReleaseFeedPolicy.UpdateSignatureAsset + "\"}]}";
-            return System.Text.Encoding.UTF8.GetBytes(value);
-        }
-#endif
-        internal static bool Recheck(UpdateContext context, VerifiedUpdateDescriptor descriptor, CancellationToken cancellation = default(CancellationToken))
-        {
-            if (!Applies(context)) return true;
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(30));
-            using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseDefaultCredentials = false, Credentials = null, AutomaticDecompression = DecompressionMethods.None }) { Timeout = TimeSpan.FromSeconds(30) };
-            byte[] ReadEndpoint(Uri uri, int limit) {
-                deadline.Token.ThrowIfCancellationRequested();
-#if BAP_FIXTURE_HELPER || BAP_LAUNCHER_RECOVERY_FIXTURE
-                if (FixtureRead != null) return FixtureRead(uri, context, descriptor);
-#endif
-                using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-                request.Headers.UserAgent.ParseAdd("BetterAstralParty-UpdateHelper/1.3"); request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-                request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
-                using var cancel = deadline.Token.Register(client.CancelPendingRequests);
-                using var response = client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).GetAwaiter().GetResult();
-                if (response.StatusCode != HttpStatusCode.OK || response.RequestMessage?.RequestUri?.AbsoluteUri != uri.AbsoluteUri || response.Content.Headers.ContentEncoding.Count != 0
-                    || response.Content.Headers.ContentLength < 0 || response.Content.Headers.ContentLength > limit) throw Bad();
-                using var input = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult(); using var output = new MemoryStream(); var buffer = new byte[8192];
-                while (true) {
-                    deadline.Token.ThrowIfCancellationRequested(); var length = input.ReadAsync(buffer, 0, buffer.Length, deadline.Token).GetAwaiter().GetResult(); if (length == 0) break;
-                    if (output.Length + length > limit) throw Bad(); output.Write(buffer, 0, length);
-                }
-                deadline.Token.ThrowIfCancellationRequested();
-                if (response.Content.Headers.ContentLength is long declared && output.Length != declared) throw Bad();
-                return output.ToArray();
-            }
-            Repository(ReadEndpoint(RepositoryEndpoint(context), MaxRepositoryBytes), context);
-            return Release(ReadEndpoint(ReleaseEndpoint(context), MaxReleaseBytes), context, descriptor);
         }
     }
 }

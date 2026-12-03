@@ -54,11 +54,6 @@ internal static class SetupHost
     }
 
     public static IDisposable GuardMaintenance(string root) { return new UpdateLaunchGate.Lease(root); }
-    public static object[] ReadMaintenanceProcess(int pid) {
-        if(pid<=0)throw new ArgumentOutOfRangeException(nameof(pid));
-        using(var process=WindowsProcessGuard.Observe((uint)pid, allowExited: true))
-            return new object[]{process.Exited,process.Image,process.Creation,process.Session};
-    }
     public static string ReadInstallerState(string root)
     {
         using (var fence = new WindowsFileFence(root)) {
@@ -72,7 +67,6 @@ internal static class SetupHost
         using(var fence=new WindowsFileFence(root))using(var file=fence.OpenFile(InstallReceipt.Path,false))
         using(var history=UpdateTransaction.ValidateHistory(fence,InstallReceipt.Parse(UpdateTicket.Read(file,16384)))) { }
     }
-    public static void CheckUpdateState(string root) {using(var fence=new WindowsFileFence(root)) UpdateLaunchGate.Check(fence);}
 
     private sealed class InstallerDiagnosticLease : IDisposable {
         private readonly BetterAstralParty.Observability.MinimalEventLog _sink;
@@ -112,7 +106,6 @@ internal static class SetupHost
         BetterAstralParty.Observability.DiagnosticHub.Failure(BetterAstralParty.Observability.DiagnosticFeature.Installer,p,code,cause,native,validation,applyCode:apply);
     }
 
-    public static void ValidateInstalledReceipt(byte[] bytes) {InstallReceipt.Parse(bytes);}
     public static void ValidateWholeInputs(string root,string package,string version) {InstallProof.ValidateInputs(root,package,version);}
     public static string PrepareWholeReceipt(string root,string package,string version,string loaderBefore) {return InstallProof.PrepareReceipt(root,package,version,loaderBefore);}
     public static byte[]? PrepareHighWater(string root,string package,string version) {return InstallProof.HighWater(root,package,version);}
@@ -125,9 +118,6 @@ internal static class SetupHost
         RecordInstallerStage("Recovery","Begin");
         try {OrdinaryInstallRecovery.Run(root,journalRoot,journalHash,allowedTargets,expectedCurrent,completeOnly,rootIdentity);RecordInstallerStage("Recovery","Completed");}
         catch(Exception error) {RecordInstallerFailure("Recovery",error);throw;}
-    }
-    public static IDisposable BeginOwnedRemoval(string root,string journalRoot,string journalHash,string[] allowedTargets,string rootIdentity,bool allowLoader) {
-        return new OrdinaryInstallRecovery.OwnedRemovalLease(root,journalRoot,journalHash,allowedTargets,rootIdentity,allowLoader);
     }
     // Finishes or rolls back an update transaction a game session left unfinished (game must be closed).
     public static string RecoverPendingUpdate(string root) {
@@ -148,31 +138,4 @@ internal static class SetupHost
         }
     }
     public static bool HasPendingUpdate(string root) { using(var fence=new WindowsFileFence(root)) return UpdateRecovery.PendingWork(fence)!=null || UpdateFaults.ReadFile(fence,UpdateFaults.OperationPath)!=null; }
-
-    internal static string LaunchFailure(string phase, Exception error)
-    {
-        var failure = error.GetBaseException();
-        var type = failure.GetType().FullName ?? "Unknown";
-        var allowed = new[] { "System.IO.FileNotFoundException", "System.IO.DirectoryNotFoundException", "System.UnauthorizedAccessException", "System.IO.IOException", "System.ArgumentException", "System.InvalidOperationException", "System.NotSupportedException", "System.ComponentModel.Win32Exception", "System.Security.SecurityException" };
-        if (Array.IndexOf(allowed, type) < 0) type = "Unknown";
-        return "LaunchFailure: schema=1; phase=" + phase + "; errorType=" + type + "; hresult=0x" + failure.HResult.ToString("X8") + "\r\n" + error;
-    }
-    internal static string? SaveFailure(string details, bool observation = false)
-    {
-        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (!String.IsNullOrEmpty(profile)) details = System.Text.RegularExpressions.Regex.Replace(details,
-            System.Text.RegularExpressions.Regex.Escape(profile), "%USERPROFILE%", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        foreach (string directory in new[] {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"BetterAstralParty\Logs"),
-            Path.Combine(Path.GetTempPath(), "BetterAstralParty") })
-        {
-            try {
-                Directory.CreateDirectory(WindowsPath.ForIo(directory));
-                string path = Path.Combine(directory, "Launch-" + Guid.NewGuid().ToString("N") + ".log");
-                File.WriteAllText(WindowsPath.ForIo(path), (observation ? "BAP-LAUNCH-OBSERVATION" : "BAP-LAUNCH-FAILED") + "\r\nTime: " + DateTimeOffset.Now.ToString("o") + "\r\n" + details);
-                return path;
-            } catch { /* A failed log write must not prevent the error report. */ }
-        }
-        return null;
-    }
 }

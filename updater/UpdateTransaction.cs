@@ -302,6 +302,19 @@ namespace BetterAstralParty.Updating
             if (!Equal(bytes, Serialize(plan))) throw Bad(); return plan;
         }
         private static bool Equal(byte[] a, byte[] b) { if (a.Length != b.Length) return false; for (var i = 0; i < a.Length; i++) if (a[i] != b[i]) return false; return true; }
+        // Only recovering an unfinished update needs the plugin file it set aside (after a rollback, the new one it took back out).
+        internal static void DropPlugin(WindowsFileFence fence, RecoveryEntry entry)
+        {
+            var index = Array.IndexOf(InstallReceipt.Owned, UpdateTrust.PluginPath); var slot = Slot(entry.Work, entry.Committed ? "old-" : "new-", index);
+            if (entry.Pending || !System.IO.File.Exists(WindowsPath.ForIo(fence.Full(slot)))) return;
+            try {
+                Plan plan; using (var file = fence.OpenFile(entry.Work + "/plan")) plan = Parse(Read(file, 16384));
+                var item = plan.Items[index];
+                using (var file = fence.OpenFile(slot, true)) if (Is(file, entry.Committed ? item.OldId : item.NewId, entry.Committed ? item.OldHash : item.NewHash)) file.RemoveFinished();
+            }
+            catch (Exception error) when (error is ApplySafetyException || error is UpdateValidationException) { } // Busy or changed: it stays, and the next start looks again.
+            fence.Release(entry.Work);
+        }
         private static bool Is(WindowsFileFence.FileLease? file, string id, string hash)
         { return file != null && file.Identity.Text == id && file.Hash() == hash; }
         private static void Classify(Item item)

@@ -513,6 +513,18 @@ internal static class DownloadFixture
             handoff.Apply.SetResult(new Job(AutomaticUpdateStatus.Committed));
             await Drive(updates, () => updates.Status == AutomaticUpdateStatus.Committed, "apply commits");
             Check(updates.Snapshot.TargetVersion == "1.4.0", "the commit names the version that was applied");
+            await Settle(updates); auth.Value = ""; updates.SetChannel(ReleaseChannel.Beta); updates.SetChannel(ReleaseChannel.Stable);
+            Check(updates.Status == AutomaticUpdateStatus.Committed && !updates.CanDownload, "a commit holds through a visit to a channel without a sign-in");
+        }
+        // A cancelled download waits for the player; turning automatic downloads off and on again starts it.
+        {
+            var gate = Gate(); var blocked = new Handler { Reply = (_, _) => gate.Task }; var auth = new Auth();
+            using var updates = await Ready(new AutomaticUpdates(new UpdateDownloads(fixture.Trust, auth, blocked), new Handoff(), new Safety()), auth);
+            await Drive(updates, () => blocked.Count == 1, "download started"); updates.Cancel();
+            await Drive(updates, () => updates.Status == AutomaticUpdateStatus.Cancelled, "download cancelled"); updates.Context(Request); await Settle(updates);
+            Check(blocked.Count == 1 && updates.Status == AutomaticUpdateStatus.Cancelled && updates.CanDownload, "a cancelled download does not start again by itself");
+            updates.Preferences(false, false); updates.Preferences(true, true); clock = clock.AddMinutes(2);
+            await Drive(updates, () => blocked.Count == 2, "automatic downloads turned back on");
         }
         // A server rate limit is a wait, not a fault.
         {
