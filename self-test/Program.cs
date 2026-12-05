@@ -18,7 +18,9 @@ CombatEffectsCheck.Run();
 ReceivedLikesCheck.Run();
 FightPipCheck.Run();
 ReplayKeeperCheck.Run();
+LoaderSwapCheck.Run();
 CustomFrameRateCheck.Run();
+GameWindowCheck.Run();
 
 if (Array.IndexOf(args, "--compare-assembly") is var comparison && comparison >= 0)
 {
@@ -323,6 +325,17 @@ foreach (var pending in new[] { 0, 1, 3 })
     var actual = InputAttentionState.ShouldFlash((bits & 1) != 0, (bits & 2) != 0,
         (bits & 4) != 0, (bits & 8) != 0, (bits & 16) != 0, (bits & 32) != 0, pending);
     if (actual != (bits == 45 && pending > 0)) throw new Exception("Input alert focus/role/room/settings gate");
+}
+// One alert a wait that began while the player was away (2026-12-05: twelve alerts in 25 s while EZ2ON and the game passed
+// the focus back and forth). Each step is (leaving, waiting, alert expected).
+{
+    var seen = false;
+    foreach (var (leaving, waiting, alert) in new[] { (true, false, false), (false, true, true), (true, true, false), (true, true, false),
+        (false, true, false), (false, false, false), (false, true, true), (true, false, false), (true, true, false) })
+    {
+        seen = InputAttentionState.Seen(seen, leaving, waiting);
+        if ((waiting && !seen) != alert) throw new Exception("Input alert once a wait, not on every focus change");
+    }
 }
 foreach (var name in new[] { "RelicWindow", "LoseCardWindow", "LandShopWindow", "AssistVoteWindow", "LandBuildShopWindow" })
     if (!InputAttentionState.InputWindow(name)) throw new Exception("Untimed input dialog missing");

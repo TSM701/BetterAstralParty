@@ -55,6 +55,19 @@ foreach (var invalidateAt in new[] { 2, 3 })
     Check(Found(new(), fake) == MatchFocusResult.WindowUnavailable, "destroy/reuse during window checks");
     Check(fake.Activations == 0 && fake.Flashes == 0 && fake.Restores <= 1, "reused handle is not activated/flashed");
 }
+foreach (var minimized in new[] { false, true })
+{
+    // A full-screen app in front keeps the screen: only a chime, no restore, activation, raise or flash (EZ2ON, 2026-12-05).
+    var fake = new WindowFake { FullScreenAppInFront = true, Minimized = minimized }; var state = new MatchFocusState();
+    Check(Found(state, fake) == MatchFocusResult.FullScreenChimed && fake.Chimes == 1 && fake.Restores == 0 && fake.Activations == 0
+        && fake.Raises == 0 && fake.Flashes == 0, "full-screen app keeps the screen: " + minimized);
+    Check(Found(state, fake) == MatchFocusResult.Duplicate && fake.Chimes == 1, "one chime a match");
+}
+{
+    // The game itself full screen and in front: Windows reports a full-screen app, but nothing is pulled over it (dev.5 chimed).
+    var fake = new WindowFake { FullScreenAppInFront = true, Foreground = true };
+    Check(Found(new(), fake) == MatchFocusResult.Activated && fake.Chimes == 0 && fake.Raises == 1, "focused full-screen game is not chimed at");
+}
 {
     var fake = new WindowFake { Minimized = true, AcceptRestore = false };
     Check(Found(new(), fake) == MatchFocusResult.RestoreFailed && fake.Activations == 0 && fake.Restores == 1 && fake.Flashes == 1, "restore failure fallback");
@@ -95,7 +108,9 @@ sealed class WindowFake : IMatchFocusWindow
 {
     internal IntPtr Handle = (IntPtr)42;
     internal bool Foreground, ProcessForeground, Valid = true, Minimized, AcceptRestore = true, AcceptActivation = true, AcceptRaise = true, DelayRestore, DelayActivation;
-    internal int Activations, Raises, Restores, Flashes, Calls, InvalidateAtValidation, ForegroundOnRead;
+    internal int Activations, Raises, Restores, Flashes, Calls, InvalidateAtValidation, ForegroundOnRead, Chimes;
+    public bool FullScreenAppInFront { get; set; }
+    public void Chime() => Chimes++;
     internal int TopmostRestores;
     internal bool AcceptTopmostRestore = true, ThrowTopmostRestore;
     internal Action? AfterRaise;

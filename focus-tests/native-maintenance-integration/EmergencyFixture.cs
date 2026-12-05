@@ -28,7 +28,7 @@ internal static partial class NativeMaintenanceIntegrationFixture
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool CreateSymbolicLinkW(string path, string source, uint flags);
     private static readonly string[] EmergencyFiles = InstallReceipt.Owned.Concat(new[] { OrdinaryInstallRecovery.LegacyLauncher, OrdinaryInstallRecovery.LegacyHelper, OrdinaryInstallRecovery.LegacyHelperReceipt, InstallReceipt.Path, "BetterAstralParty-Steam.ps1",
         "BepInEx/config/kr.betterastralparty.mod.cfg", "BepInEx/BetterAstralParty-Diagnostics/current.log", "BepInEx/BetterAstralParty-Diagnostics/previous.log",
-        "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch.log", "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch-previous.log", "BetterAstralParty-Compatibility.log", "BetterAstralParty-LaunchError.log", ChannelTransitionIntent.AdoptionPath }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch.log", "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch-previous.log", "BetterAstralParty-Compatibility.log", "BetterAstralParty-LaunchError.log", ChannelTransitionIntent.AdoptionPath, NativeUninstall.RescuePath }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     // v5 is the current journal scope; v4 (1.3.x) and v3 are the selected-root legacy scopes force removal also deletes.
     private static string EmergencyLegacyBackups(string root, string version = "v4")
     { var current = NativeMaintenance.JournalRoot(root); return Full(WindowsPath.Parent(WindowsPath.Parent(current)), version + "/" + WindowsPath.Leaf(current)); }

@@ -4,6 +4,7 @@ rem Starts Astral Party once without BetterAstralParty, or once without any mod.
 rem 1: a short-lived request file keeps BetterAstralParty off for that launch; the shared loader and other mods run.
 rem 2: the loader switch passed as launch arguments keeps the shared loader itself off for that launch, so no mod runs,
 rem    also when the loader fails before it loads any plugin. Neither choice changes doorstop_config.ini.
+rem 3: for a game that no longer starts: deletes the rescue part and puts back the BepInEx it replaced (LoaderSwap).
 rem The screen is plain text in two boxes with console colour and cursor-column sequences (Windows 10 and later); the
 rem right edge is placed by column, since Korean glyphs are two columns wide. 1, 2 or Q and Enter choose.
 rem chcp reads standard input when it is a file, which would eat the first typed line; it gets none.
@@ -42,6 +43,10 @@ echo  %C%│%R%  %Y%[2]%R% %W%모든 모드를 끄고 순정으로 실행%R%%E%[
 echo  %C%│%R%      Steam이 실행 옵션을 확인합니다.%E%[65G%C%│%R%
 echo  %C%│%R%      %D%Start the game without any mod. Steam asks to confirm.%R%%E%[65G%C%│%R%
 echo  %C%│%R%%E%[65G%C%│%R%
+echo  %C%│%R%  %Y%[3]%R% %W%게임이 켜지지 않을 때 BepInEx 되돌리기%R%%E%[65G%C%│%R%
+echo  %C%│%R%      BetterAstralParty가 바꾼 BepInEx를 되돌립니다.%E%[65G%C%│%R%
+echo  %C%│%R%      %D%If the game does not start: undo the BepInEx change.%R%%E%[65G%C%│%R%
+echo  %C%│%R%%E%[65G%C%│%R%
 echo  %C%│%R%  %Y%[Q]%R% 닫기 %D%/ Close%R%%E%[65G%C%│%R%
 echo  %C%│%R%%E%[65G%C%│%R%
 echo  %C%└──────────────────────────────────────────────────────────────┘%R%
@@ -56,6 +61,7 @@ if not defined BAP_CHOICE goto again
 rem Typed text is compared only inside quotes once its own quotes are gone, so no character in it can run.
 set "BAP_CHOICE=%BAP_CHOICE:"=%"
 if "%BAP_CHOICE%"=="2" goto unmodded
+if "%BAP_CHOICE%"=="3" goto undo
 if /i "%BAP_CHOICE%"=="q" exit /b 0
 if "%BAP_CHOICE%"=="1" goto withoutbap
 :again
@@ -84,3 +90,26 @@ exit /b 0
 rem Steam asks to confirm launch arguments each time.
 start "" "steam://run/2622000//--doorstop-enabled false/"
 exit /b 0
+
+:undo
+del /f /q "%~dp0BepInEx\patchers\BetterAstralParty.Rescue.dll" 2>nul
+set "OLD=%~dp0BepInEx\BetterAstralParty-OldLoader"
+if not exist "%OLD%\winhttp.dll" goto undone
+"%SystemRoot%\System32\xcopy.exe" "%OLD%" "%~dp0." /E /H /R /Y /Q <nul >nul
+if errorlevel 1 goto notundone
+rd /s /q "%OLD%"
+del /f /q "%~dp0BepInEx\interop\assembly-hash.txt" 2>nul
+:undone
+echo.
+echo  %Y%되돌렸습니다. Steam에서 게임을 실행하세요.%R%
+echo  %D%Done. Start the game from Steam.%R%
+echo.
+pause
+exit /b 0
+:notundone
+echo.
+echo  %Y%BepInEx를 되돌리지 못했습니다. Install.cmd로 다시 설치하세요.%R%
+echo  %D%Could not put BepInEx back. Run Install.cmd again.%R%
+echo.
+pause
+exit /b 1

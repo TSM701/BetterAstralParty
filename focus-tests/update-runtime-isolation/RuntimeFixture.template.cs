@@ -105,6 +105,7 @@ __POLL_CATALOGS__
 static class UpdateDiscoveryBridge { internal static void Apply(ReleaseUpdates updates, AutomaticUpdates automatic, string version) { Probe.Visit("discovery.apply"); } }
 static class GameUi {
     internal static bool HomeAvailable { get { Probe.HomeReads++; Probe.Visit("native.home", true); return Probe.Home; } }
+    internal static bool HomeSeen;
     internal static void RefreshReleaseNotification() { Probe.Visit("native.refresh", true); if (Probe.ThrowRefresh) throw new Exception("inert native notification failure"); }
     internal static void RefreshUpdateProgress() { }
 }
@@ -121,6 +122,7 @@ static class ShushuShieldUi {
 }
 static class MatchFocus { internal static void Tick() { Probe.Visit("native.matchFocus"); } }
 static class CustomFrameRate { internal static void Apply() { Probe.Visit("customFrame.apply"); } internal static void TickUi() { Probe.Visit("customFrame.ui", true); } }
+static class GameWindow { internal static void Tick() { Probe.Visit("window.tick"); } }
 static class SmoothShape { internal static void Tick() { Probe.Visit("shapes.tick", true); } }
 static class PvpSafety {
     internal static bool Suspended { get { return Probe.Suspended; } }
@@ -151,7 +153,7 @@ static class ModUi {
     static int _lastFrame = -1;
     static bool _pvpCleaned;
     static readonly Action[] PvpCleanup = { () => { Probe.Visit("native.cleanup", true); if (Probe.ThrowCleanup) throw new Exception("inert cleanup failure"); } };
-    internal static void Reset() { _lastFrame = -1; _pvpCleaned = false; }
+    internal static void Reset() { _lastFrame = -1; _pvpCleaned = false; _homelessCheck = 300f; Time.realtimeSinceStartup = 0f; GameUi.HomeSeen = false; }
     static void FailUi(Exception ex) { Probe.Visit("ui.failed"); Probe.Core = false; }
     static void TickHomeOnly() { Probe.Visit("home.only"); }
     static void TickSettingsBackup() { Probe.Visit("settings.backup"); }
@@ -172,6 +174,7 @@ public static class Runner {
         Probe.Require(Probe.Count("native.matchFocus") == 1 && Probe.Count("native.pvp") == 1 && Probe.Count("native.audio") == 1
             && Probe.Calls.IndexOf("native.audio") < Probe.Calls.IndexOf("owned.cameraClear"), "Shared UI failure must not suppress independent focus restoration or audio"); cases++;
         Probe.Require(Probe.Count("customFrame.apply") == 1 && Probe.Count("customFrame.ui") == 0, "Custom frame rate is reached before the shared UI gate (its own breaker decides) and builds no settings parts"); cases++;
+        Probe.Require(Probe.Count("window.tick") == 1, "Window settings are reached before the shared UI gate (the window hook decides with its own breaker)"); cases++;
         Probe.Reset(); Probe.Core = false; Probe.Pause = Probe.Suspended = true; ModUi.Tick(); Time.frameCount++; ModUi.Tick();
         Probe.Require(Probe.Count("native.matchFocus") == 2 && Probe.Count("native.pvp") == 2 && Probe.Count("native.audioRestore") == 2
             && Probe.Count("native.audio") == 0 && Probe.NativeCalls == 0 && Probe.HomeReads == 0, "Blocked shared UI retains fresh PvP audio restoration without accessing failed UI bindings"); cases++;
@@ -181,6 +184,13 @@ public static class Runner {
         Probe.Require(Probe.Discovery && Probe.Count("healthy.tail") == 1 && Probe.Calls.IndexOf("automatic.tick") < Probe.Calls.IndexOf("native.refresh"), "Healthy frame retains UI after backend"); cases++;
         Probe.Reset(); Probe.Home = false; ModUi.Tick();
         Probe.Require(!Probe.Discovery && Probe.HomeReads == 1 && Probe.Count("automatic.tick") == 1, "Healthy non-home frame retains discovery eligibility"); cases++;
+        Probe.Reset(); Probe.Home = false; Time.realtimeSinceStartup = 299f; ModUi.Tick(); var early = Probe.Discovery;
+        Time.frameCount++; Time.realtimeSinceStartup = 300f; ModUi.Tick(); var due = Probe.Discovery;
+        Time.frameCount++; ModUi.Tick(); var after = Probe.Discovery;
+        Time.frameCount++; Time.realtimeSinceStartup = 900f; ModUi.Tick(); var again = Probe.Discovery;
+        Probe.Require(!early && due && !after && again, "A run that never finds the home panel still checks for updates, one frame every ten minutes from the fifth"); cases++;
+        Probe.Reset(); Probe.Home = false; GameUi.HomeSeen = true; Time.realtimeSinceStartup = 5000f; ModUi.Tick();
+        Probe.Require(!Probe.Discovery, "Away from a home that was found, checks wait for the next home entry"); cases++;
         Probe.Reset(); Probe.Home = false; Probe.Blocked.Add("HomeMenu"); ModUi.Tick(); Time.frameCount++; ModUi.Tick();
         Probe.Require(Probe.Discovery && Probe.HomeReads == 0 && Probe.Core && Probe.Count("automatic.tick") == 2 && Probe.Count("healthy.tail") == 2,
             "An unavailable optional home menu cannot suppress discovery or unrelated UI while the shared root remains healthy"); cases++;
@@ -203,6 +213,7 @@ public static class Runner {
         Probe.Reset(); Probe.Pause = Probe.Suspended = true; ModUi.Tick(); Time.frameCount++; ModUi.Tick();
         Probe.Require(Probe.Count("automatic.tick") == 2 && Probe.Count("native.cleanup") == 1 && Probe.Count("native.audioRestore") == 2 && Probe.Count("native.ping") == 0 && Probe.Count("native.homeEsc") == 0 && Probe.Count("healthy.tail") == 0, "PvP still suspends gameplay, restores audio and cleans once while backend remains independent"); cases++;
         Probe.Require(Probe.Count("customFrame.apply") == 2 && Probe.Count("customFrame.ui") == 2, "Custom frame rate, a display setting, keeps working in PvP"); cases++;
+        Probe.Require(Probe.Count("window.tick") == 2, "Window ratio and size, display settings, keep working in PvP"); cases++;
         Probe.Require(Probe.Count("shapes.tick") == 2 && Probe.Count("settings.backup") == 2, "Shape materials stay guarded and changed settings are copied in PvP"); cases++;
         Probe.Reset(); Probe.Pause = Probe.Suspended = true; ModUi.Tick();
         Probe.Require(Probe.Count("home.only") == 0 && Probe.Count("diagnostic.gate.PvpExcluded") == 1, "A known PvP state keeps the home-only path closed"); cases++;

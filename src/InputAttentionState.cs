@@ -24,6 +24,9 @@ internal static class InputAttentionState
     internal static bool ShouldFlash(bool enabled, bool focused, bool running, bool participant,
         bool replay, bool pve, int pending) => enabled && !focused && running && participant
         && !replay && pve && pending > 0;
+    // A wait already on screen when the player left was seen: it gets no alert, however often the focus comes and goes
+    // (2026-12-05: twelve alerts in 25 s while EZ2ON and the game passed the focus back and forth). It ends with the wait.
+    internal static bool Seen(bool seen, bool leaving, bool waiting) => waiting && (seen || leaving);
 }
 
 // HomeEscQuit: an Esc asks only on a home that was idle the frame before it and still is the frame after it, so an Esc that

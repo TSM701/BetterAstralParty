@@ -22,6 +22,7 @@
     <Compile Include="..\diagnostics\DiagnosticBundle.cs" Link="Diagnostics\DiagnosticBundle.cs" />
     <!-- Development-only trace helper never ships in the plugin. -->
     <Compile Remove="SettingsTraceProbe.cs" />
+    <Compile Remove="RescuePatcher.cs" />
     <Compile Include="..\updater\ReleaseFeedPolicy.cs" Link="Updating\ReleaseFeedPolicy.cs" />
     <Compile Include="..\updater\PublicReleaseEligibility.cs" Link="Updating\PublicReleaseEligibility.cs" />
     <Compile Include="..\updater\ReleaseCredentialPolicy.cs" Link="Updating\ReleaseCredentialPolicy.cs" />
@@ -79,6 +80,14 @@
       <HintPath>$(BepInExRoot)\BepInEx\core\BepInEx.Core.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Mono.Cecil">
+      <HintPath>$(BepInExRoot)\BepInEx\core\Mono.Cecil.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BepInEx.Preloader.Core">
+      <HintPath>$(BepInExRoot)\BepInEx\core\BepInEx.Preloader.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="BepInEx.Unity.IL2CPP">
       <HintPath>$(BepInExRoot)\BepInEx\core\BepInEx.Unity.IL2CPP.dll</HintPath>
       <Private>false</Private>
@@ -120,4 +129,14 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+
+  <!-- The rescue DLL travels inside the plugin, which puts it into BepInEx\patchers (LoaderRescue). Its version never changes, so
+       its bytes change only with RescuePatcher.cs. -->
+  <Target Name="BuildRescuePatcher" DependsOnTargets="ResolveAssemblyReferences" BeforeTargets="AssignTargetPaths">
+    <PropertyGroup><RescuePatcher>$(IntermediateOutputPath)BetterAstralParty.Rescue.dll</RescuePatcher></PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Csc Sources="RescuePatcher.cs" OutputAssembly="$(RescuePatcher)" References="@(ReferencePath)" TargetType="library" Optimize="true" Deterministic="true"
+         DebugType="none" LangVersion="latest" NoConfig="true" NoStandardLib="true" TreatWarningsAsErrors="true" ToolExe="$(CscToolExe)" ToolPath="$(CscToolPath)" />
+    <ItemGroup><EmbeddedResource Include="$(RescuePatcher)" LogicalName="BetterAstralParty.Rescue.dll" /></ItemGroup>
+  </Target>
 </Project>

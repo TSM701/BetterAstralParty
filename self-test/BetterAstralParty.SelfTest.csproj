@@ -31,6 +31,7 @@
     <Compile Include="..\src\WindowsInputNotification.cs" Link="WindowsInputNotification.cs" />
     <Compile Include="..\src\SafeModeNotice.cs" Link="SafeModeNotice.cs" />
     <Compile Include="..\src\StartupGuard.cs" Link="StartupGuard.cs" />
+    <Compile Include="..\src\LoaderSwap.cs" Link="LoaderSwap.cs" />
     <Compile Include="..\src\DiagnosticLog.cs" Link="DiagnosticLog.cs" />
     <Compile Include="..\src\CombatAdvisor.cs" Link="CombatAdvisor.cs" />
     <Compile Include="..\src\PublicCombatEffects.cs" Link="PublicCombatEffects.cs" />
@@ -53,5 +54,6 @@
     <Compile Include="..\src\FightPipLayout.cs" Link="FightPipLayout.cs" />
     <Compile Include="..\src\ReplayKeeperPlan.cs" Link="ReplayKeeperPlan.cs" />
     <Compile Include="..\src\CustomFrameRatePlan.cs" Link="CustomFrameRatePlan.cs" />
+    <Compile Include="..\src\GameWindowPlan.cs" Link="GameWindowPlan.cs" />
   </ItemGroup>
 </Project>

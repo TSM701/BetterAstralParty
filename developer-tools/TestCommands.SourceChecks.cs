@@ -250,10 +250,10 @@ internal static partial class TestCommands
         var trace = Regex.Match(source, @"(?s)private static void TraceInput\(.*?(?=    private static bool ToggleEnabled)");
         Check(trace.Success && trace.Value.Contains("Plugin.Diagnostics.Write(", StringComparison.Ordinal) && !Regex.IsMatch(trace.Value, @"(?:\.Call\(|\.Get<|\.Get\(|\.Field\()"), "Sampled trace reads no extra native objects");
         var features = new[] { "ActionAdvice", "AdviceDetails", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "PlayerIndicators", "NameStyle", "GroupHand", "FieldZoom",
-            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "ShopBulkBuy", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails" };
+            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "ShopBulkBuy", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget" };
         for (var row = 0; row < features.Length; row++) Check(source.Contains($"AddToggle(\"{features[row]}\", 440, MenuLayout.ToggleY({row}));", StringComparison.Ordinal), "Feature right column: " + features[row]);
         var general = new[] { "UpdateChannel", "Update", "UpdateDownload", "AutoUpdate", "UpdateAuth", "UpdateSignOut", "DiagnosticsCollect",
-            "SuppressNotices", "UpdateNotifications", "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset" };
+            "SuppressNotices", "UpdateNotifications", "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset", "InputAttentionSound", "WindowRatio", "WindowSize" };
         // The folder rows became round buttons inside their switch rows (2026-11-18).
         Check(source.Contains("foreach (var (owner, inline) in MenuLayout.InlineButtons) if (owner == action) AddInline(toggle, action, inline, width, height);", StringComparison.Ordinal)
             && source.Contains("Inline.ContainsKey(item.Pointer) || Controls.ContainsKey(item.Pointer)", StringComparison.Ordinal)
@@ -302,7 +302,7 @@ internal static partial class TestCommands
 
     private static void SettingsPreferenceInventory(DevContext context, string source, string plugin)
     {
-        // Settings-file keys of the public releases up to 2026.11.4 (list made for 2026.11.2 on 2026-11-20, user-approved): a key renamed or dropped resets that
+        // Settings-file keys of the public releases up to 2026.12.1 (list made for 2026.11.2 on 2026-11-20, user-approved): a key renamed or dropped resets that
         // setting for every player, and no check held them before. Every one must still be bound; add a release's new keys when
         // it is published (CLAUDE.md Code names: settings-file keys are never renamed).
         var released = new[] {
@@ -323,12 +323,14 @@ internal static partial class TestCommands
             // 2026.11.3 (2026-11-20).
             ("화면", "사용자 정의 프레임 사용"), ("화면", "사용자 정의 프레임"), ("편의", "자동 감사합니다 무작위 지연"), ("화면", "인디케이터 표시 방식"), ("화면", "줌 아웃 불투명도 시작 거리"),
             // 2026.11.4 (2026-11-25).
-            ("화면", "인디케이터 상세 정보 항상 표시")
+            ("화면", "인디케이터 상세 정보 항상 표시"),
+            // 2026.12.1 (2026-12-05; 2026.12.0 added none).
+            ("화면", "KO 최선 표시"), ("환경", "입력 대기 알림 소리"), ("화면", "창 비율 16:9 고정"), ("화면", "창 크기 기억"), ("화면", "마지막 창 크기")
         };
-        Check(released.Length == 76, "Released settings-file key list");
+        Check(released.Length == 81, "Released settings-file key list");
         foreach (var (section, key) in released)
             Check(plugin.Contains("Config.Bind(\"" + section + "\", \"" + key + "\"", StringComparison.Ordinal), "Released settings-file key still bound: " + section + "/" + key);
-        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "ShopBulkBuy", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails" };
+        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "ShopBulkBuy", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize" };
         var layout = ReadSource(context, "src/MenuLayout.cs"); var text = ReadSource(context, "src/ModText.cs");
         var enabled = MethodFragment(source, "private static bool ToggleEnabled"); var apply = MethodFragment(source, "private static void ApplyCore");
         var help = layout[layout.IndexOf("internal static (string Title, string Body) Help(", StringComparison.Ordinal)..];
@@ -352,7 +354,7 @@ internal static partial class TestCommands
                 Check(translations[key].Count() == 1 && translations[key].Single() != key && translations[key].Single().Length > 2, "Korean/English " + field + " resolves exactly once: " + setting);
             }
             Check(state.Contains("\"" + setting + "\"", StringComparison.Ordinal), "Disabled preference has state-specific guidance: " + setting);
-            Check(groups.Contains("\"" + setting + "\"", StringComparison.Ordinal) == (setting is "SuppressNotices" or "UpdateNotifications"), "Preference belongs to the intended scrolling tab: " + setting);
+            Check(groups.Contains("\"" + setting + "\"", StringComparison.Ordinal) == (setting is "SuppressNotices" or "UpdateNotifications" or "InputAttentionSound" or "WindowRatio" or "WindowSize"), "Preference belongs to the intended scrolling tab: " + setting);
         }
         Contains(source, new[] { "ModText.Text(MenuLayout.Help(action).Title)", "MenuLayout.StateHelp(action, ToggleEnabled(action), mode)", "RowText(button, action, ModText.Text(title), state == null ? null : ModText.Text(state));" }, "Preference labels and help retain the localization path");
         foreach (var body in Regex.Matches(state, literal)
@@ -372,7 +374,7 @@ internal static partial class TestCommands
             Check(text.Contains("\"" + channel + "\" => Text(\"" + label + "\")", StringComparison.Ordinal) && translations["\"" + label + "\""].SingleOrDefault() == "\"" + english + "\"", "Channel display is localized without changing its stored identity: " + channel);
         }
         Contains(ReadSource(context, "src/Compatibility.cs"), new[] { "if (feature is \"CounterSound\" or \"CounterAnimation\" or \"CounterIcons\") return Reason(\"CounterIndicators\");" }, "Counter preference errors follow the isolated counter breaker rather than public battle rows");
-        Contains(ReadSource(context, "src/Compatibility.cs"), new[] { "\"EncounterAdvice\" or \"DefenseAdvice\" or \"CardAdvice\" or \"KoCardHover\" or \"KoSpectator\") return Reason(\"ActionAdvice\");",
+        Contains(ReadSource(context, "src/Compatibility.cs"), new[] { "\"EncounterAdvice\" or \"DefenseAdvice\" or \"CardAdvice\" or \"KoCardHover\" or \"KoSpectator\" or \"KoShownTarget\") return Reason(\"ActionAdvice\");",
             "if (feature is \"ShootingStarShow\") return Reason(\"ShootingStar\") ?? Reason(\"ActionAdvice\");", "if (feature is \"StatusHand\" or \"StatusEffects\") return Reason(\"BattleStatus\");",
             "if (feature is \"PlayerTabHand\" or \"PlayerTabRole\" or \"PlayerTabSkill\") return Reason(\"PlayerTab\");",
             "if (feature is \"AutoThanksDelay\") return Reason(\"AutoThanks\");" }, "Part switches show unavailable while the breaker of the feature that draws them has tripped");

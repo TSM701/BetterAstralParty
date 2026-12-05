@@ -64,6 +64,17 @@ internal static class CardKoMinimum
         return best ?? new(fixedDie, 0);
     }
 
+    // The pair to show (issue #21, 2026-12-05): the guaranteed one, or the best case's when there is none or the player chose
+    // it. BestCase tells the view to name it, since a met best-case pair still needs good card bonuses.
+    internal static (KoPair? Pair, bool BestCase) Shown(PreRollCombat input, CardBonus? card, int fixedDie, bool survival, bool bestCase)
+    {
+        KoPair? Pair(bool possible) => survival ? Survival(input, card, fixedDie, possible) : Calculate(input, card, fixedDie, possible);
+        var sure = Pair(false);
+        if (sure == null || sure.Value.DefenseDie != 0 && !bestCase) return (sure, false);
+        var best = Pair(true);
+        return (best, best != sure);
+    }
+
     // Allowed faces from low to high; a revealed attack die is its one face.
     private static int Faces(DiceFaces dice, int low, int high, int fixedDie = 0)
     {

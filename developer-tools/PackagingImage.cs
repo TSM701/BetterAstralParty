@@ -25,6 +25,10 @@ internal static class PackagingImage
             var instructions = gate.Body.Instructions;
             if (instructions.Count != 2 || instructions[1].OpCode.Name != "ret" || instructions[0].OpCode.Name is not ("ldc.i4.0" or "ldc.i4.1")) throw new InvalidDataException("Unknown credential gate IL.");
             credentialInput = instructions[0].OpCode.Name == "ldc.i4.1";
+            // The small DLL in BepInEx/patchers on every player's PC calls LoaderRescue.Start by name (2026-12-05).
+            if (assembly.MainModule.Resources.Count(resource => resource.Name == "BetterAstralParty.Rescue.dll") != 1
+                || types.SingleOrDefault(type => type.FullName == "BetterAstralParty.LoaderRescue")?.Methods.Any(method => method.Name == "Start" && method.IsPublic && method.IsStatic && !method.HasParameters) != true)
+                throw new InvalidDataException("Rescue part missing.");
         } else if (role == "Setup") {
             var setup = types.Single(type => type.FullName == "SetupHost");
             if (setup.Fields.Single(field => field.Name == "InstallBundleProtocol" && field.IsLiteral).Constant is not int protocol || protocol != 1) throw new InvalidDataException("Setup maintenance protocol mismatch.");

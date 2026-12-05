@@ -35,6 +35,7 @@ internal static class SafeModeUpdater
                     if (status == AutomaticUpdateStatus.Committed) Plugin.Logger.LogWarning("안전 모드에서 업데이트를 적용했습니다. 게임을 다시 시작하세요. / Update applied in safe mode; restart the game.");
                 }
                 Notify();
+                LoaderRescue.Offer();
             }
             catch (Exception ex) { DiagnosticHub.Failure(DiagnosticFeature.Coordinator, DiagnosticPhase.None, DiagnosticCode.Unknown, ex); try { Plugin.Updates.FrameFailed(); } catch { } }
             Thread.Sleep(500);
@@ -50,7 +51,7 @@ internal static class SafeModeUpdater
             var target = automatic.Snapshot.TargetVersion is { Length: > 0 } running ? running : release?.Version ?? "";
             var unattended = automatic.AutoDownload && automatic.ApplyAfterExit && automatic.Fault == null && automatic.Status is not (AutomaticUpdateStatus.FaultDisabled
                 or AutomaticUpdateStatus.FaultStorageFailed or AutomaticUpdateStatus.RecoveryRequired or AutomaticUpdateStatus.ManualUpgradeRequired or AutomaticUpdateStatus.TransitionRequired);
-            if (SafeModeNotice.Message(automatic.Status, target, release != null, unattended) is not { } shown || shown.Key == _notice) return;
+            if (SafeModeNotice.Message(automatic.Status, target, release != null, unattended, LoaderRescue.Running) is not { } shown || shown.Key == _notice) return;
             _notice = shown.Key;
             StartupGuard.Stage("SafeModeNotice", shown.Key.StartsWith("committed:", StringComparison.Ordinal) ? "Committed" : "Blocked");
             SafeModeNotice.Tell(shown.Text);

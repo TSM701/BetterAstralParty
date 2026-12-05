@@ -9,16 +9,20 @@ internal static class InputAttention
 {
     private static float _nextPoll;
     private static IntPtr _window;
-    private static bool _flashing;
+    private static bool _flashing, _away, _seen;
     private static string _mode = "Off";
 
     internal static void Tick()
     {
         var mode = InputAttentionState.Normalize(Plugin.InputAttention.Value);
         if (_mode != mode) { Stop(); _mode = mode; }
+        if (Application.isFocused) _away = false;
         if (mode == "Off" || Application.isFocused || !Compatibility.Allowed("InputAttention"))
         { Stop(); return; }
-        if (Time.unscaledTime < _nextPoll) return;
+        // The first poll after the game loses focus tells whether the player left a wait they could see.
+        var leaving = !_away;
+        _away = true;
+        if (!leaving && Time.unscaledTime < _nextPoll) return;
         _nextPoll = Time.unscaledTime + 0.2f;
         try
         {
@@ -40,16 +44,22 @@ internal static class InputAttention
             if (running && participant && !replay && pve && pending == 0
                 && (room!.Call("IsCampaign")!.Value<bool>() || room.Get<int>("MapType") == 10))
                 pending = UntimedInput(logic!) ? 1 : 0;
-            if (!InputAttentionState.ShouldFlash(mode != "Off", Application.isFocused,
-                    running, participant, replay, pve, pending)) { Stop(); return; }
+            var waiting = InputAttentionState.ShouldFlash(mode != "Off", Application.isFocused,
+                running, participant, replay, pve, pending);
+            _seen = InputAttentionState.Seen(_seen, leaving, waiting);
+            if (!waiting || _seen) { Stop(); return; }
             if (!OwnWindow(_window)) { Stop(); _window = FindWindow(); }
             if (_window == IntPtr.Zero || GetForegroundWindow() == _window) { Stop(); return; }
             if (_flashing) return;
-            if (mode == "Windows") WindowsInputNotification.Show(_window,
-                ModText.Text("게임에서 입력을 기다리고 있습니다."));
+            // A sound reaches a player inside a full-screen app, where Windows' Do Not Disturb drops the balloon (2026-12-05).
+            if (Plugin.InputAttentionSound.Value)
+                Plugin.Diagnostics.State("inputAttention.sound", WindowsAlert.Chime() ? "played" : "none");
+            // Over a full-screen app the balloon is dropped anyway, and sending it went with EZ2ON's focus bouncing (2026-12-05).
+            var fullScreen = mode == "Windows" && WindowsAlert.FullScreenApp();
+            if (mode == "Windows") { if (!fullScreen) WindowsInputNotification.Show(_window, ModText.Text("게임에서 입력을 기다리고 있습니다.")); }
             else Flash(_window, 0x00000002 | 0x0000000C); // FLASHW_TRAY | FLASHW_TIMERNOFG
             _flashing = true;
-            Plugin.Diagnostics.State("inputAttention", "waiting");
+            Plugin.Diagnostics.State("inputAttention", fullScreen ? "waiting, full screen" : "waiting");
         }
         catch (Exception ex) { Compatibility.Block("InputAttention", ex, Stop); }
     }

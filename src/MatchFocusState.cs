@@ -1,12 +1,14 @@
 namespace BetterAstralParty;
 
-internal enum MatchFocusResult { Ignored, Duplicate, AlreadyForeground, WindowUnavailable, RestoreFailed, Activated, TaskbarNotified, CapacityReached, Pending, RaiseFailed }
+internal enum MatchFocusResult { Ignored, Duplicate, AlreadyForeground, WindowUnavailable, RestoreFailed, Activated, TaskbarNotified, CapacityReached, Pending, RaiseFailed, FullScreenChimed }
 
 internal interface IMatchFocusWindow
 {
     IntPtr FindGameWindow();
     bool IsGameWindow(IntPtr window);
     bool GameProcessIsForeground { get; }
+    bool FullScreenAppInFront { get; }
+    void Chime();
     bool IsMinimized(IntPtr window);
     bool Restore(IntPtr window);
     bool IsForeground(IntPtr window);
@@ -81,6 +83,9 @@ internal sealed class MatchFocusState
         var window = windows.FindGameWindow();
         if (processForeground && !windows.IsForeground(window)) return MatchFocusResult.AlreadyForeground;
         if (!windows.IsGameWindow(window)) return MatchFocusResult.WindowUnavailable;
+        // Pulling the game over a full-screen app takes its full screen away and can leave it black (EZ2ON, 2026-12-05). The game
+        // in front may be that full-screen app itself (dev.5 chimed over the focused full-screen game), so it only counts behind.
+        if (!windows.IsForeground(window) && windows.FullScreenAppInFront) { windows.Chime(); return MatchFocusResult.FullScreenChimed; }
         if (windows.IsMinimized(window))
         {
             if (!windows.IsGameWindow(window)) return MatchFocusResult.WindowUnavailable;

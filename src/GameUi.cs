@@ -49,6 +49,7 @@ internal static class GameUi
     private static readonly List<RuntimeObject> HitPath = new();
     private static int _hitFrame = -1;
     internal static bool HomeAvailable { get; private set; }
+    internal static bool HomeSeen { get; private set; } // The home panel was found in this run.
     internal static RuntimeObject? Root => _root;
 
     // Read current native state at display time; HomeAvailable is a sampled discovery hint.
@@ -325,7 +326,7 @@ internal static class GameUi
         HomeAvailable = false;
         var home = Visible(_home) ? _home : Find(_root!, "UIHomePanel");
         HomeAvailable = home != null;
-        if (HomeAvailable) StartupGuard.HomeReached();
+        if (HomeAvailable) { HomeSeen = true; StartupGuard.HomeReached(); }
         Plugin.Diagnostics.State("home", HomeAvailable ? "visible" : "hidden");
         if (!Compatibility.Allowed("HomeMenu"))
         {

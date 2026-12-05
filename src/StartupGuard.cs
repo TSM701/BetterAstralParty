@@ -63,7 +63,8 @@ internal static class StartupGuard
     // Called first in Load; never throws. Storage failure leaves normal mode on.
     // choose asks the player after a failed start (argument: the last start ran in safe mode) and returns true for safe
     // mode, false for another normal try, or null without an answer. directory replaces the per-user folder in tests.
-    internal static void Begin(string version, string gameRoot, Func<bool, bool?> choose, string? directory = null)
+    // Without choose, BepInEx itself is broken (LoaderRescue): always safe mode, no question and no failed start.
+    internal static void Begin(string version, string gameRoot, Func<bool, bool?>? choose, string? directory = null)
     {
         try
         {
@@ -86,6 +87,12 @@ internal static class StartupGuard
             var failures = sameBuild && int.TryParse(state.GetValueOrDefault("failures"), NumberStyles.None, CultureInfo.InvariantCulture, out var f) ? f : 0;
             var safeRuns = sameBuild && int.TryParse(state.GetValueOrDefault("safe-runs"), NumberStyles.None, CultureInfo.InvariantCulture, out var s) ? s : 0;
             failures = unfinished && sameBuild ? Math.Min(failures + 1, 99) : unfinished ? 1 : sameBuild ? failures : 0;
+            if (choose == null)
+            {
+                SafeMode = _enabled = true;
+                Stage("LoaderRescue", "Begin"); Stopped();
+                return;
+            }
             SafeMode = failures >= FailuresForSafeMode && safeRuns < SafeRunsBeforeRetry;
             if (failures >= FailuresForSafeMode && !SafeMode) { failures = FailuresForSafeMode - 1; safeRuns = 0; } // One more normal attempt after several safe runs.
             if (SafeMode) safeRuns++;
@@ -109,7 +116,7 @@ internal static class StartupGuard
             _decided = Environment.TickCount64;
             if (SafeMode) Stage("SafeMode", "Begin", failures);
         }
-        catch { _enabled = false; SafeMode = false; }
+        catch { _enabled = false; SafeMode = choose == null; }
     }
     internal static void Stage(string stage, string outcome = "Completed", int count = -1)
     {

@@ -37,7 +37,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 | 카드·칩 핑 상세 팝업 | 캐릭터 역할·준비 설명 | 게임 안에서 적용되는 자동 업데이트 |
 
 > [!NOTE]
-> PvP 방·경기가 감지되면 모드 편의 기능이 일시 중지되고, PvP에서 나오면 저장된 설정대로 다시 작동합니다. 업데이트와 진단, 사용자 정의 프레임은 PvP에서도 계속됩니다.
+> PvP 방·경기가 감지되면 모드 편의 기능이 일시 중지되고, PvP에서 나오면 저장된 설정대로 다시 작동합니다. 업데이트와 진단, 사용자 정의 프레임, 창 비율 고정과 창 크기 기억은 PvP에서도 계속됩니다.
 
 ### 지원 환경
 
@@ -60,12 +60,12 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 5. Steam에서 Astral Party를 실행하세요. 첫 실행은 로더 초기화와 파일 다운로드로 몇 분 걸리고 인터넷 연결이 필요할 수 있습니다. 그동안 창이 멈추거나 ‘응답 없음’이 떠도 닫지 말고 기다려 주세요.
 
 > [!TIP]
-> 모드 없이 실행하려면 게임 폴더의 `AstralParty-Vanilla.cmd`를 실행하고 번호를 고르세요. `1`은 그 실행에서만 BetterAstralParty를 끄고 다른 BepInEx 모드는 그대로 켭니다. `2`는 모든 모드를 끄고 순정으로 실행하며, Steam이 실행 옵션 확인 창을 띄웁니다. 전환 전 게임을 종료하고 Steam의 실행 옵션은 바꾸지 마세요.
+> 모드 없이 실행하려면 게임 폴더의 `AstralParty-Vanilla.cmd`를 실행하고 번호를 고르세요. `1`은 그 실행에서만 BetterAstralParty를 끄고 다른 BepInEx 모드는 그대로 켭니다. `2`는 모든 모드를 끄고 순정으로 실행하며, Steam이 실행 옵션 확인 창을 띄웁니다. `3`은 게임이 켜지지 않을 때 BetterAstralParty가 바꾼 BepInEx를 되돌립니다. 전환 전 게임을 종료하고 Steam의 실행 옵션은 바꾸지 마세요.
 
 <details>
 <summary>설치되는 파일과 추가 안내</summary>
 
-- 설치 도구는 패키지의 `artifacts/BetterAstralParty-Setup.exe`이며 게임 폴더에 복사되지 않습니다. 게임 폴더에는 `BetterAstralParty-Mod.cmd`, `AstralParty-Vanilla.cmd`, `BetterAstralParty.compatibility.json`, `BepInEx/plugins/BetterAstralParty/BetterAstralParty.dll`과 설치 기록만 남습니다.
+- 설치 도구는 패키지의 `artifacts/BetterAstralParty-Setup.exe`이며 게임 폴더에 복사되지 않습니다. 게임 폴더에는 `BetterAstralParty-Mod.cmd`, `AstralParty-Vanilla.cmd`, `BetterAstralParty.compatibility.json`, `BepInEx/plugins/BetterAstralParty/BetterAstralParty.dll`과 설치 기록만 남습니다. 게임을 켜면 모드가 `BepInEx/patchers/BetterAstralParty.Rescue.dll`을 더합니다.
 - 설치는 Steam 외부 게임을 추가하지 않으므로 Steam을 종료하지 않아도 됩니다.
 - 이전 버전이 추가한 Steam 외부 게임 Astral Party - BetterAstralParty 또는 Astral Party - Mod는 계속 쓸 수 있습니다. 필요 없으면 Steam에서 직접 지워도 되고, `Uninstall.cmd`로 제거할 때도 함께 정리됩니다.
 - 게임을 켤 때 뜨는 BepInEx 로그 창은 설치 창의 확인란으로 끌 수 있습니다. BepInEx를 새로 설치할 때는 기본으로 꺼 두고, 이미 있던 설정은 고를 때만 바꿉니다.
@@ -86,7 +86,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 전투 추천
 - 행동 추천: 기본 ON. 공개 정보를 바탕으로 공격·놓아주기, 방어·회피, 카드 사용을 추천합니다. 방어·회피는 방어를 추천하고, 회피로 살 확률이 더 높을 때는 회피를 추천합니다. 다른 플레이어나 몬스터가 방어할 때는 화면 아래 패널에 방어와 회피 각각의 전투불능 확률과 피해를 보여 주고, 방어자가 고르면 고른 쪽을 표시합니다. 선택을 자동 입력하지 않으며, 모드 전체를 끄는 스위치가 아닙니다. 슈팅 스타 칩이 있으면 놓아주기 버튼에 놓아줄 때 몬스터에게 주는 피해와 얻는 스타라이트를 표시합니다.
 - 추천 상세 수치: 기본 ON. 행동 추천에 마우스를 올리면 피해와 전투불능 확률을 표시합니다. OFF는 수치만 숨기고 추천 아이콘은 유지합니다.
-- KO 주사위 조건: 기본 ON. 공격하거나 다른 사람 전투에서 몬스터가 방어할 때는 KO 주사위 조건, 내가 방어하거나 다른 사람 전투에서 플레이어가 방어할 때는 생존 주사위 조건을 표시합니다. 조건은 카드 보너스가 가장 낮게 나와도 결과가 확정되는 주사위이고, 그런 주사위 조합을 가장 많이 담는 조건을 보여 줍니다. 관전 중이거나, 내가 공격하고 카드 선택이 끝나면 카드 보너스는 실제로 나온 값으로 계산합니다. 양쪽 선택이 끝나면 서버가 정한 주사위로 확정 KO 또는 KO 불가를 바로 표시합니다. 카드 호버 조건도 포함합니다. 계산에 반영되지 않은 효과가 전투에 있으면 아래에 그 효과 아이콘과 "미반영 효과"를 표시하고, 물음표에 마우스를 올리면 설명이 뜹니다.
+- KO 주사위 조건: 기본 ON. 공격하거나 다른 사람 전투에서 몬스터가 방어할 때는 KO 주사위 조건, 내가 방어하거나 다른 사람 전투에서 플레이어가 방어할 때는 생존 주사위 조건을 표시합니다. 조건은 카드 보너스가 가장 낮게 나와도 결과가 확정되는 주사위이고, 그런 주사위 조합을 가장 많이 담는 조건을 보여 줍니다. 그런 조건이 없으면 카드 보너스도 잘 나와야 하는 조건을 "최선"으로 보여 줍니다. 표시할 조건을 최선으로 바꾸면 항상 그 조건을 보여 줍니다. 관전 중이거나, 내가 공격하고 카드 선택이 끝나면 카드 보너스는 실제로 나온 값으로 계산합니다. 양쪽 선택이 끝나면 서버가 정한 주사위로 확정 KO 또는 KO 불가를 바로 표시합니다. 카드 호버 조건도 포함합니다. 계산에 반영되지 않은 효과가 전투에 있으면 아래에 그 효과 아이콘과 "미반영 효과"를 표시하고, 물음표에 마우스를 올리면 설명이 뜹니다.
 - 최종 피해: 기본 ON. 양쪽 선택이 끝나 주사위 연출이 시작되면 서버가 정한 피해량을 표시합니다.
 
 전투 표시
@@ -142,15 +142,19 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 <details>
 <summary>일반 설정 탭</summary>
 
-화면·언어
+언어
 - 언어: 자동·한국어·English 중 선택하며 기본은 자동입니다. 자동은 게임 메뉴 언어를 따릅니다.
+
+화면
 - 표시 크기: 기본 100%, 75~150%, 슬라이더로 1% 단위 조절. 모드 추천·전투 상태 패널만 조절합니다.
 - 배경 불투명도: 기본 100%, 0~100%, 슬라이더로 1% 단위 조절. 모드 전투 패널의 바탕만 바꿉니다.
+- 창 비율 16:9 고정: 기본 ON. 창모드에서 창 테두리를 끌어도 16:9 비율을 유지합니다. 게임은 16:9가 아닌 창에서 화면 가장자리를 잘라 냅니다.
+- 창 크기 기억: 기본 ON. 끌어서 바꾼 창 크기를 다음 실행 때 홈 화면에서 되살립니다. 게임 설정에서 해상도나 화면 모드를 바꾸면 그 크기를 따르고 기억한 크기는 지웁니다.
 
 알림·소리
 - 백그라운드 음소거: 기본 ON. 다른 창으로 전환하면 게임 소리를 끄고 복귀하면 복원합니다.
-- 입력 대기 알림: 작업표시줄·Windows 알림·OFF 중 선택하며 기본은 작업표시줄입니다.
-- 매칭 시 게임 창 띄우기: 기본 ON. PvE 매칭 성사나 방장의 게임 시작 때 창을 한 번 앞으로 올립니다.
+- 입력 대기 알림: 작업표시줄·Windows 알림·OFF 중 선택하며 기본은 작업표시줄입니다. 하위 옵션 알림음은 기본 ON이며, 알릴 때 Windows 알림음을 한 번 냅니다. Windows는 전체 화면 앱을 쓰는 동안 방해 금지를 켜서 알림을 숨기므로, 그때는 알림음만 들립니다. 게임 창을 떠날 때 이미 화면에 있던 입력 대기는 다시 알리지 않습니다.
+- 매칭 시 게임 창 띄우기: 기본 ON. PvE 매칭 성사나 방장의 게임 시작 때 창을 한 번 앞으로 올립니다. 다른 앱이 전체 화면이면 창을 올리지 않고 Windows 알림음만 냅니다.
 - 시작 공지 끄기: 기본 ON. 로그인 공지가 자동으로 열리는 것만 막습니다.
 
 진단
@@ -177,6 +181,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 
 - 자동 업데이트는 1.4.0 설치부터 지원합니다. 자동 업데이트를 자동 적용으로 두면 검증된 업데이트를 게임 실행 중에 적용하고 다음 실행부터 새 버전을 사용합니다. 게임을 종료할 필요가 없고 별도 창도 열리지 않습니다.
 - 수동 업데이트는 게임을 종료한 뒤 상위 버전 전체 패키지의 `Install.cmd`를 실행하세요. 설정은 유지합니다.
+- BepInEx 고장: 게임 업데이트로 BepInEx가 시작되지 않아 모드가 모두 꺼져도 BetterAstralParty는 업데이트를 받습니다. 새 BepInEx가 필요하면 바꿀지 먼저 묻고, `아니요`를 누르면 아무것도 바꾸지 않습니다.
 - 안전 모드: 지난번 실행이 홈 화면까지 가지 못했으면 게임 화면이 나오기 전에 안전 모드로 실행할지 묻습니다. `예`를 누르면 모드 기능을 끄고 업데이트만 동작하고, `아니요`를 누르면 평소처럼 다시 시도합니다. 안전 모드에서 새 버전을 적용하면 확인 창으로 알려 주고, 다음 실행부터 원래대로 동작합니다.
 
 <details>
@@ -194,7 +199,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 - 자동 업데이트 파일과 임시 작업 파일은 게임 폴더의 `BetterAstralParty.Update/`에 모입니다. 제거 후 다시 설치할 때 남기는 이전 업데이트 기록은 그 안의 `history/`에 보관합니다.
 - 게임 핫픽스로 파일 해시나 카탈로그가 달라진 것만으로 설치·실행을 막지 않습니다. 실제로 맞지 않는 선택 기능만 중단합니다.
 - 안전 모드로 실행한 다음 실행에서도 다시 묻습니다. 새 BetterAstralParty 버전이나 바뀐 게임 빌드에서는 묻지 않고 평소처럼 시작합니다. 안전 모드에서 새 버전을 자동으로 적용할 수 없으면(자동 적용이 꺼져 있거나 자동 업데이트가 꺼진 상태) 확인 창이 설치 ZIP으로 설치하라고 안내합니다.
-- 모드를 켠 상태로 게임 자체가 시작되지 않으면 `AstralParty-Vanilla.cmd`에서 `1`을 골라 BetterAstralParty만 끄고 실행해 보세요. 그래도 시작되지 않으면 `2`를 골라 모든 모드를 끄고 실행하세요. `Create-Diagnostics.cmd`로 진단 ZIP을 만들고 최신 전체 패키지를 설치하는 방법도 있습니다.
+- 모드를 켠 상태로 게임 자체가 시작되지 않으면 `AstralParty-Vanilla.cmd`에서 `1`을 골라 BetterAstralParty만 끄고 실행해 보세요. 그래도 시작되지 않으면 `3`을 골라 BepInEx를 되돌리고, `2`를 골라 모든 모드를 끄고 실행하세요. `Create-Diagnostics.cmd`로 진단 ZIP을 만들고 최신 전체 패키지를 설치하는 방법도 있습니다.
 
 </details>
 
@@ -267,7 +272,7 @@ BetterAstralParty 자체 코드는 [MIT 라이선스](LICENSE)로 제공합니�
 | Card/chip ping detail popups | Character roles and preparation details | Automatic updates applied in game |
 
 > [!NOTE]
-> When a PvP room or match is detected, mod conveniences pause and resume with your saved settings after leaving PvP. Updates, diagnostics and the custom frame rate continue during PvP.
+> When a PvP room or match is detected, mod conveniences pause and resume with your saved settings after leaving PvP. Updates, diagnostics, the custom frame rate, Keep 16:9 Window and Remember Window Size continue during PvP.
 
 ### Requirements
 
@@ -290,12 +295,12 @@ BetterAstralParty 자체 코드는 [MIT 라이선스](LICENSE)로 제공합니�
 5. Start Astral Party from Steam. First-time loader initialization and file downloads may take a few minutes and require internet access. If the window freezes or shows Not Responding meanwhile, keep it open and wait.
 
 > [!TIP]
-> To play without the mod, run `AstralParty-Vanilla.cmd` in the game folder and choose a number. `1` runs only that launch without BetterAstralParty; other BepInEx mods stay on. `2` starts the game without any mod, and Steam asks you to confirm its launch options. Close the game before switching and leave Astral Party's Steam launch options unchanged.
+> To play without the mod, run `AstralParty-Vanilla.cmd` in the game folder and choose a number. `1` runs only that launch without BetterAstralParty; other BepInEx mods stay on. `2` starts the game without any mod, and Steam asks you to confirm its launch options. `3` is for a game that does not start: it undoes a BepInEx change made by BetterAstralParty. Close the game before switching and leave Astral Party's Steam launch options unchanged.
 
 <details>
 <summary>Installed files and more</summary>
 
-- The installer is `artifacts/BetterAstralParty-Setup.exe` inside the package and is not copied into the game folder. The game folder only receives `BetterAstralParty-Mod.cmd`, `AstralParty-Vanilla.cmd`, `BetterAstralParty.compatibility.json`, `BepInEx/plugins/BetterAstralParty/BetterAstralParty.dll` and installation records.
+- The installer is `artifacts/BetterAstralParty-Setup.exe` inside the package and is not copied into the game folder. The game folder only receives `BetterAstralParty-Mod.cmd`, `AstralParty-Vanilla.cmd`, `BetterAstralParty.compatibility.json`, `BepInEx/plugins/BetterAstralParty/BetterAstralParty.dll` and installation records. When the game runs, the mod adds `BepInEx/patchers/BetterAstralParty.Rescue.dll`.
 - Installation adds no Steam library entry, so Steam does not need to be closed.
 - The Astral Party - BetterAstralParty or Astral Party - Mod entry added by earlier versions keeps working. Remove it in Steam if you no longer need it; `Uninstall.cmd` also removes it.
 - The BepInEx log window shown at game start can be turned off with a check box in the install window. A newly installed BepInEx starts with it off; an existing setting changes only when you tick the box.
@@ -316,7 +321,7 @@ Open Mod Settings in the lobby using its button or F8, or from the Mod Settings 
 Battle Advice
 - Action Advice: ON by default. Recommends Attack/Let Go, Defend/Dodge and cards from public information without selecting actions. Defend/Dodge recommends Defend, or Dodge when dodging survives more often. When another player or a monster defends, a panel at the bottom shows the KO chance and damage of each choice and marks the choice once it is made. It is not a master switch for the whole mod. With a Shooting Star chip, the Let Go button shows the damage dealt to the monster and the Starlight gained when you let it go.
 - Advice Details: ON by default. Hover over action advice to see damage and KO probabilities. OFF hides the numbers but keeps recommendation icons.
-- KO Dice Target: ON by default. Shows the KO dice target when you attack or a monster defends in another player's combat, and the survival dice target when you defend or a player defends in another player's combat. A target is the roll that decides the outcome even at the lowest card bonus, chosen to cover the most such dice combinations. While spectating, or once your attack cards are locked, card bonuses count at the values actually rolled. Once both sides have chosen, it shows the certain or impossible KO from the dice the server decided. Includes card-hover conditions. When the combat has effects the calculation does not count, their icons appear below with "Effects not counted"; hover the question mark for an explanation.
+- KO Dice Target: ON by default. Shows the KO dice target when you attack or a monster defends in another player's combat, and the survival dice target when you defend or a player defends in another player's combat. A target is the roll that decides the outcome even at the lowest card bonus, chosen to cover the most such dice combinations. Without one, it shows the target that also needs good card bonuses, marked "Best Case". Set Shown Target to Best Case to always see that one. While spectating, or once your attack cards are locked, card bonuses count at the values actually rolled. Once both sides have chosen, it shows the certain or impossible KO from the dice the server decided. Includes card-hover conditions. When the combat has effects the calculation does not count, their icons appear below with "Effects not counted"; hover the question mark for an explanation.
 - Final Damage: ON by default. Shows the damage the server decided as soon as both sides have chosen and the dice show starts.
 
 Battle Display
@@ -372,15 +377,19 @@ Experimental (BETA)
 <details>
 <summary>General tab</summary>
 
-Display / Language
+Language
 - Language: Auto, 한국어 or English; the default is Auto, which follows the game menu language.
+
+Display
 - UI Scale: 100% by default, 75–150%, adjusted in 1% steps with a slider. Scales only mod advice and battle-status panels.
 - Panel Opacity: 100% by default, 0–100%, adjusted in 1% steps with a slider. Changes only the background of mod battle panels.
+- Keep 16:9 Window: ON by default. Keeps a windowed game at 16:9 while you drag its edges. The game crops the edges of a window of any other shape.
+- Remember Window Size: ON by default. Restores the window size you dragged to on the home screen of the next start. Choosing a resolution or display mode in the game's settings takes over and forgets the remembered size.
 
 Alerts / Audio
 - Mute in Background: ON by default. Mutes game audio on focus loss and restores it on return.
-- Input Alert: Taskbar, Windows or OFF; the default is Taskbar.
-- Bring Game Forward on Match: ON by default. Brings the game forward once when a PvE match is found or the host starts the game.
+- Input Alert: Taskbar, Windows or OFF; the default is Taskbar. Its Alert Sound option, ON by default, plays the Windows notification sound once with the alert. Windows turns on Do Not Disturb while a full-screen app is in use and hides notifications, so then only the sound is heard. A wait that was already on screen when you left the game is not alerted again.
+- Bring Game Forward on Match: ON by default. Brings the game forward once when a PvE match is found or the host starts the game. Over a full-screen app it only plays the Windows notification sound.
 - Skip Startup Notice: ON by default. Only stops login notices from opening automatically.
 
 Diagnostics
@@ -407,6 +416,7 @@ The mod adds Custom at the bottom of the game's Display > Refresh Rate list. Cho
 
 - Automatic updates are supported from the 1.4.0 installation. With Automatic Updates set to Apply Automatically, a verified update is applied while the game runs and used from the next launch. You do not need to close the game, and no separate window opens.
 - For manual updates, close the game and run `Install.cmd` from a newer complete package. Settings are kept.
+- Broken BepInEx: if a game update keeps BepInEx from starting, every mod is off but BetterAstralParty still receives updates. When a newer BepInEx is needed, it asks before replacing it; `No` changes nothing.
 - Safe mode: if the last start did not reach the home screen, a window asks before the game shows its first screen whether to start in safe mode. `Yes` turns mod features off and keeps only updates working; `No` tries again as usual. When safe mode applies a new version, a message box says so, and the next start runs normally.
 
 <details>
@@ -424,7 +434,7 @@ The mod adds Custom at the bottom of the game's Display > Refresh Rate list. Cho
 - Automatic-update downloads and temporary working files are kept in `BetterAstralParty.Update/` inside the game folder. The earlier update record kept when you reinstall after a removal goes to its `history/` folder.
 - Changed game hashes or catalogs after a hotfix alone do not block installation or launch. Only an incompatible optional feature stops.
 - The start after a safe-mode run asks again. A new BetterAstralParty version or a changed game build starts normally without asking. If safe mode cannot apply a new version by itself (Apply Automatically is off, or automatic updates are turned off), a message box asks you to install the complete ZIP.
-- If the game itself cannot start with the mod, run `AstralParty-Vanilla.cmd` and choose `1` to start without BetterAstralParty. If it still cannot start, choose `2` to start without any mod. You can also create a diagnostics ZIP with `Create-Diagnostics.cmd` and install the latest complete package.
+- If the game itself cannot start with the mod, run `AstralParty-Vanilla.cmd` and choose `1` to start without BetterAstralParty. If it still cannot start, choose `3` to undo the BepInEx change and `2` to start without any mod. You can also create a diagnostics ZIP with `Create-Diagnostics.cmd` and install the latest complete package.
 
 </details>
 

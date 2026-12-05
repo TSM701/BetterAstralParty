@@ -18,6 +18,8 @@ namespace BetterAstralParty.Installation
             "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch-previous.log", "BetterAstralParty-Compatibility.log", "BetterAstralParty-LaunchError.log", ChannelTransitionIntent.AdoptionPath,
             // The automatic-update OFF latch is BAP-owned state; the update gate has already verified it before removal.
             UpdateFaults.FailurePath, UpdateFaults.SaveFailurePath };
+        // The plugin puts this file there and writes it again at any normal start, so removal needs no backup of it.
+        internal const string RescuePath = "BepInEx/patchers/BetterAstralParty.Rescue.dll";
         private static string Full(string root, string relative) { return WindowsPath.Absolute(root + "\\" + relative.Replace('/', '\\')); }
 
         internal sealed class Plan
@@ -197,6 +199,7 @@ namespace BetterAstralParty.Installation
                 backupTargets = backups.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 foreach (var path in backupTargets) NativeMaintenance.AssertTarget(game, path);
                 output("제거 대상 / Files to remove (" + game + "):"); foreach (var path in plan.Targets) output("  " + path);
+                if (File.Exists(WindowsPath.ForIo(Full(game, RescuePath)))) output("  " + Full(game, RescuePath));
                 if (loaderUpdated != null) output("공용 로더 enabled 설정을 명시한 선택으로 복원합니다. / Restore shared loader enabled setting; other settings preserved.");
                 if (removeShortcut) output("Remove the matching BetterAstralParty shortcut only; keep all other Steam entries.");
                 if (shortcutSkipped != null) output((shortcutDiscoveryError as SteamProfileUnavailableException)?.Guidance
@@ -245,6 +248,8 @@ namespace BetterAstralParty.Installation
                 if (removeShortcut) removedShortcut = NativeSteamMaintenance.Remove(steamRoot!, account, game, output);
                 removal?.Dispose(); removal = null;
                 if (transaction != null) { NativeMaintenance.CompleteTransaction(bundle, transaction, backupTargets); transaction = null; }
+                try { using (var fence = new WindowsFileFence(game)) using (var file = fence.OpenFile(RescuePath, true)) file.RemoveOrdinaryRecoveryTarget(RescuePath); }
+                catch (ApplySafetyException) { } // Absent or busy: without the plugin it retires itself at the next start.
                 LegacyWork.Remove(game, output);
                 UpdateFaults.RemoveArchived(game, output);
                 ReinstallHistory.Move(game, output);

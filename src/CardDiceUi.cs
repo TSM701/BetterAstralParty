@@ -81,10 +81,8 @@ internal static class CardDiceUi
             // All roles use the publicly revealed roll. Zero means it is still unknown, or a 0-only attacker's only face.
             var thresholdDie = fixedDie;
             // Guaranteed thresholds (user-decided 2026-10-25): a met condition decides the outcome even at the worst
-            // public card roll. Best-case thresholds assumed the top of random card bonuses (+1~N) and kept missing.
-            var pair = unsupported ? (KoPair?)null : survival
-                ? CardKoMinimum.Survival(input, card, thresholdDie, possible: false)
-                : CardKoMinimum.Calculate(input, card, thresholdDie, possible: false);
+            // public card roll. Best-case thresholds assume the top of random card bonuses (+1~N) and can miss.
+            var (pair, bestCase) = unsupported ? default : CardKoMinimum.Shown(input, card, thresholdDie, survival, Plugin.KoBestCase.Value);
             var damage = pair == null ? null : CardKoMinimum.OutcomeRange(input, card, thresholdDie);
             // Supplied only by FinalDamageUi from the server's decided hit (ServerFight).
             if (finalDamage is >= 0) damage = ((long)finalDamage.Value, (long)finalDamage.Value);
@@ -92,7 +90,7 @@ internal static class CardDiceUi
             var unconditional = status is "KO 불가" or "확정 KO";
             _title!.Set("text", ModText.Text(CardDiceLayout.Title(survival)));
             _state!.Set("text", ModText.Text(revealed ? "" : hover ? "카드 사용 후" : "현재 상태"));
-            _status!.Set("text", ModText.Text(status));
+            _status!.Set("text", ModText.Text(status == "" && bestCase ? "최선" : status));
             // The server's decided hit counts every effect, so nothing is left uncounted once it is shown.
             _unknownRow!.Show(finalDamage is >= 0 ? default : input.Modifiers.Unknown);
             for (var index = 0; index < Rows.Count; index++)

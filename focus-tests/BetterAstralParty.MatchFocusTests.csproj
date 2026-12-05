@@ -5,6 +5,7 @@
     <Compile Include="..\src\MatchFocus.cs" Link="MatchFocus.cs" />
     <Compile Include="..\src\MatchFocusState.cs" Link="MatchFocusState.cs" />
     <Compile Include="..\src\WindowsMatchFocus.cs" Link="WindowsMatchFocus.cs" />
+    <Compile Include="..\src\WindowsAlert.cs" Link="WindowsAlert.cs" />
     <Compile Include="..\src\Compatibility.cs" Link="Compatibility.cs" />
     <Compile Include="..\src\CombatAdvisor.cs" Link="CombatAdvisor.cs" />
     <Compile Include="..\src\VisibleCombat.cs" Link="VisibleCombat.cs" />

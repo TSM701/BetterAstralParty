@@ -8,6 +8,8 @@ internal sealed class WindowsMatchFocus : IMatchFocusWindow
 {
     private IntPtr _restoreWindow;
     public bool GameProcessIsForeground => OwnProcess(GetForegroundWindow());
+    public bool FullScreenAppInFront => WindowsAlert.FullScreenApp();
+    public void Chime() => WindowsAlert.Chime();
     private static bool OwnProcess(IntPtr window) => window != IntPtr.Zero && IsWindow(window)
         && GetWindowThreadProcessId(window, out var process) != 0 && process == (uint)Environment.ProcessId;
 

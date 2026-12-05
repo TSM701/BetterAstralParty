@@ -196,6 +196,12 @@ internal static class CombatEffectsCheck
         var luckyPair = CardKoMinimum.Calculate(lucky, null, 1, possible: false);
         Check(luckyPair == new KoPair(1, 0) && CardDiceLayout.Status(luckyPair, CardKoMinimum.OutcomeRange(lucky, null, 1), lucky.Hp) == "보장 조건 없음"
             && CardDiceLayout.Content(luckyPair, 1, 1) == (0, "", "—"), "guaranteed target: a lucky card roll is not a threshold");
+        // Shown: the guaranteed pair first, the best case's named as such only without one (issue #21, 2026-12-05).
+        Check(CardKoMinimum.Shown(lucky, null, 1, false, false) == (CardKoMinimum.Calculate(lucky, null, 1, true), true), "a lucky-roll-only KO shows its best case by name");
+        var certain = new PreRollCombat(9, 5, 4, 9, 1, 1);
+        var surePair = CardKoMinimum.Calculate(certain, null); var bestPair = CardKoMinimum.Calculate(certain, null, possible: true);
+        Check(surePair!.Value.DefenseDie != 0 && surePair != bestPair && CardKoMinimum.Shown(certain, null, 0, false, false) == (surePair, false)
+            && CardKoMinimum.Shown(certain, null, 0, false, true) == (bestPair, true), "a guaranteed pair comes first unless the best case is chosen");
         foreach (var survival in new[] { false, true })
         {
             Check(CardDiceLayout.Status(null, (10, 12), 10, survival) == "확정 KO"

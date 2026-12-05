@@ -204,6 +204,16 @@ internal static partial class ModUi
         if (started != 0) FrameProbe.ModTime(started);
     }
 
+    // A game update that renames the home panel finds no home and throws nothing, so no breaker lets the update check run.
+    // One frame at a time, so the first home entry of a late login still starts its own check.
+    private static float _homelessCheck = 300f;
+    private static bool HomelessCheck()
+    {
+        if (GameUi.HomeSeen || Time.realtimeSinceStartup < _homelessCheck) return false;
+        _homelessCheck = Time.realtimeSinceStartup + 600f;
+        return true;
+    }
+
     private static void TickCore()
     {
         if (_lastFrame == Time.frameCount) return;
@@ -215,7 +225,7 @@ internal static partial class ModUi
         try
         {
             Plugin.Updates.InstalledChannel(Plugin.Automatic.Snapshot.InstalledChannel);
-            Plugin.Updates.Tick(DateTimeOffset.UtcNow, (Plugin.AutomaticChecks.Value || Plugin.Updates.TransitionCheckPending) && (!Compatibility.Allowed("CoreUi") || !Compatibility.Allowed("HomeMenu") || GameUi.HomeAvailable) && Plugin.Automatic.Status != AutomaticUpdateStatus.CheckingInstallation);
+            Plugin.Updates.Tick(DateTimeOffset.UtcNow, (Plugin.AutomaticChecks.Value || Plugin.Updates.TransitionCheckPending) && (!Compatibility.Allowed("CoreUi") || !Compatibility.Allowed("HomeMenu") || GameUi.HomeAvailable || HomelessCheck()) && Plugin.Automatic.Status != AutomaticUpdateStatus.CheckingInstallation);
             Plugin.UpdateSession?.Poll();
             UpdateDiscoveryBridge.Apply(Plugin.Updates, Plugin.Automatic, Plugin.Version);
             Plugin.PollUpdatePreferences(); Plugin.Automatic.Tick(DateTimeOffset.UtcNow);
@@ -227,6 +237,8 @@ internal static partial class ModUi
         MatchFocus.Tick();
         // A display setting, so it holds in PvP too (user-decided 2026-11-19).
         CustomFrameRate.Apply();
+        // Window ratio and size are display settings too, so they hold in PvP (user-decided 2026-12-05).
+        GameWindow.Tick();
         var pauseGameplay = PvpSafety.Poll();
         if (Compatibility.Allowed("MuteUnfocused"))
         {
@@ -823,6 +835,9 @@ internal static partial class ModUi
         AddToggle("SettingsSave", 440, MenuLayout.ToggleY(17));
         AddToggle("SettingsLoad", 440, MenuLayout.ToggleY(18));
         AddToggle("SettingsReset", 440, MenuLayout.ToggleY(19));
+        AddToggle("InputAttentionSound", 440, MenuLayout.ToggleY(20));
+        AddToggle("WindowRatio", 440, MenuLayout.ToggleY(21));
+        AddToggle("WindowSize", 440, MenuLayout.ToggleY(22));
         AddToggle("ActionAdvice", 440, MenuLayout.ToggleY(0));
         AddToggle("AdviceDetails", 440, MenuLayout.ToggleY(1));
         AddToggle("KoDiceTarget", 440, MenuLayout.ToggleY(2));
@@ -868,6 +883,7 @@ internal static partial class ModUi
         AddToggle("ReplaySaveLimit", 440, MenuLayout.ToggleY(42));
         AddToggle("AutoThanksDelay", 440, MenuLayout.ToggleY(43));
         AddToggle("IndicatorDetails", 440, MenuLayout.ToggleY(44));
+        AddToggle("KoShownTarget", 440, MenuLayout.ToggleY(45));
         TraceSettingsOpen(DiagnosticPhase.SettingsReparent);
         foreach (var (button, action) in Controls.Values)
             if (!MenuLayout.FixedControl(action)) MoveIntoSettings(button, MenuLayout.SettingY(action) + MenuLayout.ChildOffsetY(action));
@@ -1555,9 +1571,12 @@ internal static partial class ModUi
         "WalkDirection" => MenuLayout.WalkDirectionMode(Plugin.WalkDirection.Value) != "Off",
         "FieldZoom" => Plugin.FieldZoom.Value,
         "NameStyle" => true, // Name or Title, an equal choice: never drawn as OFF.
-        "FightPipStart" => true, // Small or full, an equal choice.
+        "FightPipStart" or "KoShownTarget" => true, // Equal choices, never drawn as OFF.
         "Diagnostics" => Plugin.DiagnosticLogging.Value,
         "MuteUnfocused" => Plugin.MuteUnfocused.Value,
+        "InputAttentionSound" => Plugin.InputAttentionSound.Value,
+        "WindowRatio" => Plugin.WindowRatio.Value,
+        "WindowSize" => Plugin.WindowSize.Value,
         "SettingsAutoKeep" => Plugin.SettingsAutoKeep.Value,
         "MatchFocus" => Plugin.MatchFocus.Value,
         "InputAttention" => InputAttentionState.Normalize(Plugin.InputAttention.Value) != "Off",
@@ -1712,6 +1731,7 @@ internal static partial class ModUi
             "Language" => ModText.Mode,
             "NameStyle" => NamesMode,
             "FightPipStart" => StartMode,
+            "KoShownTarget" => TargetMode,
             "GroupHand" => Plugin.GroupHand.Value ? "Click" : "Native",
             "WalkDirection" => MenuLayout.WalkDirectionMode(Plugin.WalkDirection.Value),
             "IndicatorDisplay" => MenuLayout.IndicatorDisplayMode(Plugin.IndicatorDisplay.Value),
@@ -1787,6 +1807,7 @@ internal static partial class ModUi
             case "Language": Plugin.Language.Value = value; ModText.Select(value); break;
             case "NameStyle": Plugin.UseRealNames.Value = value == "Real"; break;
             case "FightPipStart": Plugin.FightPipStartFull.Value = value == "Full"; break; // FightPip takes it on its next frame.
+            case "KoShownTarget": Plugin.KoBestCase.Value = value == "Best"; CardDiceUi.Clear(); break;
             case "GroupHand":
                 // HandLayoutUi restores native layout itself when it sees the switch, inside its own breaker.
                 Plugin.GroupHand.Value = value != "Native";
@@ -1810,6 +1831,7 @@ internal static partial class ModUi
     // The saved switch (캐릭터 본명 표시) read as the Name Style dropdown's choice.
     private static string NamesMode => Plugin.UseRealNames.Value ? "Real" : "Title";
     private static string StartMode => Plugin.FightPipStartFull.Value ? "Full" : "Small";
+    private static string TargetMode => Plugin.KoBestCase.Value ? "Best" : "Sure";
 
     private static void ApplyCore(string action)
     {
@@ -1925,6 +1947,9 @@ internal static partial class ModUi
             case "FieldZoom": Plugin.FieldZoom.Value = !Plugin.FieldZoom.Value; break; // FieldZoomUi restores the camera itself once OFF.
             case "Diagnostics": Plugin.DiagnosticLogging.Value = !Plugin.DiagnosticLogging.Value; break;
             case "MuteUnfocused": Plugin.MuteUnfocused.Value = !Plugin.MuteUnfocused.Value; break;
+            case "InputAttentionSound": Plugin.InputAttentionSound.Value = !Plugin.InputAttentionSound.Value; break;
+            case "WindowRatio": Plugin.WindowRatio.Value = !Plugin.WindowRatio.Value; break;
+            case "WindowSize": Plugin.WindowSize.Value = !Plugin.WindowSize.Value; break;
             case "MatchFocus": Plugin.MatchFocus.Value = !Plugin.MatchFocus.Value; break;
         }
         _changedAt = Time.unscaledTime;
@@ -2272,6 +2297,7 @@ internal static partial class ModUi
                 if (action == "IndicatorDisplay") state = MenuLayout.OptionLabel(action, Plugin.IndicatorDisplay.Value);
                 if (action == "AutoUpdate") state = MenuLayout.OptionLabel(action, AutoUpdateMode());
                 if (action == "FightPipStart") state = MenuLayout.OptionLabel(action, StartMode);
+                if (action == "KoShownTarget") state = MenuLayout.OptionLabel(action, TargetMode);
                 if (blocked) state = "사용 불가";
                 // Gray only the switch and bar: OFF remains fully clickable and hoverable.
                 background.Set("grayed", blocked || !enabled);

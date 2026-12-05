@@ -32,9 +32,12 @@ internal static class SafeModeNotice
     // The box for the current update state, keyed so each one shows once; null says nothing new. Safe mode itself, a
     // download and its session-only stop stay silent: the player chose safe mode, and the next start downloads again.
     // automatic: a found update can download and apply by itself (no latch, both automatic settings ON).
-    internal static (string Key, string Text)? Message(AutomaticUpdateStatus status, string target, bool available, bool automatic)
+    internal static (string Key, string Text)? Message(AutomaticUpdateStatus status, string target, bool available, bool automatic, bool loaderBroken = false)
     {
         if (target.Length == 0) return null;
+        if (loaderBroken && status == AutomaticUpdateStatus.Committed)
+            return ("committed:" + target, $"BepInEx가 시작되지 않아 모드가 모두 꺼져 있습니다.\r\nBetterAstralParty {target} 업데이트를 적용했습니다. 게임을 다시 시작하세요.\r\n\r\n"
+                + $"BepInEx did not start, so every mod is off.\r\nThe BetterAstralParty {target} update was applied. Restart the game.");
         if (status == AutomaticUpdateStatus.Committed)
             return ("committed:" + target, $"안전 모드에서 {target} 업데이트를 적용했습니다.\r\n게임을 다시 시작하면 새 버전으로 실행됩니다.\r\n\r\n"
                 + $"Safe mode applied the {target} update.\r\nRestart the game to use it.");
@@ -43,6 +46,15 @@ internal static class SafeModeNotice
                 + $"The {target} update is available, but safe mode cannot apply it automatically.\r\nDownload the installation ZIP and run Install.cmd.");
         return null;
     }
+
+    // LoaderRescue: BepInEx loads no plugin, and a newer build is known to work with this game.
+    internal static string LoaderChoice(string version) => "BepInEx가 시작되지 않아 모드가 모두 꺼져 있습니다.\r\n새 BepInEx를 내려받아 바꿀까요? (" + version + ")\r\n\r\n"
+        + "예: BepInEx만 바꾸고 설정과 다른 모드는 그대로 둡니다. 끝났다는 창이 뜰 때까지 게임을 켜 두세요.\r\n아니요: 아무것도 바꾸지 않고 다음 실행 때 다시 묻습니다.\r\n\r\n"
+        + "BepInEx did not start, so every mod is off.\r\nDownload a newer BepInEx and replace it?\r\n\r\n"
+        + "Yes: only BepInEx is replaced; its settings and other mods stay. Keep the game open until a box says it is done.\r\nNo: nothing changes, and the next start asks again.";
+    internal const string LoaderReplaced = "BepInEx를 새 버전으로 바꿨습니다.\r\n게임을 다시 시작하면 모드가 켜집니다.\r\n\r\nBepInEx was replaced.\r\nRestart the game to run your mods.",
+        LoaderKept = "BepInEx를 바꾸지 못해 그대로 뒀습니다.\r\n다운로드 페이지에서 설치 ZIP을 받아 Install.cmd로 설치하세요.\r\n\r\nBepInEx could not be replaced and stays as it was.\r\nDownload the installation ZIP and run Install.cmd.";
+    internal static bool AskLoader(string version) => MessageBoxW(IntPtr.Zero, LoaderChoice(version), "BetterAstralParty", 0x4 | 0x30 | 0x10000 | 0x40000) == 6;
 
     internal enum RecoveryStop { OtherInstance, Restart, Failed }
 

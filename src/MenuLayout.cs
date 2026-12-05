@@ -22,7 +22,7 @@ internal static class MenuLayout
     internal const float HelpTagMaxWidth = 324, HelpTagHeight = 26;
     internal static readonly (string Title, bool General, string[] Actions)[] Sections =
     {
-        ("전투 추천", false, new[] { "ActionAdvice", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "AdviceDetails", "ShootingStarShow", "KoDiceTarget", "KoCardHover", "KoSpectator", "FinalDamage" }),
+        ("전투 추천", false, new[] { "ActionAdvice", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "AdviceDetails", "ShootingStarShow", "KoDiceTarget", "KoCardHover", "KoSpectator", "KoShownTarget", "FinalDamage" }),
         ("전투 표시", false, new[] { "BattleStatus", "StatusHand", "StatusEffects", "CounterIcons", "CounterAnimation", "CounterSound", "ShushuMaster", "ShushuShield", "ShushuDefendLock", "FightPip", "FightPipStart", "FightPipOpacity" }),
         // 필드·카메라 split in two (user-decided 2026-11-20, plan 나): what the field draws, and the camera.
         ("필드 표시", false, new[] { "PlayerIndicators", "IndicatorHeight", "IndicatorDisplay", "IndicatorHideDistance", "IndicatorFade", "IndicatorFadeStrength", "IndicatorFadeDistance", "IndicatorDetails", "WalkDirection", "MiniSlimeOpacity" }),
@@ -31,8 +31,9 @@ internal static class MenuLayout
         ("캐릭터", false, new[] { "NameStyle", "CharacterRoles", "PrepSkillInfo", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill" }),
         ("편의 기능", false, new[] { "AutoThanks", "AutoThanksDelay", "SendAllLikes", "ReceivedLikes", "ShopBulkBuy", "ReplaySaveLimit", "PingFocus" }),
         ("실험 기능", false, new[] { "OldReplays" }),
-        ("화면·언어", true, new[] { "Language", "Scale", "Opacity" }),
-        ("알림·소리", true, new[] { "MuteUnfocused", "InputAttention", "MatchFocus", "SuppressNotices" }),
+        ("언어", true, new[] { "Language" }),
+        ("화면", true, new[] { "Scale", "Opacity", "WindowRatio", "WindowSize" }),
+        ("알림·소리", true, new[] { "MuteUnfocused", "InputAttention", "InputAttentionSound", "MatchFocus", "SuppressNotices" }),
         ("진단", true, new[] { "Diagnostics", "DiagnosticsCollect" }),
         ("설정 보관", true, new[] { "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset" }),
         // Last on its tab: the Beta sign-in rows under the channel show only for the Beta channel, leaving no gap.
@@ -146,7 +147,7 @@ internal static class MenuLayout
     internal static string? Parent(string action) => action switch
     {
         "AdviceDetails" or "EncounterAdvice" or "DefenseAdvice" or "CardAdvice" or "ShootingStarShow" => "ActionAdvice",
-        "KoCardHover" or "KoSpectator" => "KoDiceTarget",
+        "KoCardHover" or "KoSpectator" or "KoShownTarget" => "KoDiceTarget",
         "StatusHand" or "StatusEffects" or "CounterIcons" or "CounterAnimation" or "CounterSound" => "BattleStatus",
         "ShushuShield" or "ShushuDefendLock" => "ShushuMaster",
         "IndicatorHeight" => "PlayerIndicators",
@@ -159,6 +160,7 @@ internal static class MenuLayout
         "PlayerTabHand" or "PlayerTabRole" or "PlayerTabSkill" => "PlayerTab",
         "FightPipStart" or "FightPipOpacity" => "FightPip",
         "AutoThanksDelay" => "AutoThanks",
+        "InputAttentionSound" => "InputAttention",
         "UpdateAuth" or "UpdateSignOut" => "UpdateChannel",
         _ => null
     };
@@ -268,6 +270,7 @@ internal static class MenuLayout
         "ShootingStarShow" => "인카운트 놓아주기 버튼",
         "KoCardHover" => "전투 손패 카드",
         "KoSpectator" => "다른 사람 전투",
+        "KoShownTarget" => "전투 화면 가운데",
         "StatusHand" => "전투 HP 아래",
         "StatusEffects" => "전투 HP 아래",
         "CounterIcons" => "인카운트·전투 반격 아이콘",
@@ -305,7 +308,8 @@ internal static class MenuLayout
         "FoldedHandOpacity" => "내 필드 손패",
         "Opacity" => "모드 전투 패널",
         "MuteUnfocused" => "다른 창을 쓰는 동안",
-        "InputAttention" => "게임 창이 뒤에 있을 때",
+        "InputAttention" or "InputAttentionSound" => "게임 창이 뒤에 있을 때",
+        "WindowRatio" or "WindowSize" => "창모드 게임 창",
         "MatchFocus" => "PvE 매칭·방 시작",
         "SuppressNotices" => "로그인 직후",
         "UpdateChannel" => "모드 업데이트",
@@ -367,6 +371,7 @@ internal static class MenuLayout
         "UpdateChannel" => new[] { "Stable", "PreRelease", "Beta" },
         "AutoUpdate" => new[] { "Off", "Check", "Download", "Apply" },
         "FightPipStart" => new[] { "Small", "Full" }, // The view each match starts in; both choices look ON.
+        "KoShownTarget" => new[] { "Sure", "Best" }, // An equal choice too (issue #21).
         _ => Array.Empty<string>()
     };
     // Any row with choices opens a dropdown, two choices included (Group Hand since Hover was removed, 2026-11-15).
@@ -388,6 +393,7 @@ internal static class MenuLayout
         "UpdateChannel" => value switch { "PreRelease" => "프리 릴리즈", "Beta" => "비공개 베타", _ => "릴리즈" },
         "AutoUpdate" => value switch { "Off" => "끄기", "Check" => "확인만", "Download" => "자동 받기", "Apply" => "자동 적용", _ => "사용자 지정" },
         "FightPipStart" => value == "Full" ? "전체 화면" : "작은 창",
+        "KoShownTarget" => value == "Best" ? "최선" : "확정 우선",
         _ => value
     };
     // Automatic update steps over the three saved switches; other saved combinations show as Custom until changed.
@@ -406,7 +412,8 @@ internal static class MenuLayout
         top + buttonHeight + height + 4 <= bottom ? top + buttonHeight + 4 : Math.Max(8, top - height - 4);
     internal static string OptionHelp(string action, string value) =>
         StateHelp(action, value is not ("Native" or "Off"), value);
-    internal static bool GeneralControl(string action) => action is "Language" or "Diagnostics" or "DiagnosticsOpen" or "DiagnosticsCollect" or "MuteUnfocused" or "InputAttention" or "MatchFocus"
+    internal static bool GeneralControl(string action) => action is "Language" or "Diagnostics" or "DiagnosticsOpen" or "DiagnosticsCollect" or "MuteUnfocused" or "InputAttention" or "InputAttentionSound" or "MatchFocus"
+        or "WindowRatio" or "WindowSize"
         or "UpdateAuth" or "UpdateSignOut"
         or "Update" or "AutoUpdate" or "UpdateChannel" or "UpdateSwitch" or "UpdateCheck" or "UpdateDownload" or "UpdateGet" or "UpdateCancel"
         or "SuppressNotices" or "UpdateNotifications" or "SettingsAutoKeep" or "SettingsSave" or "SettingsLoad" or "SettingsFolder" or "SettingsReset"
@@ -416,6 +423,7 @@ internal static class MenuLayout
     {
         "Language" => mode switch { "한국어" => "모드 안내를 한국어로 표시합니다.", "English" => "모드 안내를 영어로 표시합니다.", _ => "모드 안내 언어를 게임 메뉴에 맞춥니다." },
         "NameStyle" => mode == "Title" ? "이명으로 표시합니다." : "본명으로 표시합니다.",
+        "KoShownTarget" when mode != "" => mode == "Best" ? "항상 최선 조건을 보여줍니다." : "확정 조건을 보여주고, 없으면\n최선 조건을 보여줍니다.", // The row itself (no mode) explains both kinds.
         "FightPipStart" => mode == "Full" ? "경기를 시작하면 관전 전투를\n전체 화면으로 보여줍니다." : "경기를 시작하면 관전 전투를\n작은 창으로 보여줍니다.",
         "GroupHand" => !enabled ? "게임 기본 배치로 보여줍니다." : "클릭한 묶음을 가로로 펼치고\n다른 곳을 클릭하면 접습니다.",
         "WalkDirection" => mode switch
@@ -485,6 +493,9 @@ internal static class MenuLayout
         "Diagnostics" when !enabled => "기록하지 않습니다.",
         "SettingsAutoKeep" when !enabled => "설정을 자동으로 보관하지 않습니다.",
         "MuteUnfocused" when !enabled => "소리를 그대로 둡니다.",
+        "InputAttentionSound" when !enabled => "알림음을 내지 않습니다.",
+        "WindowRatio" when !enabled => "창 테두리를 끄는 대로\n모양이 바뀝니다.",
+        "WindowSize" when !enabled => "게임이 정한 크기로 시작합니다.",
         _ => Help(action).Body
     };
 
@@ -495,7 +506,7 @@ internal static class MenuLayout
         "General" => ("일반 설정", "언어·음소거·알림·진단을 설정합니다."),
         "ActionAdvice" => ("행동 추천", "공격·놓아주기, 방어·회피와\n쓸 만한 카드를 추천합니다."),
         "AdviceDetails" => ("추천 상세 수치", "예상 피해와\n전투불능 확률을 보여줍니다."),
-        "KoDiceTarget" => ("KO 주사위 조건", "KO·생존이 확정되는 주사위 조건을\n보여줍니다."),
+        "KoDiceTarget" => ("KO 주사위 조건", "KO·생존에 필요한 주사위 조건을\n보여줍니다."),
         "PingDetails" => ("핑 상세 보기", "카드·칩 핑 말풍선을 클릭하면\n원본 이미지와 설명이 열립니다."),
         "GroupHand" => ("손패 묶기", "손패를 기능별로 모아\n클릭하면 펼칩니다."),
         "BattleStatus" => ("전투 상태", "양쪽의 손패 장수·공개 효과와\n반격 가능 여부를 보여줍니다.\n아이콘에 마우스를 올리면 설명이 나옵니다."),
@@ -533,7 +544,7 @@ internal static class MenuLayout
         "IndicatorHeight" => ("인디케이터 높이", "점을 캐릭터 발밑(0%)부터\n원래 위치(100%) 사이로 옮깁니다."),
         "WalkDirection" => ("이동 방향 강조", "플레이어·몬스터 발밑의 이동 방향을\n가려지지 않게 그립니다."),
         "FieldZoom" => ("휠 줌·자유 시점", "휠로 확대·축소하고 드래그로 시점을 옮깁니다.\n턴 바의 '자유 시점 카메라 종료'로\n기본 시점에 돌아갑니다."),
-        "MatchFocus" => ("매칭 시 게임 창 띄우기", "PvE 매칭 성사나 방 시작 때\n게임 창을 한 번 앞으로 가져옵니다."),
+        "MatchFocus" => ("매칭 시 게임 창 띄우기", "PvE 매칭 성사나 방 시작 때\n게임 창을 한 번 앞으로 가져옵니다.\n전체 화면 앱이 앞에 있으면\n알림음만 냅니다."),
         "NameStyle" => ("이름 표기", "본명 또는 이명으로 표시합니다."),
         "Diagnostics" => ("진단 로그", "공개 전투 계산까지 자세히 기록합니다.\n내 PC에만 저장됩니다."),
         "SettingsAutoKeep" => ("자동 보관", "설정을 바꿀 때마다 보관합니다.\n게임 쪽 설정 파일이 없거나 비었을 때만 되살립니다."),
@@ -544,6 +555,9 @@ internal static class MenuLayout
         "DiagnosticsOpen" => ("진단 폴더 열기", "진단 ZIP이 저장된 폴더를 엽니다."),
         "DiagnosticsCollect" => ("진단 ZIP 만들기", "진단 로그를 ZIP으로 모읍니다."),
         "MuteUnfocused" => ("백그라운드 음소거", "게임 소리를 끄고\n돌아오면 다시 켭니다."),
+        "InputAttentionSound" => ("알림음", "입력 대기를 알릴 때\nWindows 알림음을 한 번 냅니다."),
+        "WindowRatio" => ("창 비율 16:9 고정", "창 테두리를 끌어도\n16:9 비율을 유지합니다."),
+        "WindowSize" => ("창 크기 기억", "끌어서 바꾼 창 크기를\n다음 실행 때 되살립니다.\n게임 설정에서 해상도를 바꾸면\n그 크기를 따릅니다."),
         "InputAttention" => ("입력 대기 알림", "게임 창이 비활성 상태일 때\n내 입력 대기를 알립니다."),
         "UpdateChannel" => ("업데이트 채널", "선택한 채널의 최신 버전을 확인합니다.\n설치된 채널과 다르면 채널 전환에서 승인합니다."),
         "UpdateSwitch" => ("채널 전환", "선택한 채널의 대상 버전을 확인하고\n설치된 채널을 전환합니다."),
@@ -570,6 +584,7 @@ internal static class MenuLayout
         "ShootingStarShow" => ("슈팅 스타 표시", "놓아줄 때 몬스터에게 주는 피해와\n얻는 스타라이트를 보여줍니다."),
         "KoCardHover" => ("카드 호버 조건", "카드에 마우스를 올리면\n카드 사용 후 조건으로 보여줍니다."),
         "KoSpectator" => ("관전 전투 표시", "다른 사람 전투에서도\n조건을 보여줍니다."),
+        "KoShownTarget" => ("표시할 조건", "확정: 카드 보너스와 상관없이\nKO·생존하는 조건입니다.\n최선: 카드 보너스도\n잘 나와야 하는 조건입니다."),
         "StatusHand" => ("손패 장수", "양쪽의 공개 손패 장수를\n보여줍니다."),
         "StatusEffects" => ("공개 효과 아이콘", "양쪽의 공개 효과를 아이콘으로 보여줍니다.\n아이콘에 마우스를 올리면 설명이 나옵니다."),
         "CounterIcons" => ("반격 아이콘", "인카운트·전투에서 반격 가능 여부를\n아이콘으로 보여줍니다."),

@@ -255,8 +255,14 @@ internal static partial class TestCommands
         Check(!Regex.IsMatch(source, "SetForegroundWindow|ShowWindow\\(|Request\\w+C2S|Call\\(\"(Cancel|Pause|ActionDownTime)\"|GetPlayerID|GetNick|GetCharacterHeadUrl"), "Input alerts neither steal focus nor automate gameplay or read private identity");
         var notification = ReadSource(context, "src/WindowsInputNotification.cs");
         Contains(notification, new[] { "Shell_NotifyIcon(0,", "Shell_NotifyIcon(1,", "Shell_NotifyIcon(2,", "0x20 | 0x10 | 0x40", "0x1 | 0x10 | 0x80", "ProcessExit", "if (!_added) return;" }, "Bounded Windows notification lifecycle");
-        var clear = notification.IndexOf("_data.Flags = 0x20 | 0x10; _data.Info = \"\";", StringComparison.Ordinal);
-        Check(clear >= 0 && clear < notification.IndexOf("Shell_NotifyIcon(2,", StringComparison.Ordinal), "Hide empties the shown balloon before removing the icon, so refocus takes the toast down");
+        var hide = notification[notification.IndexOf("internal static void Hide()", StringComparison.Ordinal)..];
+        var clear = hide.IndexOf("_data.Flags = 0x20 | 0x10; _data.Info = \"\";", StringComparison.Ordinal);
+        Check(clear >= 0 && clear < hide.IndexOf("Shell_NotifyIcon(2,", StringComparison.Ordinal), "Hide empties the shown balloon before removing the icon, so refocus takes the toast down");
+        // One Windows sender per game path (2026-12-05), and a failed add removes a stale icon before falling back to this run's GUID.
+        Contains(notification, new[] { "IdentityFor(Environment.ProcessPath", "Shell_NotifyIcon(2, ref _data);\n            if (!Shell_NotifyIcon(0, ref _data))", "_data.Identity = _identity = Guid.NewGuid();" }, "Stable notification sender with a fallback");
+        Contains(ReadSource(context, "src/WindowsAlert.cs"), new[] { "PlaySoundW(\"Notification.Default\"", "0x00010000 | 0x0001 | 0x0002 | 0x00200000", "SHQueryUserNotificationState(out var state) == 0 && state is 2 or 3 or 4" }, "Input alert sound is the Windows notification sound, played asynchronously");
+        Contains(source, new[] { "if (Plugin.InputAttentionSound.Value)", "WindowsAlert.Chime()", "if (!fullScreen) WindowsInputNotification.Show", "_seen = InputAttentionState.Seen(_seen, leaving, waiting);", "if (!waiting || _seen) { Stop(); return; }" }, "Input alert sounds once a wait begun while away, without a balloon over a full-screen app");
+        Check(source.IndexOf("WindowsAlert.Chime()", StringComparison.Ordinal) < source.IndexOf("WindowsInputNotification.Show", StringComparison.Ordinal), "The alert sound plays before the balloon, whose failure trips the feature");
         MethodDefinition Method(string type, string name) => types[type].Methods.Single(method => method.Name == name);
         // HomeEscQuit (2026-11-12): Esc on the idle home asks the game's own quit question.
         var box = types["UI.MessageBoxWindow"];
@@ -334,7 +340,7 @@ internal static partial class TestCommands
         var gameplay = Ticks(core[open..]);
         Check(cleanup.Length > 0 && gameplay.Length >= 30 && gameplay.Contains("PlayerIndicatorUi") && gameplay.Contains("FightPip"), "Gameplay ticks found after the PvP gate");
         foreach (var name in gameplay) Check(quiet.Contains(name) || Regex.IsMatch(cleanup, @"\b" + name + @"\.[A-Z]"), "PvP cleanup for every gameplay tick: " + name);
-        foreach (var name in Ticks(core[..poll])) Check(name is "Updates" or "Automatic" or "MatchFocus", "Only observers tick before the PvP gate: " + name);
+        foreach (var name in Ticks(core[..poll])) Check(name is "Updates" or "Automatic" or "MatchFocus" or "GameWindow", "Only observers and the window settings tick before the PvP gate: " + name);
         foreach (var name in new[] { "Request", "SetField(", ".Set(", ".Call(" }) Check(!source.Contains(name, StringComparison.Ordinal), "Read-only PvP gate " + name);
         Check(driver.Contains("if (PvpSafety.Suspended) FocusAudio.Restore(); else FocusAudio.Tick();", StringComparison.Ordinal) && driver.IndexOf("FocusAudio.Tick()", StringComparison.Ordinal) < driver.IndexOf("if (pauseGameplay)", StringComparison.Ordinal), "Startup audio independent of gameplay readiness");
         RunGeneralFixture(context, stage, GeneralPvpSafety0.Replace("__NS__", "BapPvpSafety", StringComparison.Ordinal).Replace("__SOURCE__", source, StringComparison.Ordinal), "BapPvpSafety.Check.Run()", pin);

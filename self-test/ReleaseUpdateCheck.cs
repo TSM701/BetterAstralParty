@@ -730,6 +730,7 @@ internal static class ReleaseUpdateCheck
             AutomaticUpdateStatus.RetryWaiting, AutomaticUpdateStatus.Failed, AutomaticUpdateStatus.Idle })
             Check(SafeModeNotice.Message(status, "1.6.5", true, true) == null, "no box while an automatic update downloads, applies or stops for the session: " + status);
         Check(SafeModeNotice.Message(AutomaticUpdateStatus.Idle, "1.6.5", false, false) == null, "no box while nothing newer exists");
+        Check(SafeModeNotice.Message(AutomaticUpdateStatus.Committed, "1.6.5", false, true, true)!.Value.Text.Contains("BepInEx did not start"), "an update applied while BepInEx is broken says why the mods are off");
         // A start that update recovery kept off says why, in Korean and English, and says what to do.
         foreach (var stop in Enum.GetValues<SafeModeNotice.RecoveryStop>())
         {
@@ -773,6 +774,8 @@ internal static class ReleaseUpdateCheck
             Check(!StartupGuard.SafeMode && asked.Count == count, "a new version starts normally without asking");
             StartupGuard.HomeReached(); Start("1.6.6");
             Check(!StartupGuard.SafeMode && asked.Count == count, "the home menu clears the failed starts");
+            StartupGuard.Begin("1.6.6", root, null, root); var rescued = StartupGuard.SafeMode; Start("1.6.6");
+            Check(rescued && !StartupGuard.SafeMode && asked.Count == count, "a start without a working BepInEx runs only updates and is no failed start");
             StartupGuard.Healthy(); answer = _ => false; Start("1.6.6");
             Check(asked.Count == count + 1, "the running-time marker counts from the start decision, not from game start");
             // AstralParty-Vanilla.cmd's request turns BAP off once: honoured only while fresh, and always deleted.

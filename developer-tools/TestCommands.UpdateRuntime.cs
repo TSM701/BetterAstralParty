@@ -30,7 +30,8 @@ internal static partial class TestCommands
         var plugin = ReadSource(context, "src/Plugin.cs"); var load = plugin.IndexOf("public override void Load()", StringComparison.Ordinal);
         var gate = plugin.IndexOf("if (vanilla == \"request-fresh\")", load, StringComparison.Ordinal); var start = plugin.IndexOf("MinimalDiagnostics = DiagnosticOwner.Start(", load, StringComparison.Ordinal);
         Check(load >= 0 && gate > load && gate < start && plugin[gate..start].Contains("return;", StringComparison.Ordinal), "A fresh AstralParty-Vanilla.cmd request returns before BetterAstralParty initialization");
-        Check(plugin[load..start].Split("return;").Length == 2 && !plugin.Contains("BAP_COMPATIBILITY_CHECKED", StringComparison.Ordinal), "Every other launch the shared loader makes runs BetterAstralParty");
+        // The second return: the rescue part already runs the updater in this process.
+        Check(plugin[load..start].Split("return;").Length == 3 && plugin[load..gate].Contains("if (LoaderRescue.Running) {", StringComparison.Ordinal) && !plugin.Contains("BAP_COMPATIBILITY_CHECKED", StringComparison.Ordinal), "Every other launch the shared loader makes runs BetterAstralParty");
         foreach (var name in new[] { "StartupGuard.VanillaRequestName", "StartupGuard.LaunchRequestName" })
         { var consume = plugin.IndexOf("StartupGuard.ConsumeLaunchRequest(" + name + ")", load, StringComparison.Ordinal); Check(consume > load && consume < gate, name + " is consumed before the activation decision"); }
         var guard = ReadSource(context, "src/StartupGuard.cs");
@@ -49,8 +50,8 @@ internal static partial class TestCommands
         // User-decided 2026-11-18: choice 2 keeps the shared loader itself off for one launch, for a loader that fails before plugins.
         // User-chosen 2026-11-19: typed 1, 2 or Q confirmed with Enter, since choice.exe beeped at other keys and after Alt+Tab.
         // The typed text loses its quotes and is compared only inside quotes, so nothing in it can run.
-        Pattern(vanillaEntry, @":ask\r?\nset ""BAP_CHOICE=""\r?\nset /p ""BAP_CHOICE=[^""]+""\r?\nif not defined BAP_CHOICE goto again\r?\n(?:rem [^\r\n]*\r?\n)?set ""BAP_CHOICE=%BAP_CHOICE:""=%""\r?\nif ""%BAP_CHOICE%""==""2"" goto unmodded\r?\nif /i ""%BAP_CHOICE%""==""q"" exit /b 0\r?\nif ""%BAP_CHOICE%""==""1"" goto withoutbap\r?\n:again\r?\n",
-            "Vanilla entry starts nothing until 1 or 2 is typed and confirmed, and Q closes it");
+        Pattern(vanillaEntry, @":ask\r?\nset ""BAP_CHOICE=""\r?\nset /p ""BAP_CHOICE=[^""]+""\r?\nif not defined BAP_CHOICE goto again\r?\n(?:rem [^\r\n]*\r?\n)?set ""BAP_CHOICE=%BAP_CHOICE:""=%""\r?\nif ""%BAP_CHOICE%""==""2"" goto unmodded\r?\nif ""%BAP_CHOICE%""==""3"" goto undo\r?\nif /i ""%BAP_CHOICE%""==""q"" exit /b 0\r?\nif ""%BAP_CHOICE%""==""1"" goto withoutbap\r?\n:again\r?\n",
+            "Vanilla entry does nothing until 1, 2 or 3 is typed and confirmed, and Q closes it");
         Contains(vanillaEntry, new[] { "if %BAP_TRIES% GEQ 50 exit /b 0", "goto ask", ":withoutbap", "\"%SystemRoot%\\System32\\chcp.com\" 65001 <nul >nul" }, "Vanilla entry asks again a bounded number of times, and chcp leaves typed input alone");
         NoPattern(vanillaEntry, @"(?mi)^(?!rem ).*choice\.exe", "Vanilla entry uses no beeping key prompt");
         // The menu screen (user-requested 2026-11-18, after a boxed console tool): only colour sequences, no other escape use.
@@ -81,7 +82,7 @@ internal static partial class TestCommands
         Check(start.Success && end >= 0, "Exact production UI-frame prefix boundary"); var prefix = mod.Substring(start.Index, end - start.Index);
         var patch = pluginSource.IndexOf("PatchFeature(\"CoreUi\", typeof(EventSystemUpdatePatch));", StringComparison.Ordinal); var catalog = pluginSource.IndexOf("Catalogs = new CatalogGuard(", StringComparison.Ordinal);
         Check(patch >= 0 && catalog > patch && Regex.Matches(pluginSource, "PatchFeature\\(\"CoreUi\", typeof\\(EventSystemUpdatePatch\\)\\);").Count == 1, "Verified engine driver precedes initial catalog validation exactly once");
-        Contains(prefix, new[] { "(!Compatibility.Allowed(\"CoreUi\") || !Compatibility.Allowed(\"HomeMenu\") || GameUi.HomeAvailable) && Plugin.Automatic.Status != AutomaticUpdateStatus.CheckingInstallation" }, "Blocked shared UI or optional menu short-circuits native discovery and checking pauses discovery");
+        Contains(prefix, new[] { "(!Compatibility.Allowed(\"CoreUi\") || !Compatibility.Allowed(\"HomeMenu\") || GameUi.HomeAvailable || HomelessCheck()) && Plugin.Automatic.Status != AutomaticUpdateStatus.CheckingInstallation" }, "Blocked shared UI or optional menu short-circuits native discovery and checking pauses discovery");
         var uiGate = prefix.IndexOf("if (!Compatibility.Allowed(\"CoreUi\"))", StringComparison.Ordinal);
         Check(uiGate > prefix.IndexOf("MatchFocus.Tick();", StringComparison.Ordinal) && uiGate > prefix.IndexOf("FocusAudio.Tick();", StringComparison.Ordinal)
             && prefix.IndexOf("PvpSafety.Poll();", StringComparison.Ordinal) < prefix.IndexOf("FocusAudio.Restore();", StringComparison.Ordinal),

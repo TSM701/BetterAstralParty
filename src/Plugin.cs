@@ -11,7 +11,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string Guid = "kr.betterastralparty.mod";
     public const string Name = "BetterAstralParty";
-    public const string Version = "2026.12.0-dev.1";
+    public const string Version = "2026.12.1-dev.6";
     public const int InstallBundleProtocol = 1;
     public const string UpdateProtocol = "5";
     public const string SettingsSchema = "1";
@@ -51,6 +51,7 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<bool> ShootingStarShow { get; private set; } = null!;
     internal static ConfigEntry<bool> KoCardHover { get; private set; } = null!;
     internal static ConfigEntry<bool> KoSpectator { get; private set; } = null!;
+    internal static ConfigEntry<bool> KoBestCase { get; private set; } = null!;
     internal static ConfigEntry<bool> StatusHand { get; private set; } = null!;
     internal static ConfigEntry<bool> StatusEffects { get; private set; } = null!;
     internal static ConfigEntry<bool> CounterIcons { get; private set; } = null!;
@@ -98,6 +99,10 @@ public sealed class Plugin : BasePlugin
     }
     internal static ConfigEntry<bool> MatchFocus { get; private set; } = null!;
     internal static ConfigEntry<string> InputAttention { get; private set; } = null!;
+    internal static ConfigEntry<bool> InputAttentionSound { get; private set; } = null!;
+    internal static ConfigEntry<bool> WindowRatio { get; private set; } = null!;
+    internal static ConfigEntry<bool> WindowSize { get; private set; } = null!;
+    internal static ConfigEntry<string> WindowSizeSaved { get; private set; } = null!;
     internal static DiagnosticLog Diagnostics { get; private set; } = null!;
     internal static ConfigEntry<float> UiScale { get; private set; } = null!;
     internal static ConfigEntry<float> Opacity { get; private set; } = null!;
@@ -124,6 +129,7 @@ public sealed class Plugin : BasePlugin
     public override void Load()
     {
         _loadJit = (System.Runtime.JitInfo.GetCompilationTime(true), System.Runtime.JitInfo.GetCompiledMethodCount(true));
+        if (LoaderRescue.Running) { Log.LogWarning("BepInEx took too long to load plugins; only updates run until the next start."); return; }
         // BAP runs on every launch the shared loader makes, so mods that select themselves by their own launch entry can
         // still run together with it (user-decided 2026-11-07). AstralParty-Vanilla.cmd leaves a short-lived request to
         // start once without BAP; other mods are never touched. Mod.cmd's request only names the route now.
@@ -140,6 +146,11 @@ public sealed class Plugin : BasePlugin
         StartupGuard.RecordLaunchDecision(true, route, modRequest);
         Log.LogInfo("BAP ON for this launch (" + route + ").");
         StartupGuard.Begin(Version, Path.GetDirectoryName(Paths.BepInExRootPath)!, previousSafe => SafeModeNotice.Ask(previousSafe, global::BetterAstralParty.InputAttention.FindWindow()));
+        Run();
+    }
+
+    internal void Run()
+    {
         try
         {
             MinimalDiagnostics = DiagnosticOwner.Start(
@@ -196,7 +207,7 @@ public sealed class Plugin : BasePlugin
         AdviceDetails = Config.Bind("전투 추천", "상세 확률 표시", true, "[설정 창: 추천 상세 수치 / Settings: Advice Details] 추천 호버에 피해·전투불능 확률을 표시합니다. / Shows damage and KO chances when hovering over advice.");
         // Preserve the previously effective indicator state on the first upgrade only.
         KoDiceTarget = Config.Bind("화면", "KO 최소 조건 표시", ActionAdvice.Value && AdviceDetails.Value,
-            "[설정 창: KO 주사위 조건 / Settings: KO Dice Target] 가장 유리한 경우의 KO·생존 최소 주사위를 표시합니다. / Shows minimum KO/survival dice in the best-case scenario.");
+            "[설정 창: KO 주사위 조건 / Settings: KO Dice Target] KO·생존에 필요한 주사위 조건을 표시합니다. / Shows the dice needed to KO or survive.");
         UseRealNames = Config.Bind("화면", "캐릭터 본명 표시", true, "[설정 창: 이름 표기 / Settings: Name Style] 캐릭터를 본명으로 표시합니다. OFF는 이명입니다. / Shows characters' real names; OFF shows titles.");
         PingDetails = Config.Bind("화면", "카드 확대 팝업", true, "[설정 창: 핑 상세 보기 / Settings: Ping Details] 카드·칩 핑을 클릭하면 이미지와 설명을 엽니다. / Click a card or chip ping to open its image and details.");
         GroupHand = Config.Bind("화면", "손패 기능별 정렬", false, "[설정 창: 손패 묶기 / Settings: Group Hand] 필드 손패를 기능별로 모읍니다. OFF는 기본 배치입니다. / Groups field cards by function; OFF uses the native layout.");
@@ -230,6 +241,7 @@ public sealed class Plugin : BasePlugin
         ShootingStarShow = Config.Bind("전투 추천", "슈팅 스타 표시", true, "[설정 창: 슈팅 스타 표시 / Settings: Shooting Star] 놓아줄 때 몬스터에게 주는 피해와 얻는 스타라이트를 보여줍니다. / Shows the damage dealt to the monster and the Starlight gained when you let it go.");
         KoCardHover = Config.Bind("화면", "KO 카드 호버 조건", true, "[설정 창: 카드 호버 조건 / Settings: Card Hover Target] 카드에 마우스를 올리면 카드 사용 후 조건으로 보여줍니다. / Hovering a card shows the target after using it.");
         KoSpectator = Config.Bind("화면", "KO 관전 전투 표시", true, "[설정 창: 관전 전투 표시 / Settings: Spectated Battles] 다른 사람 전투에서도 조건을 보여줍니다. / Also shows the target in fights you watch.");
+        KoBestCase = Config.Bind("화면", "KO 최선 표시", false, "[설정 창: 표시할 조건 / Settings: Shown Target] ON은 항상 최선 조건, OFF는 확정 조건을 먼저 보여줍니다. / ON always shows the best-case target; OFF shows the guaranteed one first.");
         StatusHand = Config.Bind("화면", "전투 상태 손패 장수", true, "[설정 창: 손패 장수 / Settings: Hand Count] 양쪽의 공개 손패 장수를 보여줍니다. / Shows the public hand counts of both sides.");
         StatusEffects = Config.Bind("화면", "전투 상태 공개 효과", true, "[설정 창: 공개 효과 아이콘 / Settings: Effect Icons] 양쪽의 공개 효과를 아이콘으로 보여줍니다. 아이콘에 마우스를 올리면 설명이 나옵니다. / Shows the public effects of both sides as icons. Hover an icon for its description.");
         CounterIcons = Config.Bind("화면", "반격 아이콘", true, "[설정 창: 반격 아이콘 / Settings: Counter Icons] 인카운트·전투에서 반격 가능 여부를 아이콘으로 보여줍니다. / Shows whether a counterattack is possible in encounters and combat.");
@@ -299,11 +311,12 @@ public sealed class Plugin : BasePlugin
         if (StartupGuard.SafeMode)
         {
             // Repeated failed starts: no game hooks or UI, only update check/download/apply.
-            Log.LogWarning($"안전 모드: 시작이 {StartupGuard.Failures}번 연속 실패해 모드 기능을 끄고 업데이트만 확인합니다. / Safe mode after {StartupGuard.Failures} failed starts: features off, updates only.");
+            if (!LoaderRescue.Running) Log.LogWarning($"안전 모드: 시작이 {StartupGuard.Failures}번 연속 실패해 모드 기능을 끄고 업데이트만 확인합니다. / Safe mode after {StartupGuard.Failures} failed starts: features off, updates only.");
             AppDomain.CurrentDomain.ProcessExit += (_, _) => { UpdateSession?.ProcessExiting(); Updates.Dispose(); };
             SafeModeUpdater.Start();
             return;
         }
+        System.Threading.Tasks.Task.Run(LoaderRescue.Place);
         // Keep the saved key so upgrades preserve each user's existing choice.
         // Default 1: down to 30 % (user-decided 2026-11-20 after testing the even fade, from their own setting).
         IndicatorFadeStrength = Config.Bind("화면", "줌 아웃 반투명 정도", 1f, new ConfigDescription(
@@ -340,6 +353,10 @@ public sealed class Plugin : BasePlugin
             "게임 창이 비활성 상태일 때 입력 대기를 알립니다. Taskbar: 작업표시줄, Windows: 알림, Off: 끔. / Input-wait alerts while unfocused: Taskbar, Windows or Off.");
         // Same key: migrate 0.18's serialized true/false without losing an OFF preference.
         InputAttention.Value = InputAttentionState.Normalize(InputAttention.Value);
+        InputAttentionSound = Config.Bind("환경", "입력 대기 알림 소리", true, "[설정 창: 알림음 / Settings: Alert Sound] 입력 대기를 알릴 때 Windows 알림음을 한 번 냅니다. / Plays the Windows notification sound once with an input alert.");
+        WindowRatio = Config.Bind("화면", "창 비율 16:9 고정", true, "[설정 창: 창 비율 16:9 고정 / Settings: Keep 16:9 Window] 창모드에서 창 테두리를 끌어도 16:9 비율을 유지합니다. / Keeps the window at 16:9 while its edges are dragged.");
+        WindowSize = Config.Bind("화면", "창 크기 기억", true, "[설정 창: 창 크기 기억 / Settings: Remember Window Size] 끌어서 바꾼 창 크기를 다음 실행 때 되살립니다. / Restores the dragged window size on the next start.");
+        WindowSizeSaved = Config.Bind("화면", "마지막 창 크기", "", "창 크기 기억이 되살리는 크기(가로x세로)입니다. 게임 설정이 창 크기를 바꾸면 비워집니다. / The size Remember Window Size restores (width x height); cleared when the game's settings resize the window.");
         // Per-user folder: removal or reinstallation of the mod keeps the evidence. Legacy game-folder copies are still collected.
         Diagnostics = new DiagnosticLog(Path.Combine(StartupGuard.Directory, "Logs"),
             message => Log.LogWarning(message));

@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace BetterAstralParty;
 
@@ -7,7 +9,10 @@ internal static class WindowsInputNotification
 {
     private static NotifyIconData _data;
     private static bool _added;
-    private static readonly Guid Identity = Guid.NewGuid();
+    // One Windows sender per game path (2026-12-05): a GUID per run registered a new sender with Windows at every launch.
+    private static Guid _identity = IdentityFor(Environment.ProcessPath ?? "");
+    internal static Guid IdentityFor(string path) =>
+        new(SHA256.HashData(Encoding.UTF8.GetBytes("BetterAstralParty.InputNotification|" + path.ToUpperInvariant())).AsSpan(0, 16));
 
     static WindowsInputNotification()
     {
@@ -22,11 +27,21 @@ internal static class WindowsInputNotification
         {
             Size = (uint)Marshal.SizeOf<NotifyIconData>(), Window = window,
             Flags = 0x20 | 0x2 | 0x4, // NIF_GUID | NIF_ICON | NIF_TIP
-            Identity = Identity,
+            Identity = _identity,
             Icon = LoadIcon(IntPtr.Zero, (IntPtr)32512), // shared IDI_APPLICATION; do not destroy
             Tip = "BetterAstralParty", Info = "", Title = ""
         };
-        if (!Shell_NotifyIcon(0, ref _data)) throw new InvalidOperationException("Input notification icon could not be added.");
+        if (!Shell_NotifyIcon(0, ref _data))
+        {
+            // An icon of this GUID left by a killed game, or one Windows keeps for another path: remove it and retry, then use
+            // this run's own GUID as before.
+            Shell_NotifyIcon(2, ref _data);
+            if (!Shell_NotifyIcon(0, ref _data))
+            {
+                _data.Identity = _identity = Guid.NewGuid();
+                if (!Shell_NotifyIcon(0, ref _data)) throw new InvalidOperationException("Input notification icon could not be added.");
+            }
+        }
         _added = true;
         _data.Flags = 0x20 | 0x10 | 0x40; // GUID | INFO | REALTIME: never queue stale input waits
         _data.Info = message;

@@ -301,10 +301,11 @@ internal static partial class NativeMaintenanceIntegrationFixture
     }
     private static void Uninstall(bool preview)
     {
-        if (preview) LegacyWorkSeed(Game);
+        if (preview) { LegacyWorkSeed(Game); Text(Full(Game, NativeUninstall.RescuePath), "rescue part"); Text(Full(Game, "BepInEx/patchers/Other.dll"), "another mod"); }
         var before = State(); using (var bundle = new NativeMaintenanceBundle(Package, Game)) Check(NativeUninstall.Run(bundle, Steam, 1, "Keep", preview, Consent, Say) == 0, "actual native uninstall result");
         if (preview) { Same(before, "actual uninstall WhatIf has zero writes"); return; }
         foreach (var name in InstallReceipt.Owned.Concat(new[] { InstallReceipt.Path })) Check(!File.Exists(WindowsPath.ForIo(Full(Game, name))), "actual uninstall removes verified owned/provenance target: " + name);
+        Check(!File.Exists(WindowsPath.ForIo(Full(Game, NativeUninstall.RescuePath))) && File.Exists(WindowsPath.ForIo(Full(Game, "BepInEx/patchers/Other.dll"))), "actual uninstall removes the rescue part and keeps other patchers");
         Check(!NativeSteamMaintenance.PlanRemove(Steam, 1, Game), "actual uninstall removes only matching native shortcut");
         LegacyWorkCleaned(Game, "uninstall");
         var shortcuts = NativeSteamMaintenance.ReadShortcuts(Read(Full(Steam, "userdata/1/config/shortcuts.vdf"))); Check(((OrderedDictionary)shortcuts["shortcuts"]!).Contains("99"), "unrelated Steam shortcut survives native removal");
