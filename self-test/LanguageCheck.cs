@@ -149,8 +149,8 @@ internal static class LanguageCheck
             Check(CardAdvisor.Parse(text, 1) == null, "Unsafe English card: " + text);
         ModText.Select("한국어"); // Existing calculation/presentation regression tests retain their baseline.
         var booleanActions = new[] { "ActionAdvice", "AdviceDetails", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "ShushuDefendLock",
-            "PlayerIndicators", "FieldZoom", "MatchFocus", "Diagnostics", "MuteUnfocused", "AutoThanks", "AutoThanksDelay", "SendAllLikes", "ReceivedLikes", "ShopBulkBuy", "CharacterRoles", "PrepSkillInfo",
-            "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "SuppressNotices", "UpdateNotifications", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "FightPip", "ReplaySaveLimit", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize" };
+            "PlayerIndicators", "FieldZoom", "MatchFocus", "Diagnostics", "MuteUnfocused", "AutoThanks", "AutoThanksDelay", "SendAllLikes", "ReceivedLikes", "PickBuyAll", "CharacterRoles", "PrepSkillInfo",
+            "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "SuppressNotices", "UpdateNotifications", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "FightPip", "ReplaySaveLimit", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker" };
         var padding = new[] { "이 기능을 끕니다", "다른 설정", "별도", "independent", "other settings" };
         foreach (var action in booleanActions)
         {
@@ -192,7 +192,7 @@ internal static class LanguageCheck
         ModText.Select(languageMode);
         Check(untranslated.Count == 0, "Untranslated settings text: " + string.Join(" | ", untranslated));
         Check(sections.Single(section => section.Title == "손패·카드").Actions.SequenceEqual(new[] { "GroupHand", "FoldedHandOpacity", "PingDetails" })
-            && sections.Single(section => section.Title == "캐릭터").Actions.SequenceEqual(new[] { "NameStyle", "CharacterRoles", "PrepSkillInfo", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill" })
+            && sections.Single(section => section.Title == "캐릭터").Actions.SequenceEqual(new[] { "NameStyle", "CharacterRoles", "PrepSkillInfo", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "BotMarker" })
             && !categoryActions.Contains("CardTargetButtons"), "Cards and characters are separate; target button priority is always applied");
         Check(MenuLayout.SectionBandX + MenuLayout.SectionBandWidth <= 490 && MenuLayout.SectionBandHeight < MenuLayout.SectionHeight, "Category band stays inside the switch column and header row");
         foreach (var action in categoryActions)

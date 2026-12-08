@@ -184,9 +184,9 @@ internal static class PublicCombatEffectsCheck
                 "survival against a 0 attack die needs only the defense die, and the attack row reads = 0");
             Check(CardKoMinimum.RevealedDie(1, true, 0, true) && !CardKoMinimum.RevealedDie(1, true, 0) && DiceFaces.Range(0, 0).Valid && !default(DiceFaces).Contains(0),
                 "a shown 0 counts as revealed only for a 0-only attacker; ordinary dice never include 0");
-            var uncounted = PublicCombatEffects.Read(Actor(Array.Empty<int>(), Buff(10007), Buff(5007002), Buff(9999901, 1, 2)), "dice",
+            var uncounted = PublicCombatEffects.Read(Actor(Array.Empty<int>(), Buff(10007), Buff(2102101), Buff(9999901, 1, 2)), "dice",
                 Actor(Array.Empty<int>(), Buff(2002001)))!.Value;
-            Check(uncounted.Unknown == new UnknownEffects(2002001, 5007002, Count: 2) && uncounted.Bonus == 0,
+            Check(uncounted.Unknown == new UnknownEffects(2002001, 2102101, Count: 2) && uncounted.Bonus == 0,
                 "uncounted shown buffs on both combatants are listed, delayed ones skipped, none turned into damage");
             Check(PublicCombatEffects.Read(Actor(Array.Empty<int>(), Buff(10007), Buff(1250101)), "dice", ordinary)!.Value.Unknown.Count == 0,
                 "audited neutral and modeled buffs are counted");
@@ -379,6 +379,39 @@ internal static class PublicCombatEffectsCheck
             Check(Read(Buff(2000801), Buff(2000801)) == new HitModifiers(2) && Read(Buff(2000801), Buff(2000801, 0, 1)) == new HitModifiers(1),
                 "every active Berserk card adds its own +1");
             Check(Read(Buff(10531201, -1)) == null, "invalid stacks");
+            // 2026-12-08 (current INT config): chips, event 30020 and Meal Shield on the one hit; skill 30802 and Dessert
+            // Banner on the one dealing it, kept out of a Let Go release.
+            Catalog("Relic", 50082, 5008201, 50, 4, 1060102, -1, 5008202);
+            Catalog("Relic", 50070, 5007001, 4, 5007002, 1, -1);
+            Catalog("Relic", 50075, 5007501, 3, -1, 3, 2, 5007502, 5007503);
+            Catalog("Event", 30020, 3002001, 1, -10);
+            Catalog("Relic", 50102, 5010201, 1, 20002, 2, 1);
+            Catalog("Skill", 30802, 3080101, 3, 2, 1, 2, 2);
+            skills[30802].Members["BuffId"] = Numbers(3080101, 3080102);
+            foreach (var id in new[] { 5008202, 5007002, 5007502 })
+                Check(Read(Buff(id)) == new HitModifiers(-1), "chip damage taken -1");
+            Check(Read(Buff(3002001)) == new HitModifiers(-10) && Read(Buff(6020102)) == new HitModifiers(-3), "event -10 and Meal Shield -3");
+            Check(Read(Buff(5008202), Buff(5007002)) == new HitModifiers(-2), "two chips add");
+            Check(CombatAdvisor.FinalDamage(10, 9, 5, false, 3, new HitModifiers(-1)) == 3
+                && CombatAdvisor.FinalDamage(10, 5, 9, false, 3, new HitModifiers(-1)) == 0, "-1 after the minimum 1, as 8000001");
+            var plain = Actor(1, null);
+            HitModifiers? Dealt(params RuntimeObject[] buffs) => PublicCombatEffects.Read(plain, "test.dealt", Actor(1, null, buffs));
+            Check(Dealt(Buff(3080101)) == new HitModifiers() { DealtBonus = 1 }, "skill 30802 damage dealt +1");
+            Check(PublicCombatEffects.Read(Actor(1, null, Buff(3080101)), "test.dealt", plain) == new HitModifiers(), "the holder taking a hit gets nothing");
+            Check(Dealt(Buff(3080101, 0, 1)) == new HitModifiers(), "delayed source buff inactive");
+            foreach (var stacks in new[] { 0, 1, 3 })
+                Check(Dealt(Buff(5010201, stacks)) == new HitModifiers() { DealtBonus = stacks }, "Dessert Banner per stack");
+            Check(Dealt(Buff(5010201, -1)) == null, "invalid source stacks rejected");
+            var cancel = PublicCombatEffects.Read(Actor(1, null, Buff(5008202)), "test.dealt", Actor(1, null, Buff(3080101)))!.Value;
+            Check(cancel == new HitModifiers(-1) { DealtBonus = 1 } && CombatAdvisor.FinalDamage(10, 9, 5, false, 3, cancel) == 4, "dealt +1 and taken -1 cancel");
+            // The four 2026-12-08 hits by a 3080101 holder (the first defender marked, Bonus 1): server 9, 14, 12 and 49.
+            foreach (var (atk, def, bonus, server) in new[] { (12, 5, 1, 9), (17, 4, 0, 14), (15, 4, 0, 12), (49, 1, 0, 49) })
+                Check(CombatAdvisor.FinalDamage(99, atk, def, false, 3, new HitModifiers(bonus) { DealtBonus = 1 }) == server, "logged 3080101 hits");
+            Check(CombatAdvisor.FinalDamage(99, 9, 4, true, 3, new HitModifiers() { DealtBonus = 1 }) == 0, "a successful dodge stays zero");
+            Check(ShootingStar.Calculate((2, 1), null, false, 0, new HitModifiers(1) { DealtBonus = 3 }) == ShootingStar.Calculate((2, 1), null, false, 0, new HitModifiers(1)),
+                "a Let Go release takes the monster's incoming modifiers, not the local player's dice-hit damage");
+            Catalog("Relic", 50102, 999, 1, 20002, 2, 1);
+            Check(Dealt(Buff(5010201, 1)) == null, "wrong source association rejected");
             Catalog("Skill", 105312, 10531201, 6, 1, -4);
             Check(Read(Buff(10531201, 3)) == new HitModifiers(-12), "read live numbers, no cached magnitude");
             Catalog("Skill", 105312, 10531201, 6, 1);

@@ -1,5 +1,28 @@
 # Combat rule audit
 
+## 2026-12-08 — the remaining uncounted effects
+
+At the user's request ("그 외에 숫돌 등등 반영 안된거 이때 모두 반영해줘") the 46 shown buffs
+the 2026-12-08 tables (with the Korean patch) left not counted were read against their own
+text, the text of the skill, card, chip or news event that grants them, and the server's
+damage in the archived and that day's logs. Modeled now: 5008202 숫돌, 5007002 거대한 징 and
+5007502 적응형 코어 (damage taken -1 from Relic 50082, 50070 and 50075 Params, each read with
+the chip's carrier BuffId), 3002001 (news event 30020, damage taken -10 from its Params),
+6020102 Meal Shield (-3 from its text; no table names it), and on the attacker 3080101
+(skill 30802 Params [3, 2, 1, 2, 2]: ATK +2 and damage dealt +1) and 5010201 Dessert Banner
+(chip 50102 Params [1, 20002, 2, 1]: damage dealt +1 per count). 3080101 is the one with
+evidence: the four hits by a holder were each the model's figure + 1 (9, 14, 12 and 49), and
+one hit on a holder matched without it. The attacker's damage goes into DealtBonus, apart
+from Bonus, because a Let Go release takes only the monster's incoming modifiers.
+
+26 more are neutral by text: ATK/DEF/move changes (1270202's conditional ATK by text only),
+coins and counts, healing and damage outside the hit, 2100901's counterattack lock, the
+summoned egg 260002 and the 문제 학생 marker 2101001. Thirteen stay not counted for the user to
+decide: 20000, 20001, 20002 and 20004 (no immunity, cap or forced dodge from text), the
+two-part boss's 188 HP floor 10131103/10141401 and shared HP 10131102/10141201, 5010001 the
+Ceremonial Sword (its count may or may not hold the base +1), 2002001 (the self-KO after a
+failed attack changes the encounter advice), 10009 and the flavour-only 10002 and 2102101.
+
 ## 2026-11-12 — tables of the content update
 
 The update ("Standardized the icons and text descriptions for special effects during

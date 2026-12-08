@@ -21,6 +21,7 @@ ReplayKeeperCheck.Run();
 LoaderSwapCheck.Run();
 CustomFrameRateCheck.Run();
 GameWindowCheck.Run();
+BotMarkerCheck.Run();
 
 if (Array.IndexOf(args, "--compare-assembly") is var comparison && comparison >= 0)
 {

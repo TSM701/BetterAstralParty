@@ -82,11 +82,15 @@ internal static class CardDiceUi
             var thresholdDie = fixedDie;
             // Guaranteed thresholds (user-decided 2026-10-25): a met condition decides the outcome even at the worst
             // public card roll. Best-case thresholds assume the top of random card bonuses (+1~N) and can miss.
-            var (pair, bestCase) = unsupported ? default : CardKoMinimum.Shown(input, card, thresholdDie, survival, Plugin.KoBestCase.Value);
+            // A defender whose HP is locked (LockHP, its plate's 不受伤害) gets no guaranteed KO until the server decides the hit
+            // (user-decided 2026-12-08): the best-case pair, and no "확정 KO".
+            var locked = !survival && input.Modifiers.HpLocked && finalDamage is not >= 0;
+            var (pair, bestCase) = unsupported ? default : CardKoMinimum.Shown(input, card, thresholdDie, survival, Plugin.KoBestCase.Value || locked);
             var damage = pair == null ? null : CardKoMinimum.OutcomeRange(input, card, thresholdDie);
             // Supplied only by FinalDamageUi from the server's decided hit (ServerFight).
             if (finalDamage is >= 0) damage = ((long)finalDamage.Value, (long)finalDamage.Value);
             var status = CardDiceLayout.Status(pair, damage, input.Hp, survival);
+            if (locked && status == "확정 KO") status = "";
             var unconditional = status is "KO 불가" or "확정 KO";
             _title!.Set("text", ModText.Text(CardDiceLayout.Title(survival)));
             _state!.Set("text", ModText.Text(revealed ? "" : hover ? "카드 사용 후" : "현재 상태"));

@@ -118,7 +118,8 @@ internal static class FinalDamageUi
     // checked against. Totals the model does not accept are logged without a prediction line.
     private static void LogModel(ServerFight server)
     {
-        var defense = server.Dodge ? server.DefenseDie : server.Defense; // A dodge is decided by the two dice (DefendDiceSuccess).
+        // A dodge is decided by the attack die against the dodge value (DefendDiceSuccess; the die plus DodgePoint since 2026-12-08).
+        var defense = server.Dodge ? server.DodgeDie : server.Defense;
         var model = -1;
         try { model = CombatAdvisor.FinalDamage(_hp, server.Attack, defense, server.Dodge, server.AttackDie, _modifiers); }
         catch (ArgumentOutOfRangeException) { }
@@ -126,7 +127,7 @@ internal static class FinalDamageUi
             Plugin.Diagnostics.CombatEvent($"prediction before={_hp}; atk={server.Attack}; def={defense}; attackDie={server.AttackDie}; "
                 + $"dodge={server.Dodge}; damage={model}; modifiers={_modifiers}; "
                 + "order=escape,base-minimum,additive,zero-clamp,on-hit,cap,HP-floor");
-        Plugin.Diagnostics.CombatEvent($"damage.server before={_hp}; attackDie={server.AttackDie}; defenseDie={server.DefenseDie}; "
+        Plugin.Diagnostics.CombatEvent($"damage.server before={_hp}; attackDie={server.AttackDie}; defenseDie={server.DefenseDie}; dodgeDie={server.DodgeDie}; dodgePoint={server.DodgePoint}; "
             + $"atk={server.Attack}; def={server.Defense}; dodge={server.Dodge}; incHp={server.HpChange}; model={model}; match={model == _prediction}");
     }
 

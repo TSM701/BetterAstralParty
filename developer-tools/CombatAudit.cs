@@ -182,7 +182,9 @@ internal static class CombatAudit
                 {
                     Combat = combat, Before = At(1), Attack = At(2), Defense = At(3), Die = At(4), Dodge = prediction.Groups[5].Value == "True", Logged = At(6),
                     Modifiers = new HitModifiers(Field(modifiers, "Bonus"), Field(modifiers, "Cap"), modifiers.Contains("Immune = True", StringComparison.Ordinal))
-                        { MinimumHp = Field(modifiers, "MinimumHp"), OnHitBonus = Field(modifiers, "OnHitBonus") }
+                        { MinimumHp = Field(modifiers, "MinimumHp"), OnHitBonus = Field(modifiers, "OnHitBonus"),
+                            // Logged since 2026-12-08 (2026.12.2-dev.9); earlier lines have none.
+                            DealtBonus = modifiers.Contains("DealtBonus = ", StringComparison.Ordinal) ? Field(modifiers, "DealtBonus") : 0 }
                 };
                 continue;
             }
@@ -255,10 +257,10 @@ internal static class CombatAudit
         const string modifiers = "HitModifiers { Bonus = 0, Cap = 0, Immune = False, ShushuShield = False, MinimumHp = 0, OnHitBonus = 0, AttackDice = DiceFaces { Mask = 0 } }; order=x";
         var lines = new[]
         {
-            "t | combat=s-1; combatEffects.defender=10007:0:0:delay=0,resolved:10007:add=0,5007002:1:0:delay=2",
+            "t | combat=s-1; combatEffects.defender=10007:0:0:delay=0,resolved:10007:add=0,2102101:1:0:delay=2",
             "t | combat=s-1; prediction before=10; atk=8; def=3; attackDie=4; dodge=False; damage=5; modifiers=" + modifiers,
             "t | combat=s-1; damage.result before=10; predictedDamage=5; expectedHP=5; observedHP=5; expectedDisplayHP=5; monsterDefeatPresentation=False; hpMismatch=False",
-            "t | combat=s-2; combatEffects.unknown.defender=5007002",
+            "t | combat=s-2; combatEffects.unknown.defender=2102101",
             "t | combat=s-2; combatEffects.resolver.defender=additive-before-cap; adjustment=9",
             "t | combat=s-2; prediction before=10; atk=8; def=3; attackDie=4; dodge=False; damage=5; modifiers=" + modifiers,
             "t | combat=s-2; damage.result before=10; predictedDamage=5; expectedHP=5; observedHP=6; expectedDisplayHP=5; monsterDefeatPresentation=False; hpMismatch=True",
@@ -266,11 +268,11 @@ internal static class CombatAudit
             "t | combat=s-3; damage.result before=3; predictedDamage=8; expectedHP=0; observedHP=2; expectedDisplayHP=0; monsterDefeatPresentation=False; hpMismatch=True",
         };
         var hits = Parse(lines);
-        check(hits.Count == 3 && hits[0].Buffs.SetEquals(new[] { 10007 }) && hits[1].Buffs.SetEquals(new[] { 5007002 }), "Combat audit reads shown buffs per hit, skipping delayed ones");
+        check(hits.Count == 3 && hits[0].Buffs.SetEquals(new[] { 10007 }) && hits[1].Buffs.SetEquals(new[] { 2102101 }), "Combat audit reads shown buffs per hit, skipping delayed ones");
         check(hits[0].Matches && hits[0].Exact && !hits[1].Matches, "Combat audit replays logged inputs through the current model");
         check(hits[2].Modifiers.Cap == 1 && hits[2].Recomputed == 1 && hits[2].Matches && hits[2].Recomputed != hits[2].Logged, "Combat audit recomputes with the logged modifiers, not the logged damage");
         var report = Report(hits, 1);
-        check(report.Contains("5007002: 0 / 0 / 1  not counted", StringComparison.Ordinal) && report.Contains("10007: 1 / 0 / 0  neutral", StringComparison.Ordinal)
+        check(report.Contains("2102101: 0 / 0 / 1  not counted", StringComparison.Ordinal) && report.Contains("10007: 1 / 0 / 0  neutral", StringComparison.Ordinal)
             && report.Contains("1 mismatch(es)", StringComparison.Ordinal), "Combat audit groups outcomes by buff and audit status");
         // KO hits with the server's damage logged: overkill becomes exact evidence.
         var decided = Parse(new[]

@@ -24,8 +24,8 @@ internal static class ShootingStar
         HitModifiers incoming = default)
     {
         if (purple == null && gold == null || starlight < 0) return null;
-        // OnHitBonus is the erosion stack a combat hit applies; a release is not a hit.
-        incoming = incoming with { OnHitBonus = 0 };
+        // OnHitBonus is the erosion stack a combat hit applies and DealtBonus the attacker's dice-hit damage; a release is not a hit.
+        incoming = incoming with { OnHitBonus = 0, DealtBonus = 0 };
         var uncapped = incoming with { Cap = 0 };
         var goldDamage = gold == null ? 0 : gold.Value.Damage + (boss ? starlight + (purple?.Stacks ?? 0) : 0);
         return new(Hits(purple, gold, goldDamage, incoming), Hits(purple, gold, goldDamage, uncapped), (purple?.Stacks ?? 0) + (gold?.Stacks ?? 0));

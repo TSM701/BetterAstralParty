@@ -4,9 +4,12 @@ namespace BetterAstralParty;
 // BattleShowDirector.PlayBattleResult, and FightLogic.battleFightData then holds the dice (Point), the totals (Atk, Def),
 // the dodge and the defender's HP change (IncHp: the game shows it as the hit value, and VictimDead is HP + IncHp <= 0).
 // Never read before isEnd: until then the fight is still being chosen. The one exception is Rolled below.
-internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int Attack, int Defense, bool Dodge, int HpChange)
+// Since the 2026-12-08 update a dodge is decided by the attack die against the choice reply's value (BattleChoiceS2C.Val, kept
+// as the director's defendDiceResult; BattleShowDirector.DefendDiceSuccess), which the dodge show expects to be the rolled dodge
+// die (Point) plus the defender's DodgePoint, at most 6. DodgeDie is that value; DodgePoint is logged.
+internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int Attack, int Defense, bool Dodge, int HpChange, int DodgeDie, int DodgePoint)
 {
-    private const int PowerfulAttack = 10010;
+    private const int PowerfulAttack = 10010, DodgeEffect = 9;
     // Session breaker: a failed read leaves the views on their pre-choice bounds; advice and dice keep working.
     private static bool _failed;
 
@@ -17,7 +20,8 @@ internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int A
         {
             if (Shown(director) is not { } fight || !fight.Data.Field("isEnd")!.Value<bool>()) return null;
             return new(fight.Attacker.Get<int>("Point"), fight.Defender.Get<int>("Point"), fight.Attacker.Get<int>("Atk"),
-                fight.Defender.Get<int>("Def"), fight.Defender.Get<bool>("Dodge"), fight.Defender.Get<int>("IncHp"));
+                fight.Defender.Get<int>("Def"), fight.Defender.Get<bool>("Dodge"), fight.Defender.Get<int>("IncHp"),
+                director.Field("defendDiceResult")!.Value<int>(), fight.Defender.Get<int>("DodgePoint"));
         }
         catch (Exception ex) { Fail(ex); return null; }
     }
@@ -51,6 +55,30 @@ internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int A
         if (_failed || director == null) return default;
         try { return Shown(director) is { } fight ? AttackerBoost(fight.Attacker) : default; }
         catch (Exception ex) { Fail(ex); return default; }
+    }
+
+    // The shown fight's defender's dodge cards, which the defend/dodge advice counts (HitModifiers.DodgeBonus, user-decided
+    // 2026-12-08). Like Boost it reads CardCombatBonus, which the server fills at each card's use (seen 0.2 s after the card,
+    // 2 s before the choice); callers pass it to the local defender, whose own card it is, and to viewers who see rolled values.
+    internal static int DodgeBonus(RuntimeObject? director)
+    {
+        if (_failed || director == null) return 0;
+        try { return Shown(director) is { } fight ? DodgeCardBonus(fight.Defender) : 0; }
+        catch (Exception ex) { Fail(ex); return 0; }
+    }
+
+    // The summed CardBonus of a role's dodge cards (EffectType 9, new in the 2026-12-08 update), as the native dodge show sums
+    // the dodge bonus it shows (BattleShowDirector.GetPointInfos type 2 reads each CardId's EffectType).
+    internal static int DodgeCardBonus(RuntimeObject role)
+    {
+        var bonus = role.Get("CardCombatBonus");
+        var sum = 0;
+        for (int i = 0, total = bonus?.Get<int>("Count") ?? 0; i < total; i++)
+        {
+            var card = bonus!.Call("get_Item", i)!;
+            if (PublicCombatEffects.CardEffect(card.Get<int>("CardId")) == DodgeEffect) sum += card.Get<int>("CardBonus");
+        }
+        return sum;
     }
 
     private static FinalBoost AttackerBoost(RuntimeObject attacker)

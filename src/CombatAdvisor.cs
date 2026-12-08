@@ -35,11 +35,21 @@ public readonly record struct HitModifiers(int Bonus = 0, int Cap = 0, bool Immu
     public bool ShushuShield { get; init; }
     public int MinimumHp { get; init; }
     public int OnHitBonus { get; init; }
+    // Damage the attacker's own shown buffs add to a dice hit (PublicCombatEffects: skill 30802's 3080101, Dessert Banner), after
+    // the minimum 1 like Bonus. A Let Go release is not a dice hit and leaves it out.
+    public int DealtBonus { get; init; }
     // The attacker shows Blooming Cactus (PublicCombatEffects.IgnoreDefenseBuff): the defender's DEF stat does not count.
     public bool IgnoreDefense { get; init; }
+    // The target's BattleProperty.LockHP is 1 (2026-12-08 update; its attribute plate shows 不受伤害, "takes no damage"). What
+    // the server does with it is not observed, so the KO view claims no guaranteed KO while it holds (user-decided 2026-12-08).
+    public bool HpLocked { get; init; }
     public DiceFaces AttackDice { get; init; }
     public DiceFaces DefenseDice { get; init; }
     public DiceFaces DodgeDice { get; init; }
+    // The defender's dodge cards (EffectType 9, 2026-12-08 update; ServerFight.DodgeBonus): a dodge face of 1 to 6 counts as
+    // min(face + bonus, 6), the value the native Dodge_Show expects the server to send (user-decided 2026-12-08, from one logged
+    // dodge with a +2 card). Faces are still equally likely, so the high values pile up on 6.
+    public int DodgeBonus { get; init; }
     public bool DiceUnsupported { get; init; }
     // An unsupported attacker dice rule only hides pre-roll views; once the attack die is public, defend/dodge still work.
     public bool AttackUnsupported { get; init; }
@@ -48,7 +58,7 @@ public readonly record struct HitModifiers(int Bonus = 0, int Cap = 0, bool Immu
     // Shown buffs on either combatant that the model does not count; presentation and diagnostics only.
     public UnknownEffects Unknown { get; init; }
     public bool Valid => Bonus is >= -10000 and <= 100 && Cap is >= 0 and <= 10000
-        && MinimumHp is >= 0 and <= 10000 && OnHitBonus is >= 0 and <= 100;
+        && MinimumHp is >= 0 and <= 10000 && OnHitBonus is >= 0 and <= 100 && DealtBonus is >= 0 and <= 100 && DodgeBonus is >= 0 and <= 6;
     public bool DiceValid => !DiceUnsupported && AttackDice.Valid && DefenseDice.Valid && DodgeDice.Valid;
     public bool PreRollDiceKnown => DiceValid && !AttackUnsupported && !AttackDistributionUnknown && !DefenseDistributionUnknown;
 }
@@ -194,7 +204,10 @@ public static class CombatAdvisor
         var successes = 0;
         for (var die = 0; die <= 6; die++)
             if (input.Modifiers.DodgeDice.Contains(die))
-                successes += die > input.AttackerDie || die == 6 && input.AttackerDie == 6 ? 1 : 0;
+            {
+                var value = die == 0 ? 0 : Math.Min(die + input.Modifiers.DodgeBonus, 6);
+                successes += value > input.AttackerDie || value == 6 && input.AttackerDie == 6 ? 1 : 0;
+            }
         return successes;
     }
 
@@ -209,7 +222,7 @@ public static class CombatAdvisor
     internal static long HitDamage(long baseDamage, HitModifiers modifiers, int hp)
     {
         if (baseDamage <= 0 || modifiers.Immune) return 0;
-        var damage = Math.Max(0, baseDamage + modifiers.Bonus);
+        var damage = Math.Max(0, baseDamage + modifiers.Bonus + modifiers.DealtBonus);
         if (damage > 0) damage += modifiers.OnHitBonus;
         damage = Math.Min(damage, modifiers.Cap > 0 ? modifiers.Cap : long.MaxValue);
         return modifiers.MinimumHp > 0 ? Math.Min(damage, Math.Max(0, hp - modifiers.MinimumHp)) : damage;

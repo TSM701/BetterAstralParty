@@ -40,7 +40,21 @@ internal static partial class TestCommands
         Check(native.MainModule.GetType("UI.UIATMWindow").Fields.Single(field => field.Name == "list_Players").FieldType.FullName == "FairyGUI.GList"
             && native.MainModule.GetType("UI.UIATM_Button_RoleHeadshot").Fields.Single(field => field.Name == "com_playerInfo").FieldType.FullName == "FairyGUI.GButton", "Coin transfer player list");
         Pattern(Body(NativeAsyncMoveNext(native, "UI.ATMWindow", "RendererTargetPlayers")), @"UIATM_Button_RoleHeadshot::com_playerInfo\nIL_[0-9a-f]+: castclass UI.UICom_PlayerInfo[\s\S]*UICom_PlayerInfo::RefreshData", "Coin transfer fills its player bars");
-        Contains(ReadSource(context, "src/PlayerTabUi.cs"), new[] { "\"ATMWindow\"", "?.Field(\"list_Players\")", "?.Field(\"com_playerInfo\")" }, "Player list tabs follow the coin transfer copies");
+        Contains(ReadSource(context, "src/PlayerBars.cs"), new[] { "\"ATMWindow\"", "?.Field(\"list_Players\")", "?.Field(\"com_playerInfo\")" }, "Player bars follow the coin transfer copies");
+        Contains(ReadSource(context, "src/PlayerTabUi.cs"), new[] { "foreach (var (owner, player) in PlayerBars.Find(logic!))" }, "Player list tabs hang under every player bar copy");
+        // BOT Marker (2026-12-08): the native offline icon shows BattleProperty.Online, which the server player's OffLine sets, on
+        // the bar's isOnline controller (index 3); RoomPlayer.IsBot is the server player's own flag.
+        Contains(Il("UI.UICom_PlayerInfo", "SetOnlineStatus", 0), new[] { "UICom_PlayerInfo::isOnline", "BattlePlayerData::get_Property()", "BattleProperty::Online", "ReadOnlyReactiveProperty`1<System.Boolean>::get_Value()", "Controller::set_selectedIndex" }, "Native offline icon follows BattleProperty.Online");
+        Pattern(Il("UI.UICom_PlayerInfo", "ConstructFromXML", 1), @"ldc.i4.3\nIL_[0-9a-f]+: call [^\n]*GetControllerAt\(System.Int32\)\nIL_[0-9a-f]+: stfld FairyGUI.Controller UI.UICom_PlayerInfo::isOnline", "The offline icon's controller");
+        Pattern(Il("Core.Unit.BattleProperty", "UpdateBattleData", 2), @"BattleProperty::Online\nIL_[0-9a-f]+: ldarg.2\nIL_[0-9a-f]+: callvirt System.Boolean party.model.Player::get_OffLine\(\)\nIL_[0-9a-f]+: ldc.i4.0\nIL_[0-9a-f]+: ceq", "Online is the server player's OffLine inverted");
+        Contains(Il("GameLogic.RoomPlayer", "get_IsBot", 0), new[] { "RoomPlayer::serverPlayer", "party.model.Player::get_IsBot()" }, "RoomPlayer.IsBot is the server player's flag");
+        var playerInfo = native.MainModule.GetType("UI.UICom_PlayerInfo");
+        Check(playerInfo.Fields.Single(field => field.Name == "txt_PlayerName").FieldType.FullName == "FairyGUI.GTextField"
+            && playerInfo.Fields.Single(field => field.Name == "isOnline").FieldType.FullName == "FairyGUI.Controller"
+            && native.MainModule.GetType("Core.Unit.BattleProperty").Fields.Single(field => field.Name == "Online").FieldType.FullName == "Tools.ReadOnlyReactiveProperty`1<System.Boolean>", "BOT Marker native fields");
+        Contains(ReadSource(context, "src/BotMarkerUi.cs"), new[] { "PlayerBars.Find(logic)", "player!.Get<bool>(\"IsBot\") == false) Humans.Add(id)", "Field(\"Online\")?.Get<bool>(\"Value\")",
+            "owner.Call(\"GetChild\", \"n85\")", "owner.Call(\"GetChild\", \"n86\")", "if (!Compatibility.Allowed(Feature)) { if (Bars.Count > 0) Clear(); return; }", "catch (Exception ex) { Compatibility.Block(Feature, ex, Clear); }" },
+            "BOT Marker reads the native icon's source, latches people and gives the native icon back on a preview or failure");
         // Issue #17: a two-digit count wrapped in its narrow label and showed only "1".
         Contains(ReadSource(context, "src/PlayerTabUi.cs"), new[] { "foreach (var label in new[] { tab.Hand, tab.Role, tab.Skill }) { label.Set(\"singleLine\", true); label.Set(\"autoSize\", 3); }" }, "Player list tab count, role and turns stay on one line and shrink");
         // Skill cooldown (draft A5, 2026-10-31): the player info window's own values, its turn colour and its stopwatch.
@@ -49,9 +63,10 @@ internal static partial class TestCommands
         Pattern(Il("UI.BattlePlayerInfoWindow", "RefreshActiveSkillCD", 2), @"::SkillType\nIL_[0-9a-f]+: ldc.i4.1\n[\s\S]*""\[color=#7FFD37\]""[\s\S]*UIBattlePlayerInfo_Com_Skill::txt_CD", "Native active skill countdown colour");
         Contains(ReadSource(context, "src/PlayerTabUi.cs"), new[] { "\"[color=#7FFD37]{0}[/color]/{1}\"", "Call(\"GetBattleActiveSkillId\")", "Field(\"activeSkillCD\")?.Get<int>(\"Value\")",
             "!config.Get<bool>(\"IsShow\") || config.Get<int>(\"SkillType\") != 1", "NativeUi.Icon(tab.Panel, \"时间\"" }, "Player list tab turns follow the native window");
-        // Other players' turns (user-chosen 2026-11-01): every round start copies the receiver's own skill map onto all
-        // characters, so the PvE window asks the server and shows the reply's SkillCD; the tab asks the same way.
-        Contains(Body(NativeAsyncMoveNext(native, "GameLogic.BattleLogic", "OnRoundStartS2CServerCallBack")), new[] { "BattleLogic::PlayerDatas", "RoundStartS2C::get_SkillCds()", "Character::UpdateActiveSkillCD" }, "Round start copies one skill map onto every character");
+        // Other players' turns (user-chosen 2026-11-01): round starts used to copy the receiver's own skill map onto all
+        // characters, so the PvE window asks the server and shows the reply's SkillCD; the tab asks the same way. Since the
+        // 2026-12-08 update each player gets its own map (PlayerSkillCds); the window and the tab still ask the server.
+        Contains(Body(NativeAsyncMoveNext(native, "GameLogic.BattleLogic", "OnRoundStartS2CServerCallBack")), new[] { "RoundStartS2C::get_PlayerSkillCds()", "HeroSkillCds::get_PlayerId()", "HeroSkillCds::get_SkillCds()", "Character::UpdateActiveSkillCD" }, "Round start gives each player its own skill map");
         Contains(Il("UI.BattlePlayerInfoWindow", "RefreshHeroInfo_PVE", 1), new[] { "BattlePlayerInfoWindow::IsVailGetInfo()", "BattleLogic::RequestGetHeroInfoC2S(System.Int64)", "RPCAsyncResult::OnFinishedOnly" }, "Native window asks the server for a player's turns");
         Contains(Body(NativeAsyncMoveNext(native, "GameLogic.BattleLogic", "OnGetHeroInfoS2CServerCallBackAsync")), new[] { "GetHeroInfoS2C::get_Cd()", "BattlePlayerData::SkillCD" }, "Native reply stores SkillCD");
         Pattern(Body(NativeAsyncMoveNext(native, "Core.Net.RPCMsgManager", "ProcessNextPushRPCMsg")), @"RPCMsgManager::DealServerCallback[\s\S]*RPCAsyncResult::Finish\(\)", "A reply's callback runs before it completes");
@@ -76,6 +91,22 @@ internal static partial class TestCommands
         Pattern(Body(NativeAsyncMoveNext(native, "GameLogic.BattleResultLogic", "OnGameFinishS2CServerCallBack")), @"RoomController::roomStateType\n[\s\S]*?ldc.i4.5\nIL_[0-9a-f]+: callvirt [^\n]*GameLogic.RoomController::SwitchRoomState\(","Game finish switches the room to SETTLEMENT first");
         Check(FieldType(native.MainModule.GetType("Core.Net.NetManager"), "RPC") == "Core.Net.RPCMsgManager"
             && FieldType(native.MainModule.GetType("Core.Net.RPCMsgManager"), "_OnPushRPCMsg") == "System.Collections.Generic.List`1<Core.Net.OnPushRPCMsgData>", "Native push queue");
+        // Pick & Buy All (2026-12-08): the exchange shop becomes currentPanel when shown, its tab 2 is the Star Coin shop with Buy
+        // All, and each purchase's reward waits in BagLogic's queue (ShowReward, then ApplyBagItemChange) behind the window on
+        // screen. The first one-argument RewardWindow.ShowReward is the BagItemChangeS2C one, which RuntimeObject's lookup by name
+        // and argument count picks when the feature hands it a waiting reward.
+        var exchange = native.MainModule.GetType("UI.StoreExchangePanel"); var exchangeUi = native.MainModule.GetType("UI.UIStoreExchangePanel");
+        Check(Body(NativeAsyncMoveNext(native, "UI.UIManager", "ShowPanel")).Contains("UIManager::set_currentPanel", StringComparison.Ordinal)
+            && FieldType(exchange, "GoodsDatas") == "System.Collections.Generic.List`1<GameLogic.BaseGoodsData>" && FieldType(exchange, "curShopData") == "UI.ShopTypeData"
+            && FieldType(native.MainModule.GetType("UI.ShopTypeData"), "tabType") == "ShopTabType"
+            && FieldType(exchangeUi, "btn_BuyAll") == "UI.UIStoreExchange_Exchange_Button_BuyAll" && FieldType(exchangeUi, "list_ExchangeGoods") == "FairyGUI.GList"
+            && FieldType(native.MainModule.GetType("GameLogic.BagLogic"), "_pendingRewardPresentations") == "System.Collections.Generic.Queue`1<System.ValueTuple`4<party.protocol.BagItemChangeS2C,party.protocol.UseTreasureAutoTransformS2C,System.Boolean,Cysharp.Threading.Tasks.UniTask`1<System.Boolean>>>"
+            && native.MainModule.GetType("UI.RewardWindow").Methods.First(method => method.Name == "ShowReward" && method.Parameters.Count == 1).Parameters[0].ParameterType.FullName == "party.protocol.BagItemChangeS2C",
+            "Pick & Buy All: the exchange shop panel, its tab and Buy All, the reward queue and the ShowReward overload");
+        Pattern(Body(NativeAsyncMoveNext(native, "GameLogic.BagLogic", "ScheduleRewardPresentation")), @"RewardWindow::ShowReward\(party.protocol.BagItemChangeS2C\)[\s\S]*BagLogic::ApplyBagItemChange\(", "A shown reward applies its bag change after ShowReward");
+        Contains(ReadSource(context, "src/PickBuyAllUi.cs"), new[] { "panel?.TypeName == \"StoreExchangePanel\" && panel.Field(\"curShopData\")?.Field<int>(\"tabType\") == StarShopTab",
+            "if (change == null || next.Field(\"Item2\") != null || !next.Field<bool>(\"Item3\")) break;", "window.Call(\"ShowReward\", change);\n            pending.Call(\"Dequeue\");\n            bag.Call(\"ApplyBagItemChange\", change);" },
+            "Pick & Buy All finds tab 2 and takes only shown bag changes, in the game's order");
         Contains(tabSource, new[] { "RuntimeObject.StaticField(_netClass, \"_inst\")?.Field(\"RPC\")?.Field(\"_OnPushRPCMsg\")", "&& pushes?.Get<int>(\"Count\") == 0;" }, "Player list tab asks only once every server push is handled");
         // 11001 at a match's end on dev.21 (2026-11-17) with the room RUNNING and no push waiting: requests also wait for a
         // quiet room, and replies are polled every scan so a failure at the end is still recorded.
@@ -95,7 +126,7 @@ internal static partial class TestCommands
         Check(System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(common)).Contains("时间", StringComparison.Ordinal), "Native stopwatch art (Common/时间)");
         // Picking a player moves the selectable buttons out of com_Container into com_Empty.
         Pattern(Il("UI.UIBattleInfo_Com_Player", "AdjustPlayerParent", 2), @"UIBattleInfo_Com_Player::com_Empty\nIL_[0-9a-f]+: ldarg.1\nIL_[0-9a-f]+: callvirt [^\n]*GComponent::AddChild", "Player selection moves bars into com_Empty");
-        Contains(ReadSource(context, "src/PlayerTabUi.cs"), new[] { "if (container != null)", "?.Field(\"com_LaunchPK\")", "launch!.Field(\"com_P\" + slot)", "owner?.Field(\"_playerData\")" }, "Player list tabs follow the encounter screen copies");
+        Contains(ReadSource(context, "src/PlayerBars.cs"), new[] { "if (container != null)", "?.Field(\"com_LaunchPK\")", "launch!.Field(\"com_P\" + slot)", "owner?.Field(\"_playerData\")" }, "Player bars follow the encounter screen copies");
         var source = ReadSource(context, "src/PlayerIndicatorUi.cs"); var list = Il("UI.BattlePlayerInfoWindow", "RefreshMonsterBuffList", 3);
         Contains(source, new[] { "Call(\"UpdateOffset\", target)", "Call(\"UpdateGuideLine\", point)", "PlateLift = 200f, MarkerLift = 120f", "FieldZoomUi.IndicatorScale", "Plugin.IndicatorHeight.Value" }, "Owned hero plate layout");
         // Monster plate zoom-follow: native plates move into an owned layer the native pass skips; a hidden owned

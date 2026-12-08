@@ -10,6 +10,9 @@ internal static class CombatBuffAudit
         10006, 10012, 1071101, 1071102, 1101101, 1140101, 1140102, 1250101, 1250201, 1251201, 1261101, 1291202,
         2000801, 4000301, 4000401, 5006001, 10141101, 10261101, 10331101, 10531201, 10551101, 10591101, 10671302,
         1201302, 8000001, 8000501,
+        // 2026-12-08 (user-requested "모두 반영"): chips 숫돌/거대한 징/적응형 코어, event 30020, Meal Shield, and the damage
+        // dealt of skill 30802 and Dessert Banner.
+        5008202, 5007002, 5007502, 3002001, 6020102, 3080101, 5010201,
     };
 
     // Description audit (2026-10-21) of the 159 shown buffs in the 2026-09-26 table snapshot: the original STRBuff
@@ -31,11 +34,25 @@ internal static class CombatBuffAudit
     // lost when challenged), 8000002 圣剑英雄 end-of-turn damage outside the hit, 3081102 and 3081202 出牌数+1 card plays.
     // Not here, still not counted: 20000 无敌, 20001 格挡, 20002 坚固, 20004 闪身, 3002001 (next hit -10),
     // 5007502/5008202 (damage taken -1/-1) and 3080101/3080102 (no text). 1201302 (damage -1 from monsters beyond two
-    // panels) is modeled since 2026-11-14, 8000001 (damage taken -2) and 8000501 (ignores DEF) since 2026-11-15.
+    // panels) is modeled since 2026-11-14, 8000001 (damage taken -2) and 8000501 (ignores DEF) since 2026-11-15, and
+    // 3002001, 5007502, 5008202 and 3080101 since 2026-12-08 (3080102 neutral, its skill's text read that day).
     // 2026-11-14 (user-requested): 10460101 孔雀开屏 (copper peacock 1046's skill 104601), "ATK +2 and DEF +2 per stack more
     // than the peacock's while fighting it". The bonus is in the public totals the mod reads: in the 2026-11-14 logs a hero
     // with 14 stacks showed ATK 32 against the peacock at 6 stacks and 42 at 1 (+10 for five stacks), and the server's
     // damage equalled the model in all 9 hits with it shown.
+    // 2026-12-08 (user-requested), Hiro (character 307, the 2026-12-08 update): 3071101/3071301 从头开始 act at the start of
+    // her turn (a KO'd Hiro gets up, ATK and max HP +1 for good, 3071301 also marks every monster and lowers game progress);
+    // 3071402 不正确 (on a monster) and 3071202 (on a character) give Hiro ATK +2/+3 against the holder. In the logs of that day
+    // Hiro (base ATK 3) showed ATK 5 against a 3071402 monster, the server's total was 5 + die, and all three hits with
+    // 3071301 and 3071402 shown matched the model; 3071101 and 3071202 are the same rules by their text.
+    // 2026-12-08 (user-requested "모두 반영"), original text of the buff or of the skill, card or chip that grants it, checked
+    // against the archived and that day's logs with the server's damage: ATK/DEF/move only 1051201, 1240102, 1251102, 1270202
+    // (ATK by the target's marks, by its text; Hiro's conditional ATK was in the native range), 2103201 (Inspiration ATK +2;
+    // 6 hits by a holder exact), 3010102, 3011202, 3030101 (heal/ATK/DEF +1), 3051202, 3080102 (heal 2, next move +2),
+    // 5005301, 5008802, 5009801, 5009901, 10430101, 10651101; coins, counts or markers 1241101, 10651105, 2101001 (card 21010's 문제 학생, "is
+    // chased"); healing or damage outside the hit 1060101 (19 hits exact), 2000701 (the linked unit takes the same damage),
+    // 3020801, 10781102, 10781201 ("damage taken outside battle -3"); counterattack lock 2100901 (by its text; the advice reads
+    // the native Counter property); the summoned egg's 260002 (flavour text, 4 hits exact).
     internal static readonly HashSet<int> Neutral = new()
     {
         10004, 10005, 10007, 10008, 10011, 10013, 10014, 201002, 201102, 210102,
@@ -53,6 +70,10 @@ internal static class CombatBuffAudit
         1211201, 1240202, 1241201,
         20003, 1261301, 1301202, 1301203, 1301205, 1301207, 10750101, 5007503, 5009602, 8000002, 3081102, 3081202,
         10460101,
+        3071101, 3071202, 3071301, 3071402,
+        1051201, 1240102, 1251102, 1270202, 2103201, 3010102, 3011202, 3030101, 3051202, 3080102, 5005301, 5008802, 5009801,
+        5009901, 10430101, 10651101, 1241101, 10651105, 1060101, 2000701, 3020801, 10781102, 10781201, 2100901, 260002,
+        2101001,
     };
 
     internal static bool Counted(int id) => Modeled.Contains(id) || Neutral.Contains(id);

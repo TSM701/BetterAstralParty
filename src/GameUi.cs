@@ -935,9 +935,11 @@ internal static class GameUi
         // The same label later contains ATK + die. A total of 1..6 is not a roll.
         if (!CardKoMinimum.RevealedDie(attackerUi.Field("showPoint")!.Get<int>("selectedIndex"),
                 Visible(point), die, incomingBonus.Value.AttackDice.ZeroOnly)) return;
+        // The defender's dodge cards (user-decided 2026-12-08): the local defender's own, or rolled values the viewer may see.
+        var dodgeBonus = viewer == 1 || CardKoMinimum.SeesRolled(viewer, step) ? ServerFight.DodgeBonus(director) : 0;
         var input = new VisibleCombat(mapType, hp, atk.Field("minATK")!.Value<int>(), atk.Field("maxATK")!.Value<int>(),
             die, defenseMin, defenseMax, !fight.Field("dodgeNoAvailable")!.Value<bool>())
-            { Modifiers = incomingBonus.Value, Boost = boost };
+            { Modifiers = incomingBonus.Value with { DodgeBonus = dodgeBonus }, Boost = boost };
         if (_calculationInput != input)
         {
             _calculationInput = input;

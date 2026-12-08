@@ -93,6 +93,18 @@ static class PingPopupCheck
         bool missing = false;
         try { PingDetailsUi.LocalForTest(config, "Unknown"); } catch (KeyNotFoundException) { missing = true; }
         Check(missing, "Missing native enum does not fall back to a guessed number");
+        // Chip-acquired pings (2026-12-08): Chat 50004 around the sender's character name and the coloured chip name.
+        const string format = "{0}가 칩 {1} 획득", chip = "[color=#004DFF]복싱 글러브 - 초급[/color]";
+        Check(PingDetailsLayout.AcquiredRelic(format, "링링", "링링가 칩 " + chip + " 획득") == chip, "Acquired chip cut out around the sender's name");
+        Check(PingDetailsLayout.AcquiredRelic(format, "링", "링링가 칩 " + chip + " 획득") == null
+            && PingDetailsLayout.AcquiredRelic(format, "링링", "링링가 칩  획득") == null
+            && PingDetailsLayout.AcquiredRelic(format, "링링", "링링가 칩 " + chip) == null, "Another sender, an empty chip or another text is not an acquired chip");
+        Check(PingDetailsLayout.AcquiredRelic("{0} {1} {1}", "링링", "링링 a a") == null && PingDetailsLayout.AcquiredRelic("{0} {2}", "링링", "링링 a") == null,
+            "A format with no single chip slot is refused");
+        var acquired = new Dictionary<string, int> { ["링링가 칩 " + chip + " 획득"] = 3001 };
+        Check(PingDetailsLayout.Resolve(new(), new(), "링링가 칩 " + chip + " 획득", acquired) == (true, 3001)
+            && PingDetailsLayout.Resolve(new() { ["링링가 칩 " + chip + " 획득"] = 101 }, new(), "링링가 칩 " + chip + " 획득", acquired).Id == 0,
+            "An acquired chip ping opens its chip, and a card with the same text makes it ambiguous");
         Console.WriteLine("Public ping and enum fixtures passed: " + assertions);
     }
 }

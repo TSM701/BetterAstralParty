@@ -39,10 +39,11 @@ internal static class InputAttention
             var pve = room?.Call("IsPVE")?.Value<bool>() == true;
             var pending = running && participant && !replay && pve
                 ? RuntimeObject.StaticField(timerClass, "timerDict")?.Get<int>("Count") ?? 0 : 0;
-            // Native ActionDownTime deliberately skips campaign/map 10. Observe their
-            // actual local controls instead; do not create a timer or change game timeouts.
+            // Native ActionDownTime deliberately skips campaign/map 10 and, since the 2026-12-08 update, hero trial rooms
+            // (MapType 13, PvE by its GameMode group). Observe their actual local controls instead; do not create a timer
+            // or change game timeouts.
             if (running && participant && !replay && pve && pending == 0
-                && (room!.Call("IsCampaign")!.Value<bool>() || room.Get<int>("MapType") == 10))
+                && (room!.Call("IsCampaign")!.Value<bool>() || room.Get<int>("MapType") == 10 || room.Call("IsHeroTrial")!.Value<bool>()))
                 pending = UntimedInput(logic!) ? 1 : 0;
             var waiting = InputAttentionState.ShouldFlash(mode != "Off", Application.isFocused,
                 running, participant, replay, pve, pending);

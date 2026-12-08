@@ -2,27 +2,31 @@ using UnityEngine;
 
 namespace BetterAstralParty;
 
-// 상점 일괄 구매 / Shop Bulk Purchase. Design: draft D of artifacts/cc/shop-bulk-drafts v6 (user-chosen 2026-11-13, replacing
-// the five-chip row of 1.9.2-dev.3/dev.4, whose small chips and corner pick boxes read poorly in game), placed as draft I1 of v7
-// (user-chosen the same day): two buttons as wide as a goods card on the last two card columns of the Star Coin shop on the
-// shopping screen (ProductRecommendationPanel), in the panel's own space under the cards. 무료 일괄 수령 claims the free goods
-// at once, 일괄 구매 opens a cream basket card listing every buyable goods with a checkbox; each is gray while it has nothing
-// to act on. Presets (무료, 배지, 50% 이상 할인, 전부) are independent toggles that add or remove their own goods, a row ticks
-// itself, and only the card's 구매 spends Star Coins; the purchase then runs inside the card (each row's state, a bar, 중지; draft K
-// of v8) and the card returns to its pick state, the result shown in its footer for a moment. The card pops in and fades out (draft MB). Each purchase is the native buy button's own request, StoreLogic.RequestMallBuy(2, goodsId, 1, 0, 0)
-// (PurchaseWindow.OnBuyGoodsByToken for shop tab 2), sent one at a time after the previous reply; any failure stops the rest
-// and nothing is retried. The game's reply handler refreshes the shelf itself (refreshCurShelf).
-internal static class ShopBulkUi
+// 골라서 일괄 구매 / Pick & Buy All (상점 일괄 구매 / Shop Bulk Purchase until 2026-12-08, renamed by the user when the game
+// added its own Buy All). Design: draft D of artifacts/cc/shop-bulk-drafts v6 (user-chosen 2026-11-13). Since the 2026-12-08
+// game update the Star Coin shop is tab 2 of the exchange shop (StoreExchangePanel), whose own Buy All (btn_BuyAll) buys
+// everything at once; the user kept this feature for picking. Its two buttons are draft 가 of v9 (user-chosen 2026-12-08): two
+// tail-less bodies of the Buy All bubble stacked over it. 무료 일괄 수령 claims the free goods at once, 골라서 구매 opens a
+// cream basket card listing every buyable goods with a checkbox; each is gray while it has nothing to act on. Presets (무료, 배지,
+// 50% 이상 할인, 전부) are independent toggles that add or remove their own goods, a row ticks itself, and only the card's 구매
+// spends Star Coins; the purchase then runs inside the card (each row's state, a bar, 중지; draft K of v8) and the card returns
+// to its pick state, the result shown in its footer for a moment. The card pops in and fades out (draft MB). Each purchase is
+// the native buy button's own request, StoreLogic.RequestMallBuy(2, goodsId, 1, 0, 0) (PurchaseWindow.OnBuyGoodsByToken for
+// shop tab 2), sent one at a time after the previous reply; any failure stops the rest and nothing is retried. The game's reply
+// handler refreshes the shelf itself (refreshCurShelf).
+internal static class PickBuyAllUi
 {
-    internal const string Feature = "ShopBulkBuy";
+    internal const string Feature = "PickBuyAll";
     private const int StarShopTab = 2, StarCoin = 1, BadgeType = 17;
     private const int RewardTitle = 1008; // RewardWindow's common reward title (BagLogic's TryShowAsync(0, 1008), OnMohuClick)
-    // The panel draws its 1920 x 1080 design 1:1 at 1080p; offsets are from the panel art n21 (星币商店, at 1148, 141). Its
-    // right part (from the step at x 1395) reaches y 697, so the cards (columns at 1212, 1372, 1532, 1692, 136 wide, bottom
-    // 647) leave room for a 36-high row at 656 on the last two columns.
-    private const float RowDy = 515f, ShelfW = 136f, ShelfH = 36f, FreeDx = 384f, BulkDx = 544f, ButtonH = 44f;
-    // The basket card is centred on the goods grid (1520, 430).
-    private const float CardW = 630f, CardCx = 372f, CardCy = 289f, RowsTop = 116f, FooterH = 84f;
+    // Draft 가 (v9): the Buy All bubble's body (全部购买气泡, 220 x 67 with about 13 px corners, no tail) at 56 high, its left
+    // 3 right of btn_BuyAll's (1579, 738 on the panel's 1920 x 1080 design), the two 10 apart and the lower one 10 above it.
+    private const float BubbleW = 220f, BubbleH = 56f, BubbleDx = 3f, FreeDy = -132f, PickDy = -66f, BubbleR = 13f, ButtonH = 44f;
+    // The basket card is centred on the goods grid (list_ExchangeGoods).
+    private const float CardW = 630f, RowsTop = 116f, FooterH = 84f;
+    // The shop's own yellow tab (黄色小页签) and the Buy All bubble's done gray.
+    private static readonly Color BubbleYellow = new(1f, 196f / 255, 0f, 1f), BubbleGray = new(181f / 255, 181f / 255, 181f / 255, 1f);
+    private static readonly Color BubbleInk = new(40f / 255, 28f / 255, 20f / 255, 1f);
     private static readonly Color Yellow = new(1f, 201f / 255, 15f / 255, 1f), Green = new(122f / 255, 214f / 255, 54f / 255, 1f);
     private static readonly Color Gray = new(190f / 255, 186f / 255, 178f / 255, 1f), Rim = new(112f / 255, 112f / 255, 112f / 255, 1f);
     private static readonly Color Cream = new(1f, 251f / 255, 241f / 255, 1f), Tan = new(200f / 255, 186f / 255, 150f / 255, 1f);
@@ -82,26 +86,29 @@ internal static class ShopBulkUi
         internal bool Hit(IntPtr pointer) => Root.Pointer == pointer && Root.Get<bool>("visible");
     }
 
-    // Draft I1: a button as wide as a goods card on a card column, with the card's corners and drop shadow, so it reads as
-    // part of the shelf. The label is the shop title's face, shrunk to fit.
-    private sealed class ShelfButton
+    // Draft 가: a flat body of the Buy All bubble, dark text on green or yellow, white on gray while it has nothing to act on.
+    // The label is the Buy All button's own face (its 购买完成 text), shrunk to fit.
+    private sealed class Bubble
     {
         internal readonly RuntimeObject Root, Body, Label;
-        internal ShelfButton(RuntimeObject parent)
+        internal Bubble(RuntimeObject parent)
         {
-            Root = NativeUi.Component(parent, ShelfW + 3f, ShelfH + 4f);
+            Root = NativeUi.Component(parent, BubbleW, BubbleH);
             Root.Set("opaque", true); // the hit area; presses are read from the hit path, no listener is added
             Root.Call("SetPivot", 0.5f, 0.5f, false);
-            SmoothShape.Create(Root, 3f, 4f, ShelfW, ShelfH, Shadow, 10f, 10f, 10f, 10f);
-            Body = SmoothShape.Create(Root, 0f, 0f, ShelfW, ShelfH, Yellow, 10f, 10f, 10f, 10f, 3f, Color.black);
-            Label = NativeUi.Label(Root, "", 5f, 1f, ShelfW - 10f, ShelfH, 18);
+            Body = SmoothShape.Create(Root, 0f, 0f, BubbleW, BubbleH, BubbleYellow, BubbleR, BubbleR, BubbleR, BubbleR);
+            Label = NativeUi.Label(Root, "", 12f, 0f, BubbleW - 24f, BubbleH, 28);
             Face(Label);
+            var format = Label.Get("textFormat")!;
+            format.SetField("size", 28);
+            Label.Set("textFormat", format);
             Label.Set("align", 1); Label.Set("verticalAlign", 1); Label.Set("singleLine", true); Label.Set("autoSize", 3);
         }
-        internal void Show(string text, Color fill)
+        internal void Show(string text, Color fill, Color ink)
         {
             SmoothShape.Fill(Body, fill);
             if (Label.Get("text")?.String() != text) Label.Set("text", text);
+            Label.Set("color", ink);
             if (!Root.Get<bool>("visible")) Root.Set("visible", true);
         }
         internal bool Hit(IntPtr pointer) => Root.Pointer == pointer;
@@ -140,7 +147,7 @@ internal static class ShopBulkUi
     private static RuntimeObject? _ui, _layer, _face;
     private static RuntimeObject? _dim, _card, _close, _sumCount, _sumCoin, _sumAmount, _held, _heldCoin, _cardBar, _cardBarFill;
     private static Sticker? _buy, _cancel;
-    private static ShelfButton? _free, _bulk;
+    private static Bubble? _free, _bulk;
     private static Batch? _batch, _cardBatch;
     private static CardMode _mode;
     private static int _coins;
@@ -155,7 +162,7 @@ internal static class ShopBulkUi
         // The OFF path's cleanup is inside the breaker too: its failure stops only this feature, never the shared UI.
         try
         {
-            if (!Plugin.ShopBulkBuy.Value) { Clear(); return; }
+            if (!Plugin.PickBuyAll.Value) { Clear(); return; }
             Update();
         }
         catch (Exception ex) { Compatibility.Block(Feature, ex, Clear); }
@@ -167,13 +174,15 @@ internal static class ShopBulkUi
         if (_ui == null && Time.unscaledTime < _scanAt) return;
         _scanAt = Time.unscaledTime + 0.25f;
         var root = GameUi.Root;
+        // The exchange shop (UIPanelType 304) becomes currentPanel when it opens (UIManager.ShowPanel); one instance serves every
+        // tab, so only its tab 2 (the Star Coin shop, the one its Buy All shows on) counts.
         var panel = root == null || PvpSafety.Suspended ? null
             : RuntimeObject.StaticField(RuntimeObject.FindClass("UI", "UIManager"), "_inst")?.Get("currentPanel");
-        var ui = panel?.TypeName == "ProductRecommendationPanel" ? panel.Get("ui") : null;
-        var list = ui?.Field("com_Goods")?.Field("list_Goods");
-        var art = ui?.Call("GetChild", "n21");
-        if (ui == null || art == null || list == null) { Clear(); return; }
-        if (_ui?.Pointer != ui.Pointer || _layer == null || _layer.Get<bool>("isDisposed")) { Clear(); Create(ui); }
+        var ui = panel?.TypeName == "StoreExchangePanel" && panel.Field("curShopData")?.Field<int>("tabType") == StarShopTab ? panel.Get("ui") : null;
+        var list = ui?.Field("list_ExchangeGoods");
+        var anchor = ui?.Field("btn_BuyAll");
+        if (ui == null || anchor == null || list == null) { Clear(); return; }
+        if (_ui?.Pointer != ui.Pointer || _layer == null || _layer.Get<bool>("isDisposed")) { Clear(); Create(ui, anchor); }
         var logic = RuntimeObject.StaticField(RuntimeObject.FindClass("GameLogic", "GameLogicManager"), "_inst")!;
         // The list away while the shop panel stays (2026-11-13 review): hidden, and a running purchase only collects its reply
         // and waits, so it goes on when the list returns. Leaving the panel ends it.
@@ -182,20 +191,20 @@ internal static class ShopBulkUi
         if (!shown) { Run(logic, true); _down = IntPtr.Zero; CloseCard(); return; }
         if (Time.unscaledTime >= _readAt) Read(panel!, logic);
         // A native window on top (the purchase window or the guide) or the mod settings pause everything here. It ends a pick;
-        // a purchase keeps its card and only waits. The game's reward window, which each purchase opens or adds to
-        // (BagLogic.OnBagItemChangeS2CServerCallBack -> RewardWindow.ShowReward), neither pauses a purchase nor closes the card,
-        // and while our purchases run its queued rewards join the one on screen (user-requested 2026-11-13: every item showed its
-        // own window, and the next purchase waited until it was closed). Presses still wait under it.
+        // a purchase keeps its card and only waits. The game's reward window, which each purchase's reward opens
+        // (BagLogic.ScheduleRewardPresentation -> RewardWindow.ShowReward), neither pauses a purchase nor closes the card, and
+        // while our purchases run the rewards waiting behind it join the one on screen (user-requested 2026-11-13, kept
+        // 2026-12-08: every item showed its own window, and the next waited until it was closed). Presses still wait under it.
         // The window holding the keys, not GRoot's top window: the SystemTipsWindow overlay stays on GRoot for the session once a
         // tip has shown, and paused every purchase after it (2026-11-14, see GameUi.FocusWindow).
         var top = GameUi.FocusWindow();
         var blocked = ModUi.IsOpen || top != null || root!.Get<bool>("hasModalWindow") || root.Get<bool>("modalWaiting");
         var reward = top?.TypeName == "RewardWindow" && !ModUi.IsOpen && !root!.Get<bool>("modalWaiting");
-        if (reward && Time.unscaledTime < _mergeUntil) MergeRewards(top!);
+        if (reward && Time.unscaledTime < _mergeUntil) MergeRewards(logic, top!);
         var halted = blocked && !reward;
         Run(logic, halted);
         if (halted && _mode == CardMode.Pick) CloseCard();
-        Layout(art, blocked);
+        Layout(anchor, list, blocked);
         if (blocked) _down = IntPtr.Zero;
         else HandleInput();
     }
@@ -217,7 +226,7 @@ internal static class ShopBulkUi
             {
                 Id = g.Field<int>("goodsId"), Price = g.Get<int>("SalePrice"), Original = g.Result<int>("GetOriginalPrice"),
                 Badge = item?.Get<int>("ItemType") == BadgeType, Name = g.Call("GetName")?.String() ?? "",
-                Icon = item?.Get("ShowIcon")?.String() ?? "" // the goods cell's own loader_Goods url (UIProductRecommendation_Button_GoodsItem.InitData)
+                Icon = item?.Get("ShowIcon")?.String() ?? "" // the goods cell's own loader_Goods url (UIButton_GoodsItem_Store.InitData)
             });
         }
         Chosen.RemoveWhere(id => Shelf.All(g => g.Id != id));
@@ -302,14 +311,42 @@ internal static class ShopBulkUi
         Plugin.Diagnostics.Write(FormattableString.Invariant($"shopBulk.done outcome={outcome}; bought={batch.Done}; count={batch.Count}; spent={batch.Spent}"));
     }
 
+    // Since the 2026-12-08 update BagLogic.ScheduleRewardPresentation queues each purchase's BagItemChangeS2C in
+    // _pendingRewardPresentations and presents one at a time: ShowReward, then ApplyBagItemChange, then it waits for the window to
+    // close. So a purchase's bag change (its Star Coins too) waits behind the window on screen. Those waiting are taken out in
+    // order, handed to the window's ShowReward, which queues their items as one list in rewardsDataDic[0].showQueue while it
+    // shows, and applied with the game's own ApplyBagItemChange. An entry the game would not show (an auto-transform in Item2 or
+    // a hidden change, Item3 false) and everything behind it stay for the game.
+    private static void TakeQueued(RuntimeObject logic, RuntimeObject window)
+    {
+        var bag = logic.Get("bag");
+        var pending = bag?.Field("_pendingRewardPresentations");
+        if (bag == null || pending == null) return;
+        var taken = 0;
+        while (pending.Get<int>("Count") > 0)
+        {
+            var next = pending.Call("Peek")!;
+            var change = next.Field("Item1");
+            if (change == null || next.Field("Item2") != null || !next.Field<bool>("Item3")) break;
+            // The first one-argument ShowReward is the BagItemChangeS2C one (pinned by field-buffs); the argument check
+            // throws before any call if not, and nothing has left the queue yet.
+            window.Call("ShowReward", change);
+            pending.Call("Dequeue");
+            bag.Call("ApplyBagItemChange", change);
+            taken++;
+        }
+        if (taken > 0) Plugin.Diagnostics.Write(FormattableString.Invariant($"shopBulk.rewardTake presentations={taken}"));
+    }
+
     // The reward window keeps each purchase's items as one list in rewardsDataDic[0].showQueue and shows the next one per press
     // on it (ShowCommonReward). The lists queued behind the one on screen are folded into it, which ShowCommonReward then
     // redraws, so a bulk purchase ends on one window with every item. A failure stops only the folding for the session.
-    private static void MergeRewards(RuntimeObject window)
+    private static void MergeRewards(RuntimeObject logic, RuntimeObject window)
     {
         if (_mergeOff || !window.Get<bool>("isShowing")) return;
         try
         {
+            TakeQueued(logic, window);
             var data = window.Field("rewardsDataDic")?.Call("get_Item", 0); // type 0, the common rewards
             var queue = data?.Field("showQueue");
             var shown = data?.Field("itemList");
@@ -327,13 +364,14 @@ internal static class ShopBulkUi
 
     private static string Words(string korean, string english) => ModText.Korean ? korean : english;
 
-    private static void Create(RuntimeObject ui)
+    private static void Create(RuntimeObject ui, RuntimeObject anchor)
     {
         _ui = ui;
-        _face = ui.Field("com_Goods")?.Field("txt_Title"); // "스타 코인 상점"
+        // The Buy All button's own text (n8, "购买完成" once everything is bought), or the panel's refresh time.
+        _face = anchor.Call("GetChild", "n8") ?? ui.Field("txt_RefreshTime");
         _layer = NativeUi.Component(ui, 1920f, 1080f);
-        _free = new ShelfButton(_layer);
-        _bulk = new ShelfButton(_layer);
+        _free = new Bubble(_layer);
+        _bulk = new Bubble(_layer);
         Plugin.Diagnostics.Write("shopBulk.show");
     }
 
@@ -346,21 +384,23 @@ internal static class ShopBulkUi
         return label;
     }
 
-    // The shop title's face for the buttons and the card title (the template face read thin and small in game, 1.9.2-dev.5),
-    // without its letter spacing: the title's negative spacing suits its 40-size text and made letters overlap at button
-    // sizes (dev.7, 2026-11-13).
+    // The shop's own face for the buttons and the card title (the template face read thin and small in game, 1.9.2-dev.5), in
+    // dark ink without letter spacing, outline or shadow: negative spacing made letters overlap at button sizes (dev.7,
+    // 2026-11-13), and the buttons sit on light fills.
     private static void Face(RuntimeObject label)
     {
         if (_face == null || _face.Get<bool>("isDisposed")) return;
         NativeUi.CopyTextFormat(label, _face);
         var format = label.Get("textFormat")!;
-        format.SetField("letterSpacing", 0);
+        format.SetField("letterSpacing", 0); format.SetField("outline", 0f); format.SetField("shadowOffset", Vector2.zero);
+        format.SetField("color", BubbleInk);
         label.Set("textFormat", format);
     }
 
+    // The Star Coin icon of the Common package (the exchange shop's own goods show theirs through loaders).
     private static RuntimeObject Coin(RuntimeObject parent, float size)
     {
-        var coin = NativeUi.Create("ProductRecommendation", "星币") ?? throw new TypeLoadException("ProductRecommendation/星币 unavailable");
+        var coin = NativeUi.Create("Common", "星币") ?? throw new TypeLoadException("Common/星币 unavailable");
         var scale = size / Math.Max(coin.Get<float>("width"), 1f);
         coin.Call("SetScale", scale, scale);
         coin.Set("touchable", false);
@@ -388,18 +428,17 @@ internal static class ShopBulkUi
         if (Math.Abs(item.Get<float>("alpha") - alpha) > 0.001f) item.Set("alpha", alpha);
     }
 
-    private static void Layout(RuntimeObject art, bool blocked)
+    private static void Layout(RuntimeObject anchor, RuntimeObject list, bool blocked)
     {
-        var ax = art.Get<float>("x"); var ay = art.Get<float>("y");
-        var y0 = ay + RowDy;
+        var bx = anchor.Get<float>("x") + BubbleDx; var by = anchor.Get<float>("y");
         var hover = blocked ? IntPtr.Zero : Hover();
         // The two buttons always stay (user-decided 2026-11-14); while a claim or purchase runs they only stop answering. A button
         // with nothing to act on is gray, without a count (user-decided 2026-11-13).
-        _free!.Root.Call("SetXY", ax + FreeDx, y0);
-        _bulk!.Root.Call("SetXY", ax + BulkDx, y0);
+        _free!.Root.Call("SetXY", bx, by + FreeDy);
+        _bulk!.Root.Call("SetXY", bx, by + PickDy);
         var free = Shelf.Any(g => g.Free);
-        _free.Show(Words("무료 일괄 수령", "Claim All Free"), free ? Green : Gray);
-        _bulk.Show(Words("일괄 구매", "Bulk Buy"), Shelf.Count > 0 ? Yellow : Gray);
+        _free.Show(Words("무료 일괄 수령", "Claim All Free"), free ? Green : BubbleGray, free ? BubbleInk : Color.white);
+        _bulk.Show(Words("골라서 구매", "Pick & Buy"), Shelf.Count > 0 ? BubbleYellow : BubbleGray, Shelf.Count > 0 ? BubbleInk : Color.white);
         Feel(_free.Root, hover, free && _batch == null && _card == null);
         Feel(_bulk.Root, hover, Shelf.Count > 0 && _batch == null && _card == null);
         if (_card == null) return;
@@ -420,7 +459,8 @@ internal static class ShopBulkUi
         // that stay. A purchase keeps the rows it started with.
         if (_mode == CardMode.Pick && _closingAt < 0f && Ids() != _cardIds) { OpenCard(false); if (_card == null) return; }
         var h = _card.Get<float>("height");
-        _card.Call("SetXY", ax + CardCx - CardW / 2, Math.Max(ay + 8f, ay + CardCy - h / 2));
+        var cx = list.Get<float>("x") + list.Get<float>("width") / 2; var cy = list.Get<float>("y") + list.Get<float>("height") / 2;
+        _card.Call("SetXY", cx - CardW / 2, Math.Max(8f, cy - h / 2));
         var pick = _mode == CardMode.Pick;
         var batch = _cardBatch;
         foreach (var row in Rows)
@@ -567,7 +607,7 @@ internal static class ShopBulkUi
         SmoothShape.Create(_card, 0f, 0f, CardW, h, Cream, 22f, 22f, 22f, 22f, 4f, Color.black);
         var title = NativeUi.Label(_card, "", 26f, 12f, 320f, 46f, 30);
         Face(title);
-        title.Set("text", Words("일괄 구매", "Bulk Buy")); title.Set("align", 0); title.Set("verticalAlign", 1);
+        title.Set("text", Words("골라서 구매", "Pick & Buy")); title.Set("align", 0); title.Set("verticalAlign", 1);
         _close = NativeUi.Component(_card, 36f, 36f);
         _close.Set("opaque", true); _close.Call("SetXY", CardW - 54f, 16f); _close.Call("SetPivot", 0.5f, 0.5f, false);
         SmoothShape.Create(_close, 0f, 0f, 36f, 36f, Color.white, 18f, 18f, 18f, 18f, 3f, Color.black);

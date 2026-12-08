@@ -16,10 +16,11 @@ internal static class PingDetailsLayout
             Math.Clamp(y - h / 2, 16, Math.Max(16, height - h - 16)), scale);
     }
 
-    internal static (bool Relic, int Id) Resolve(Dictionary<string, int> cards, Dictionary<string, int> relics, string text)
+    internal static (bool Relic, int Id) Resolve(Dictionary<string, int> cards, Dictionary<string, int> relics, string text,
+        Dictionary<string, int>? acquired = null)
     {
         var card = cards.TryGetValue(text, out var cardId);
-        var relic = relics.TryGetValue(text, out var relicId);
+        var relic = relics.TryGetValue(text, out var relicId) || acquired != null && acquired.TryGetValue(text, out relicId);
         // Exact native messages only; even cross-kind name collisions must not guess an item.
         return card == relic ? default : relic ? (true, relicId) : (false, cardId);
     }
@@ -30,6 +31,22 @@ internal static class PingDetailsLayout
         // 0 marks ambiguous labels. Never pick an arbitrary card with the same translated name.
         if (map.TryGetValue(text, out var old) && old != id) map[text] = 0;
         else map[text] = id;
+    }
+
+    // The coloured chip name in a chip-acquired ping, the text the game formats from its message ({0} the character, {1} the
+    // chip) and the sender's character name; null unless the text is exactly that format around one chip.
+    internal static string? AcquiredRelic(string format, string name, string text)
+    {
+        const string mark = "\u0001";
+        string around;
+        try { around = string.Format(format, name, mark); }
+        catch (FormatException) { return null; }
+        var at = around.IndexOf(mark, StringComparison.Ordinal);
+        if (at < 0 || around.IndexOf(mark, at + 1, StringComparison.Ordinal) >= 0) return null;
+        var head = around[..at];
+        var tail = around[(at + 1)..];
+        return text.Length > head.Length + tail.Length && text.StartsWith(head, StringComparison.Ordinal)
+            && text.EndsWith(tail, StringComparison.Ordinal) ? text[head.Length..^tail.Length] : null;
     }
 
     internal static bool TryCardMessage(string text, int messageType, out int id)

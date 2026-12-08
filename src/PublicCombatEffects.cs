@@ -89,6 +89,16 @@ internal static class PublicCombatEffects
                 // the ATK already in the native total). No table holds the 2. 2026-11-15: a held one took 0 where the
                 // model said 1 and 2, and 5 hits by a holder matched without it.
                 8000001 => -2,
+                // Chips whose shown buff is their condition met (STRRelic; any ATK is in the native totals): 숫돌 50082 "HP at
+                // most 50 %: ATK +4, damage taken -1", 거대한 징 50070 "after an active skill, everyone within 4 panels: ATK +1,
+                // damage taken -1", 적응형 코어 50075 "Mind 3 or less: damage taken -1". The chip's BuffId is its own carrier.
+                5008202 => Parameter("Relic", 50082, 3, 5, 5008201),
+                5007002 => Parameter("Relic", 50070, 3, 4, 5007001),
+                5007502 => Parameter("Relic", 50075, 1, 6, 5007501),
+                // News event 30020 모두 평등하게: "every player's HP becomes 1, next damage taken -10 (once)".
+                3002001 => Parameter("Event", 30020, 1, 2, id),
+                // Meal Shield (STRBuff 6020102): "damage taken -3, gone after one hit". No table names the buff or holds the 3.
+                6020102 => -3,
                 // Includes stat-only/unrelated buffs; this is not a coverage assertion.
                 _ => 0
             };
@@ -108,13 +118,34 @@ internal static class PublicCombatEffects
             // a shield magnitude or a character ID.
         }
         // The attacker's own shown effects (dodge locks, extra attacks, conditional ATK) can change this hit too.
-        var sourceBuffs = new HashSet<int>();
+        var sourceBuffs = new Dictionary<int, int>();
         if (!AddUnknown(source, unknown, sourceBuffs)) return null;
+        // Damage the attacker deals in a dice hit: skill 30802's battle-card branch (3080101, "ATK +2, damage dealt +1 for 1 turn";
+        // the four 2026-12-08 hits by a holder each took the model's figure + 1) and Dessert Banner (chip 50102, 5010201: "damage
+        // dealt +1 per stack"). Their ATK is in the native totals. Kept apart from Bonus, which a Let Go release also takes.
+        var dealtBonus = 0;
+        foreach (var (id, stacks) in sourceBuffs)
+        {
+            int? dealt = id switch
+            {
+                3080101 => Parameter("Skill", 30802, 2, 5, id, 2),
+                5010201 => Parameter("Relic", 50102, 3, 4, id) * stacks,
+                _ => 0
+            };
+            if (dealt == null)
+            {
+                Plugin.Diagnostics.State("combatEffects.schema." + role, "source:" + id);
+                return null;
+            }
+            if (dealt == 0) continue;
+            dealtBonus = checked(dealtBonus + dealt.Value);
+            evidence?.Add($"source:{id}:dealt={dealt.Value}");
+        }
         if (evidence != null)
         {
             Plugin.Diagnostics.State("combatEffects." + role, string.Join(",", evidence));
             Plugin.Diagnostics.State("combatEffects.resolver." + role,
-                $"additive-before-cap; adjustment={adjustment}; cap={damageCap}; immune={immune}; single-hit");
+                $"additive-before-cap; adjustment={adjustment}; dealt={dealtBonus}; cap={damageCap}; immune={immune}; single-hit");
             Plugin.Diagnostics.State("combatEffects.unknown." + role, string.Join(",", unknown));
         }
         // RoomPlayer selects the native passive list (including monster passives).
@@ -149,9 +180,11 @@ internal static class PublicCombatEffects
                 Plugin.Diagnostics.State("combatEffects.source." + role,
                     $"passives={string.Join(",", ids!)}; targetType={player?.Get("characterType")?.Value<int>()}; minimumHP={minimumHp}; onHitBonus={onHitBonus}");
         }
+        // LockHP is public: UICom_AttrInfo.ShowAttrInfo shows it on the target's plate (isLockHp, 不受伤害).
+        var locked = player!.Get("Property")?.Field("LockHP")?.Field("property")?.Get<int>("Value") == 1;
         var result = new HitModifiers(adjustment, damageCap, immune)
-            { ShushuShield = applied.Contains(1071101), MinimumHp = minimumHp, OnHitBonus = onHitBonus, Unknown = Unknown(unknown),
-                IgnoreDefense = sourceBuffs.Contains(IgnoreDefenseBuff) };
+            { ShushuShield = applied.Contains(1071101), MinimumHp = minimumHp, OnHitBonus = onHitBonus, DealtBonus = dealtBonus, Unknown = Unknown(unknown),
+                IgnoreDefense = sourceBuffs.ContainsKey(IgnoreDefenseBuff), HpLocked = locked };
         result = ApplyDice(result, player!, source, applied, mind, precision, role);
         return result.Valid ? result : null;
     }
@@ -261,8 +294,9 @@ internal static class PublicCombatEffects
     internal static (int Min, int Max) Defense(int min, int max, int stat, bool ignored) =>
         ignored ? (0, Math.Max(0, max - Math.Max(0, stat))) : (min, max);
 
-    // Same public lists as the target's (Item1 buffs, Item2 property effects); delayed buffs are not active yet.
-    private static bool AddUnknown(RuntimeObject? actor, SortedSet<int> unknown, HashSet<int>? seen = null)
+    // Same public lists as the target's (Item1 buffs, Item2 property effects); delayed buffs are not active yet. seen gets each
+    // ID once with its shown count (Progress; 0 for a property effect).
+    private static bool AddUnknown(RuntimeObject? actor, SortedSet<int> unknown, Dictionary<int, int>? seen = null)
     {
         var shown = actor?.Get("buffContainer")?.Call("GetShowBuffs", actor, false);
         if (shown == null) return true;
@@ -276,7 +310,9 @@ internal static class PublicCombatEffects
                 var item = items!.Call("get_Item", i)!;
                 if (list == 0 && item.Get<int>("DelayRound") > 0) continue;
                 var id = list == 0 ? item.Get<int>("BuffId") : item.Field("buffId")!.Value<int>();
-                seen?.Add(id);
+                var stacks = list == 0 ? item.Get<int>("Progress") : 0;
+                if (stacks is < 0 or > 10000) return false;
+                seen?.TryAdd(id, stacks);
                 if (!CombatBuffAudit.Counted(id)) unknown.Add(id);
             }
         }
@@ -344,5 +380,12 @@ internal static class PublicCombatEffects
         }
         var bonus = parameters.Call("get_Item", index)!.Value<int>();
         return bonus is >= -100 and <= 100 ? bonus : null;
+    }
+
+    // A card's EffectType in the active Card table (the CardInfoConfigure the native CardLogic.cardActions hold), or null.
+    internal static int? CardEffect(int id)
+    {
+        var table = RuntimeObject.StaticCall(RuntimeObject.FindClass("", "StaticConfigure"), "get_Card")?.Get("InfoDict");
+        return table?.Call("ContainsKey", id)?.Value<bool>() == true ? table.Call("get_Item", id)!.Get<int>("EffectType") : null;
     }
 }

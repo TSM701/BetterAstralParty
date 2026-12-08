@@ -7,6 +7,9 @@ internal static class PingDetailsUi
 {
     private static readonly Dictionary<string, int> Pings = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, int> RelicPings = new(StringComparer.Ordinal);
+    // Chip-acquired pings (2026-12-08): coloured chip name to ID, and the displayed acquired messages to their chip.
+    private static readonly Dictionary<string, int> RelicNames = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, int> AcquiredPings = new(StringComparer.Ordinal);
     private static readonly Dictionary<IntPtr, RuntimeObject> PingTargets = new();
     private static readonly HashSet<IntPtr> LiveTargets = new();
     private static readonly List<IntPtr> StaleTargets = new();
@@ -14,7 +17,7 @@ internal static class PingDetailsUi
     private static RuntimeObject? _relicLoad;
     private static bool _relicBound;
     private static (int Id, bool Relic, Vector2 Anchor)? _pending;
-    private static IntPtr _helperClass, _commonClass, _logicClass, _configClass, _relicMessageClass, _settingsClass;
+    private static IntPtr _helperClass, _commonClass, _logicClass, _configClass, _relicMessageClass, _settingsClass, _characterClass;
     private static IntPtr _room, _table, _relicTable, _pressed;
     private static NativeUi.Surface? _relicBackground;
     private static string _pressedText = "";
@@ -95,7 +98,7 @@ internal static class PingDetailsUi
         {
             if (ping != null && _pressed == ping.Pointer && _pressedText == pingText && LoadIndex())
             {
-                var (relic, id) = PingDetailsLayout.Resolve(Pings, RelicPings, pingText);
+                var (relic, id) = PingDetailsLayout.Resolve(Pings, RelicPings, pingText, AcquiredPings);
                 if (id > 0)
                 {
                     if ((_pinned && _shownId == id && _shownRelic == relic)
@@ -158,7 +161,7 @@ internal static class PingDetailsUi
                 var item = list.Call("GetChildAt", i)!;
                 if (item.TypeName != "UIExpression_Com_ChatItem" || !GameUi.Visible(item)) continue;
                 var title = item.Field("title")!;
-                if (PingDetailsLayout.Resolve(Pings, RelicPings, title.Get("text")?.String() ?? "").Id <= 0) continue;
+                if (PingDetailsLayout.Resolve(Pings, RelicPings, title.Get("text")?.String() ?? "", AcquiredPings).Id <= 0) continue;
                 live.Add(item.Pointer);
                 if (!PingTargets.TryGetValue(item.Pointer, out var target) || target.Get<bool>("isDisposed"))
                 {
@@ -189,18 +192,51 @@ internal static class PingDetailsUi
             _commonClass = RuntimeObject.FindClass("UI", "CommonUIManager");
             _relicMessageClass = RuntimeObject.FindClass("GameLogic", "BattleRelicMessage");
             _settingsClass = RuntimeObject.FindClass("Core", "GameSettings");
+            _characterClass = RuntimeObject.FindClass("", "CharacterHandle");
         }
         var table = RuntimeObject.StaticCall(_configClass, "get_Card")?.Get("InfoDict");
         if (table == null || table.Get<int>("Count") == 0) return false;
         var relicTable = RuntimeObject.StaticCall(_configClass, "get_Relic")?.Get("InfoDict");
         var language = RuntimeObject.StaticField(_settingsClass, "languageType")!.Value<int>();
         IndexCardPings(table);
-        if (_table == table.Pointer && _relicTable == (relicTable?.Pointer ?? IntPtr.Zero) && _language == language) return true;
-        RelicPings.Clear();
-        if (relicTable != null) Index(RelicPings, relicTable, _relicMessageClass, "GetRelicMsg");
-        _table = table.Pointer; _relicTable = relicTable?.Pointer ?? IntPtr.Zero; _language = language;
-        Plugin.Logger.LogInfo($"[핑 확대] 카드 {Pings.Count}개·칩 {RelicPings.Count}개 연결됨");
+        if (_table != table.Pointer || _relicTable != (relicTable?.Pointer ?? IntPtr.Zero) || _language != language)
+        {
+            RelicPings.Clear();
+            RelicNames.Clear();
+            if (relicTable != null)
+            {
+                Index(RelicPings, relicTable, _relicMessageClass, "GetRelicMsg");
+                Index(RelicNames, relicTable, _relicMessageClass, "GetColoredRelicName");
+            }
+            _table = table.Pointer; _relicTable = relicTable?.Pointer ?? IntPtr.Zero; _language = language;
+            Plugin.Logger.LogInfo($"[핑 확대] 카드 {Pings.Count}개·칩 {RelicPings.Count}개 연결됨");
+        }
+        IndexAcquiredPings();
         return true;
+    }
+
+    // BattleRelicAcquiredMessage (2026-12-08) keeps no chip ID: its text is Chat string 50004 formatted with the sender's
+    // character name and GetColoredRelicName(chip). The same name rebuilds the text around the chip, whose coloured name
+    // gives the ID; any other text is left out. Runs after IndexCardPings, which bounds the history.
+    private static void IndexAcquiredPings()
+    {
+        AcquiredPings.Clear();
+        var messages = _pingWindow?.Field("_messages");
+        if (messages == null || RelicNames.Count == 0) return;
+        string? format = null;
+        for (int i = 0, count = messages.Get<int>("Count"); i < count; i++)
+        {
+            var message = messages.Call("get_Item", i);
+            if (message?.TypeName != "BattleRelicAcquiredMessage") continue;
+            var sender = message.Field("Sender");
+            var character = sender?.Field("player")?.Field("characterConfig");
+            if (character == null) continue;
+            format ??= RuntimeObject.StaticCall(_helperClass, "GetLocal", 50004, RuntimeObject.EnumValue("UI", "UIStringType", "Chat"))?.String() ?? "";
+            var name = RuntimeObject.StaticCall(_characterClass, "GetCharacterName", character.Field<int>("Id"), sender!.Get<int>("characterType"))?.String() ?? "";
+            var text = message.Field("shortInfo")?.String() ?? "";
+            if (PingDetailsLayout.AcquiredRelic(format, name, text) is { } chip && RelicNames.TryGetValue(chip, out var id))
+                PingDetailsLayout.AddUnique(AcquiredPings, text, id);
+        }
     }
 
     private static void IndexCardPings(RuntimeObject table)

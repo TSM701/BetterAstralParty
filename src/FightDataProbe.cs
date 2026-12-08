@@ -52,7 +52,7 @@ internal static class FightDataProbe
         // Only the shown fight's players, as ServerFight checks.
         if (director == null || attackerInfo.Get<long>("PlayerId") != director.Field("attackerId")!.Value<long>()
             || defenderInfo.Get<long>("PlayerId") != director.Field("defendeId")!.Value<long>()) return;
-        var line = $"fightData.hidden attacker={Hidden(director.Field("_attackerData"))}; defender={Hidden(director.Field("_defenderData"))}";
+        var line = $"fightData.hidden attacker={Hidden(director.Field("_attackerData"))}; defender={Hidden(director.Field("_defenderData"))}; dodgeValue={director.Field("defendDiceResult")!.Value<int>()}";
         Plugin.Diagnostics.Write(++_lines == MaxLines ? line + "; cap reached" : line);
     }
 
@@ -83,6 +83,8 @@ internal static class FightDataProbe
         for (int i = 0, count = rolled?.Get<int>("Count") ?? 0; i < count; i++) bonus.Add(rolled!.Call("get_Item", i)!.Get<int>("CardBonus"));
         return $"atk={role.Get<int>("Atk")}; def={role.Get<int>("Def")}; point={role.Get<int>("Point")}; atkRange={role.Get<int>("MinAtk")}~{role.Get<int>("MaxAtk")}; "
             + $"defRange={role.Get<int>("MinDef")}~{role.Get<int>("MaxDef")}; init={role.Get<int>("InitAtk")}/{role.Get<int>("InitDef")}; "
-            + $"used={role.Get("UseCards")?.Get<int>("Count") ?? 0}; bonus={string.Join("+", bonus)}; dodge={role.Get<bool>("Dodge")}; incHp={role.Get<int>("IncHp")}";
+            + $"used={role.Get("UseCards")?.Get<int>("Count") ?? 0}; bonus={string.Join("+", bonus)}; dodge={role.Get<bool>("Dodge")}; incHp={role.Get<int>("IncHp")}; "
+            // The 2026-12-08 dodge bonus (DodgePoint) and the dodge cards' (EffectType 9) share of it, to see when it is sent.
+            + $"dodgePoint={role.Get<int>("DodgePoint")}; dodgeCard={ServerFight.DodgeCardBonus(role)}";
     }
 }

@@ -11,7 +11,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string Guid = "kr.betterastralparty.mod";
     public const string Name = "BetterAstralParty";
-    public const string Version = "2026.12.1-dev.6";
+    public const string Version = "2026.12.2-dev.9";
     public const int InstallBundleProtocol = 1;
     public const string UpdateProtocol = "5";
     public const string SettingsSchema = "1";
@@ -30,13 +30,14 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<bool> CustomFrameOn { get; private set; } = null!;
     internal static ConfigEntry<int> CustomFrame { get; private set; } = null!;
     internal static ConfigEntry<bool> SendAllLikes { get; private set; } = null!;
-    internal static ConfigEntry<bool> ShopBulkBuy { get; private set; } = null!;
+    internal static ConfigEntry<bool> PickBuyAll { get; private set; } = null!;
     internal static ConfigEntry<bool> ReceivedLikes { get; private set; } = null!;
     internal static ConfigEntry<bool> PrepSkillInfo { get; private set; } = null!;
     internal static ConfigEntry<bool> PlayerTab { get; private set; } = null!;
     internal static ConfigEntry<bool> PlayerTabHand { get; private set; } = null!;
     internal static ConfigEntry<bool> PlayerTabRole { get; private set; } = null!;
     internal static ConfigEntry<bool> PlayerTabSkill { get; private set; } = null!;
+    internal static ConfigEntry<bool> BotMarker { get; private set; } = null!;
     internal static ConfigEntry<bool> CharacterRoles { get; private set; } = null!;
     internal static ConfigEntry<bool> IndicatorFade { get; private set; } = null!;
     internal static ConfigEntry<bool> IndicatorHide { get; private set; } = null!;
@@ -220,12 +221,13 @@ public sealed class Plugin : BasePlugin
         AutoThanksDelay = Config.Bind("편의", "자동 감사합니다 무작위 지연", true, "[설정 창: 감사합니다 자동 전송 > 무작위 지연 / Settings: Auto Thanks > Random Delay] 자동 전송을 0.3~1.5초 사이에서 무작위로 늦춥니다. / Delays each automatic send by a random 0.3-1.5 s.");
         SendAllLikes = Config.Bind("편의", "좋아요 일괄 전송", true, "[설정 창: 좋아요 일괄 전송 / Settings: Send All Likes] 게임 결과 화면의 확인 버튼 위 버튼을 누르면 다른 플레이어 모두에게 좋아요를 보냅니다. / A button above Confirm on the results screen sends likes to every other player when pressed.");
         ReceivedLikes = Config.Bind("편의", "받은 좋아요 표시", true, "[설정 창: 받은 좋아요 표시 / Settings: Received Likes] 게임 결과 화면 카드마다 받은 좋아요를 보낸 사람의 캐릭터 아이콘으로 표시합니다. / Shows each results card's received likes as their senders' character icons.");
-        ShopBulkBuy = Config.Bind("편의", "스타 코인 상점 일괄 구매", true, "[설정 창: 상점 일괄 구매 / Settings: Shop Bulk Purchase] 스타 코인 상점 카드 아래에 무료 일괄 수령과 일괄 구매 버튼을 둡니다. 일괄 구매는 상품 목록에서 고른 상품을 한 번에 사고, 무료 일괄 수령은 무료 상품을 바로 받습니다. / Adds Claim All Free and Bulk Buy under the Star Coin Shop cards: Bulk Buy buys the goods ticked in its list at once, Claim All Free takes the free goods.");
+        PickBuyAll = Config.Bind("편의", "스타 코인 상점 일괄 구매", true, "[설정 창: 골라서 일괄 구매 / Settings: Pick & Buy All] 스타 코인 상점 오른쪽 아래에 무료 일괄 수령과 골라서 구매 버튼을 둡니다. 골라서 구매는 상품 목록에서 고른 상품을 한 번에 사고, 무료 일괄 수령은 무료 상품을 바로 받습니다. / Adds Claim All Free and Pick & Buy at the Star Coin Shop's lower right: Pick & Buy buys the goods ticked in its list at once, Claim All Free takes the free goods.");
         PrepSkillInfo = Config.Bind("화면", "캐릭터 준비 설명", true, "[설정 창: 준비 화면 스킬 설명 / Settings: Skill Info in Preparation] 준비 화면의 초상화 호버에 공개 스킬·잠재력 설명을 표시합니다. / Public character skill and potential descriptions on preparation portraits.");
         PlayerTab = Config.Bind("화면", "플레이어 목록 탭", true, "[설정 창: 플레이어 목록 탭 / Settings: Player List Tab] 필드 플레이어 목록 바 아래 탭에 손패 장수·역할·스킬 쿨타임을 표시합니다. / Shows hand counts, roles and skill cooldowns in a tab under the field player list bars.");
         PlayerTabHand = Config.Bind("화면", "플레이어 목록 탭 손패 장수", true, "[설정 창: 플레이어 목록 탭 > 손패 장수 / Settings: Player List Tab > Hand Count] 플레이어마다 공개 손패 장수를 표시합니다. / Shows each player's public hand count.");
         PlayerTabRole = Config.Bind("화면", "플레이어 목록 탭 역할", true, "[설정 창: 플레이어 목록 탭 > 역할 / Settings: Player List Tab > Role] 게임 내부 분류로 캐릭터 역할을 표시합니다. / Shows the character's internal role classification.");
         PlayerTabSkill = Config.Bind("화면", "플레이어 목록 탭 스킬 쿨타임", true, "[설정 창: 플레이어 목록 탭 > 스킬 쿨타임 / Settings: Player List Tab > Skill Cooldown] 액티브 스킬의 남은 턴/전체 턴을 표시합니다. / Shows each active skill's turns left/total.");
+        BotMarker = Config.Bind("화면", "BOT 표시", true, "[설정 창: BOT 표시 / Settings: BOT Marker] 연결이 끊긴 플레이어의 바에 BOT과 연결 끊김 아이콘을 표시합니다. / Shows BOT and a connection-lost icon on the bar of a player who lost the connection.");
         CharacterRoles = Config.Bind("화면", "캐릭터 역할 표시", true, "[설정 창: 역할 표시 / Settings: Role Labels] 게임 내부 분류로 캐릭터 역할을 표시합니다. / Shows characters' internal role classifications.");
         IndicatorFade = Config.Bind("화면", "줌 아웃 인디케이터 반투명", true, "[설정 창: 줌 아웃 시 불투명도 / Settings: Opacity When Zoomed Out] 필드 줌 아웃 시 플레이어·몬스터 인디케이터의 불투명도를 낮춥니다. / Lowers field player/monster indicator opacity when zoomed out.");
         // Hide When Far became a choice of Indicator Display (2026-11-20); its key stays only to carry the old choice over.
@@ -490,7 +492,7 @@ public sealed class Plugin : BasePlugin
          Diagnostics.State("settings",
         FormattableString.Invariant($"advice={ActionAdvice.Value}; details={AdviceDetails.Value}; koMinimum={KoDiceTarget.Value}; names={UseRealNames.Value}; cardPopups={PingDetails.Value}; battleStatus={BattleStatus.Value}; shushuShield={ShushuShield.Value}; fieldBuffs={PlayerIndicators.Value}; fieldZoom={FieldZoom.Value}; matchFocus={MatchFocus.Value}; muteUnfocused={MuteUnfocused.Value}; inputAttention={InputAttention.Value}; scale={UiScale.Value:F2}; opacity={Opacity.Value:F2}"));
         Diagnostics.State("settings.features",
-            FormattableString.Invariant($"autoThanks={AutoThanks.Value}; autoThanksDelay={AutoThanksDelay.Value}; customFrame={(CustomFrameOn.Value ? CustomFrame.Value : 0)}; sendAllLikes={SendAllLikes.Value}; shopBulkBuy={ShopBulkBuy.Value}; receivedLikes={ReceivedLikes.Value}; keepReplays={ReplaySaveLimit.Value}; characterGuide={PrepSkillInfo.Value}; characterRoles={CharacterRoles.Value}; indicatorFade={IndicatorFade.Value}; indicatorHide={IndicatorHide.Value}; indicatorDisplay={IndicatorDisplay.Value}; diceLock={DicePin.Value}; counterSound={CounterSound.Value}; counterAnimation={CounterAnimation.Value}; suppressNotices={SuppressNotices.Value}; pingFocus={PingFocus.Value}; oldReplays={OldReplays.Value}; fightPip={FightPip.Value}; fightPipStartFull={FightPipStartFull.Value}; updateNotifications={UpdateNotifications.Value}; automaticChecks={AutomaticChecks.Value}; shushuShieldRestrictions={ShushuDefendLock.Value}; finalDamage={FinalDamage.Value}; encounterAdvice={EncounterAdvice.Value}; defenseAdvice={DefenseAdvice.Value}; cardAdvice={CardAdvice.Value}; shootingStar={ShootingStarShow.Value}; koCardPreview={KoCardHover.Value}; koSpectator={KoSpectator.Value}; statusHand={StatusHand.Value}; statusEffects={StatusEffects.Value}; counterIcons={CounterIcons.Value}; shushuMaster={ShushuMaster.Value}; playerTab={PlayerTab.Value}; playerTabHand={PlayerTabHand.Value}; playerTabRole={PlayerTabRole.Value}; playerTabSkill={PlayerTabSkill.Value}; walkDirection={WalkDirection.Value}"));
+            FormattableString.Invariant($"autoThanks={AutoThanks.Value}; autoThanksDelay={AutoThanksDelay.Value}; customFrame={(CustomFrameOn.Value ? CustomFrame.Value : 0)}; sendAllLikes={SendAllLikes.Value}; shopBulkBuy={PickBuyAll.Value}; receivedLikes={ReceivedLikes.Value}; keepReplays={ReplaySaveLimit.Value}; characterGuide={PrepSkillInfo.Value}; characterRoles={CharacterRoles.Value}; indicatorFade={IndicatorFade.Value}; indicatorHide={IndicatorHide.Value}; indicatorDisplay={IndicatorDisplay.Value}; diceLock={DicePin.Value}; counterSound={CounterSound.Value}; counterAnimation={CounterAnimation.Value}; suppressNotices={SuppressNotices.Value}; pingFocus={PingFocus.Value}; oldReplays={OldReplays.Value}; fightPip={FightPip.Value}; fightPipStartFull={FightPipStartFull.Value}; updateNotifications={UpdateNotifications.Value}; automaticChecks={AutomaticChecks.Value}; shushuShieldRestrictions={ShushuDefendLock.Value}; finalDamage={FinalDamage.Value}; encounterAdvice={EncounterAdvice.Value}; defenseAdvice={DefenseAdvice.Value}; cardAdvice={CardAdvice.Value}; shootingStar={ShootingStarShow.Value}; koCardPreview={KoCardHover.Value}; koSpectator={KoSpectator.Value}; statusHand={StatusHand.Value}; statusEffects={StatusEffects.Value}; counterIcons={CounterIcons.Value}; shushuMaster={ShushuMaster.Value}; playerTab={PlayerTab.Value}; playerTabHand={PlayerTabHand.Value}; playerTabRole={PlayerTabRole.Value}; playerTabSkill={PlayerTabSkill.Value}; botMarker={BotMarker.Value}; walkDirection={WalkDirection.Value}"));
     }
 
     private static ReleaseUpdateResult? _diagnosticRelease;

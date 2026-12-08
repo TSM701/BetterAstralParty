@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Mono.Cecil;
 
 namespace BetterAstralParty.Development;
 
@@ -11,14 +12,19 @@ internal static partial class TestCommands
         using var native = Native(context);
         var result = Il(NativeAsyncMoveNext(native, "BattleShowDirector", "PlayDefenderDead"));
         Check(Regex.IsMatch(result, "get_characterType\\(\\)") && result.Contains("ldc.i4.2", StringComparison.Ordinal) && Regex.IsMatch(result, @"ldc.i4.1\r?\n[^\n]*Mathf::Max") && result.Contains("UIFight_PlayerInfo::RefreshLife", StringComparison.Ordinal), "Native monster defeat HP display clamp");
+        // Since the 2026-12-08 update Dice_Show hands a dodge to Dodge_Show, which shows the failed dodge.
         var showDice = Il(NativeAsyncMoveNext(native, "BattleShowDirector", "Dice_Show"));
+        var showDodge = Il(NativeAsyncMoveNext(native, "BattleShowDirector", "Dodge_Show"));
         var refresh = Il(native.MainModule.GetType("UI.UIFight_PlayerInfo").Methods.Single(method => method.Name == "RefreshPoint_Defender"));
-        Check(showDice.Contains("BattleRole::get_Dodge", StringComparison.Ordinal) && Regex.IsMatch(showDice, @"UIFight_Com_Defenser::showResult\r?\n[^\n]*ldc.i4.2\r?\n[^\n]*Controller::set_selectedIndex")
-            && Regex.IsMatch(showDice, @"ldc.i4.2\r?\n[^\n]*ldc.i4.0\r?\n[^\n]*ldc.i4.0\r?\n[^\n]*UIFight_PlayerInfo::RefreshPoint_Defender")
+        Check(Regex.IsMatch(showDice, @"BattleRole::get_Dodge\(\)[\s\S]*BattleShowDirector::Dodge_Show\(\)")
+            && Regex.IsMatch(showDodge, @"UIFight_Com_Defenser::showResult\r?\n[^\n]*ldc.i4.2\r?\n[^\n]*Controller::set_selectedIndex")
+            && Regex.IsMatch(showDodge, @"ldc.i4.2\r?\n[^\n]*ldc.i4.0\r?\n[^\n]*ldc.i4.0\r?\n[^\n]*UIFight_PlayerInfo::RefreshPoint_Defender")
             && Regex.IsMatch(refresh, @"UIFight_Com_Defenser::changeState\r?\n[^\n]*ldarg.3\r?\n[^\n]*brtrue[^\n]*\r?\n[^\n]*ldc.i4.0"), "Native failed dodge has zero total and clears its icon");
         // The decided fight (ServerFight): the BattleS2C that ends a fight updates FightLogic.battleFightData and then, on
-        // IsEnd, starts PlayBattleResult; the director reads that data, adds the defender's IncHp to its HP for VictimDead,
-        // shows IncHp as the hit value and decides a dodge by the two dice.
+        // IsEnd, starts PlayBattleResult; the director reads that data, adds the defender's IncHp to its HP for VictimDead and
+        // shows IncHp as the hit value. Since 2026-12-08 a dodge is decided by the attack die against the choice reply's value
+        // (BattleChoiceS2C.Val, kept as defendDiceResult). Dodge_Show compares it with the dodge die plus the defender's
+        // DodgePoint, at most 6, and shows it instead when they differ; what feeds DodgePoint is the server's.
         var ended = Il(NativeAsyncMoveNext(native, "GameLogic.FightLogic", "OnBattleS2CServerCallBack"));
         var showDirector = native.MainModule.GetType("BattleShowDirector");
         string DirectorIl(string name) => Il(showDirector.Methods.Single(method => method.Name == name));
@@ -28,13 +34,50 @@ internal static partial class TestCommands
             && DirectorIl("get_fightData").Contains("GameLogic.FightLogic::battleFightData", StringComparison.Ordinal)
             && Regex.IsMatch(victimHp, @"BattleProperty::HP[\s\S]*BattleFightData::defenderInfo\r?\n[^\n]*BattleRole::get_IncHp\(\)\r?\n[^\n]*add")
             && Regex.IsMatch(DirectorIl("VictimDead"), @"BattleShowDirector::VictimHp\(\)\r?\n[^\n]*ldc.i4.0\r?\n[^\n]*cgt")
-            && Regex.IsMatch(dodgeSuccess, @"attackerInfo\r?\n[^\n]*BattleRole::get_Point\(\)[\s\S]*defenderInfo\r?\n[^\n]*BattleRole::get_Point\(\)")
+            && Regex.IsMatch(dodgeSuccess, @"attackerInfo\r?\n[^\n]*BattleRole::get_Point\(\)[\s\S]*BattleShowDirector::defendDiceResult")
+            && Regex.IsMatch(Il(NativeAsyncMoveNext(native, "BattleShowDirector", "RefreshDice_Defender")), @"::modelVal\r?\n[^\n]*stfld [^\n]*BattleShowDirector::defendDiceResult")
+            && Regex.IsMatch(showDodge, @"defenderInfo\r?\n[^\n]*BattleRole::get_Point\(\)[\s\S]{0,300}?defenderInfo\r?\n[^\n]*BattleRole::get_DodgePoint\(\)\r?\n[^\n]*add\r?\n[^\n]*ldc.i4.6\r?\n[^\n]*Mathf::Min")
             && Regex.IsMatch(hit, @"BattleShowDirector::VictimIncHp\(\)\r?\n[^\n]*UIFight_PlayerInfo::ShowHitValue")
             && Regex.IsMatch(DirectorIl("ActiveBattlePlatform"), @"stfld [^\n]*BattleShowDirector::attackerId[\s\S]*stfld [^\n]*BattleShowDirector::defendeId"),
             "Native decided fight: updated before the result show, IncHp is the shown hit and decides the KO, players bound per fight");
+        // LockHP (2026-12-08 update): public on the target's attribute plate (isLockHp, 不受伤害); the KO view then claims no
+        // guaranteed KO until the server decides the hit (user-decided 2026-12-08).
+        var attrShow = string.Join("\n", native.MainModule.GetType("UI.UICom_AttrInfo").Methods.Where(method => method.Name == "ShowAttrInfo").Select(Il));
+        Check(native.MainModule.GetType("Core.Unit.BattleProperty").Fields.Single(field => field.Name == "LockHP").FieldType.FullName == "Core.PropertyData`1<System.Int32>"
+            && native.MainModule.GetType("Core.PropertyData`1").Fields.Single(field => field.Name == "property").FieldType.FullName == "Tools.ReactiveProperty`1<T>"
+            && Regex.IsMatch(attrShow, @"BattleProperty::LockHP[\s\S]*?UICom_AttrInfo::TryUpdateLockHP"), "Native LockHP is what the target's plate shows");
+        Contains(ReadSource(context, "src/PublicCombatEffects.cs"), new[] { "player!.Get(\"Property\")?.Field(\"LockHP\")?.Field(\"property\")?.Get<int>(\"Value\") == 1" }, "Locked HP is read from the plate's own source");
+        Contains(dice, new[] { "var locked = !survival && input.Modifiers.HpLocked && finalDamage is not >= 0;", "Plugin.KoBestCase.Value || locked);", "if (locked && status == \"확정 KO\") status = \"\";" },
+            "A locked defender gets the best-case pair and no guaranteed KO before the server decides");
         Contains(ReadSource(context, "src/ServerFight.cs"), new[] { "if (Shown(director) is not { } fight || !fight.Data.Field(\"isEnd\")!.Value<bool>()) return null;", "boost.Count == 0 || point == 0 ? atk - point : boost.Before(atk) - point,",
             "attacker.Get<long>(\"PlayerId\") != director.Field(\"attackerId\")!.Value<long>()", "defender.Get<long>(\"PlayerId\") != director.Field(\"defendeId\")!.Value<long>()",
             "_failed = true;" }, "Server fight data is read only after both choices, only for the shown fight, behind its own breaker");
+        // The dodge cards (user-decided 2026-12-08, counted): the native dodge show's EffectType test and CardBonus sum, in the defend/dodge advice
+        // for the local defender's own cards and for viewers who see rolled values; a dodge face counts as min(face + bonus, 6).
+        Contains(ReadSource(context, "src/ServerFight.cs"), new[] { "try { return Shown(director) is { } fight ? DodgeCardBonus(fight.Defender) : 0; }",
+            "if (PublicCombatEffects.CardEffect(card.Get<int>(\"CardId\")) == DodgeEffect) sum += card.Get<int>(\"CardBonus\");" }, "A dodge card is the shown defender's card of EffectType 9, its bonus summed");
+        Contains(game, new[] { "var dodgeBonus = viewer == 1 || CardKoMinimum.SeesRolled(viewer, step) ? ServerFight.DodgeBonus(director) : 0;",
+            "{ Modifiers = incomingBonus.Value with { DodgeBonus = dodgeBonus }, Boost = boost };" }, "The defend/dodge advice counts the dodge cards the viewer may know");
+        Contains(ReadSource(context, "src/CombatAdvisor.cs"), new[] { "var value = die == 0 ? 0 : Math.Min(die + input.Modifiers.DodgeBonus, 6);",
+            "successes += value > input.AttackerDie || value == 6 && input.AttackerDie == 6 ? 1 : 0;", "DodgeBonus is >= 0 and <= 6" }, "A dodge face plus its bonus, at most 6, against the attack die");
+        var pointInfos = native.MainModule.GetType("BattleShowDirector").Methods.Single(method => method.Name == "GetPointInfos").Body.Instructions;
+        Check(pointInfos.Any(instruction => instruction.Operand is MethodReference method && method.Name == "get_EffectType" && method.DeclaringType.Name == "CardInfoConfigure")
+            && pointInfos.Any(instruction => instruction.Operand is MethodReference method && method.Name == "get_CardBonus" && method.DeclaringType.Name == "cardCombat")
+            && native.MainModule.GetType("CardConfigure").Fields.Single(field => field.Name == "infoDict_").FieldType.FullName.Contains("CardInfoConfigure", StringComparison.Ordinal),
+            "The native dodge show finds its cards by the Card table's EffectType and sums their CardBonus");
+        // Chip, news-event and skill damage changes (2026-12-08) read their numbers through StaticConfigure's tables.
+        var configure = native.MainModule.GetType("StaticConfigure");
+        Check(new[] { ("Relic", "RelicInfoConfigure"), ("Event", "EventInfoConfigure"), ("Skill", "SkillInfoConfigure") }.All(table =>
+                configure.Methods.Any(method => method.Name == "get_" + table.Item1 && method.IsStatic && method.Parameters.Count == 0)
+                && native.MainModule.GetType(table.Item1 + "Configure").Fields.Single(field => field.Name == "infoDict_").FieldType.FullName.Contains(table.Item2, StringComparison.Ordinal))
+            && new[] { "params_", "buffIds_" }.All(name => native.MainModule.GetType("EventInfoConfigure").Fields.Single(field => field.Name == name).FieldType.FullName
+                == "Google.Protobuf.Collections.RepeatedField`1<System.Int32>")
+            && native.MainModule.GetType("RelicInfoConfigure").Fields.Single(field => field.Name == "buffId_").FieldType.FullName == "System.Int32",
+            "Chip, news-event and skill damage changes read the active Relic, Event and Skill tables");
+        Contains(ReadSource(context, "src/PublicCombatEffects.cs"), new[] { "3002001 => Parameter(\"Event\", 30020, 1, 2, id),",
+            "5008202 => Parameter(\"Relic\", 50082, 3, 5, 5008201),", "3080101 => Parameter(\"Skill\", 30802, 2, 5, id, 2),",
+            "5010201 => Parameter(\"Relic\", 50102, 3, 4, id) * stacks,", "DealtBonus = dealtBonus" }, "Damage changes come from their tables, the attacker's apart from Bonus");
+        Contains(ReadSource(context, "src/ShootingStar.cs"), new[] { "incoming = incoming with { OnHitBonus = 0, DealtBonus = 0 };" }, "A Let Go release leaves out the attacker's dice-hit damage");
         // The director binds a fight's players in ActiveBattlePlatform before refreshing its actors' panels.
         var director = native.MainModule.GetType("BattleShowDirector");
         Check(new[] { "_attackerData", "_defenderData" }.All(name => director.Fields.Single(field => field.Name == name).FieldType.FullName == "GameLogic.BattlePlayerData")
@@ -66,7 +109,7 @@ internal static partial class TestCommands
         Contains(dice, new[] { "CombatAdvisor.IsDodge(defense.Field(\"changeState\")", "defense.Field(\"showResult\")" }, "Public announced dodge after native icon reset");
         Contains(dice, new[] { "pair == null ? null : CardKoMinimum.OutcomeRange(input, card, thresholdDie)", "var unconditional = status is \"KO 불가\" or \"확정 KO\";",
             "CardDiceLayout.Content(pair, thresholdDie, index, survival, unconditional, input.Modifiers.DefenseDice, fixedDefense, input.Modifiers.AttackDice)", "CardDiceLayout.Title(survival)", "var survival = role == 1 || role == 2 && input.DefenderPlayer;", "var thresholdDie = fixedDie;",
-            "ModText.Revision, role, finalDamage, revealed)", "CardKoMinimum.Shown(input, card, thresholdDie, survival, Plugin.KoBestCase.Value)",
+            "ModText.Revision, role, finalDamage, revealed)", "CardKoMinimum.Shown(input, card, thresholdDie, survival, Plugin.KoBestCase.Value || locked)",
             "CardDiceLayout.Status(pair, damage, input.Hp, survival)", "koMinimum.content", "supported={pair != null}", "status={status}; metadataOnly=True",
             "reason={(unsupported ? \"card-effect\" : pair == null ? \"public-input\" : \"none\")}",
             "if (finalDamage is >= 0) damage = ((long)finalDamage.Value, (long)finalDamage.Value);", "_resolvedUi?.Pointer != ui.Pointer",

@@ -578,6 +578,7 @@ static class PublicCombatEffects {
     internal static bool Fail;
     internal static HitModifiers? Read(RuntimeObject defender,string context,RuntimeObject? attacker)=>Fail?null:default(HitModifiers);
     internal static int? Parameter(string kind,int id,int index,int expectedCount,int buffId,int expectedBuffCount=1)=>kind=="Card" && id==10010 && index==2 && expectedBuffCount==0 ? 50 : null;
+    internal static int? CardEffect(int id)=>id==10014?9:id is 10001 or 10003 or 10010?1:null;
 }
 __SERVER__
 static class CardDiceUi {
@@ -612,28 +613,30 @@ __CLEAR__
         }
         internal void Capture() { Update(Fight,Parent,Attack,Defense,3,10,null);Update(Fight,Parent,Attack,Defense,5,10,null); }
         // The server's decided hit: raw dice 3 and 2, totals 8 and 3, and the defender's HP change.
-        internal void Decide(int damage,bool dodge=false)=>Update(Fight,Parent,Attack,Defense,5,10,new ServerFight(3,2,8,3,dodge,-damage));
+        internal void Decide(int damage,bool dodge=false)=>Update(Fight,Parent,Attack,Defense,5,10,new ServerFight(3,2,8,3,dodge,-damage,2,0));
     }
     static void Check(bool pass,string reason) { if(!pass)throw new Exception("Final damage lifetime: "+reason); }
     static void Display() { _point=new();_pointContext=_parent!.Pointer;_layout=(1,1,1);_alpha=.5f;_showing=_animated=true; }
-    static RuntimeObject Director(bool end,long attacker,long defender,int[]? cards=null,int point=4,int atk=12) {
+    static RuntimeObject Director(bool end,long attacker,long defender,int[]? cards=null,int point=4,int atk=12,int[]? defenderCards=null) {
         RuntimeObject Role(long id,int point,int atk,int def,bool dodge,int incHp) {
-            var role=new RuntimeObject();role.Data["PlayerId"]=id;role.Data["Point"]=point;role.Data["Atk"]=atk;role.Data["Def"]=def;role.Data["Dodge"]=dodge;role.Data["IncHp"]=incHp;
+            var role=new RuntimeObject();role.Data["PlayerId"]=id;role.Data["Point"]=point;role.Data["Atk"]=atk;role.Data["Def"]=def;role.Data["Dodge"]=dodge;role.Data["IncHp"]=incHp;role.Data["DodgePoint"]=0;
             role.Data["UseCards"]=null;role.Data["CardCombatBonus"]=null;return role;
         }
         var data=new RuntimeObject();data.Data["isEnd"]=RuntimeObject.Box(end);
         data.Data["attackerInfo"]=Role(7,point,atk,0,false,0);data.Data["defenderInfo"]=Role(9,2,0,5,false,-7);
-        if(cards!=null) {
+        void Use(string side,int[]? ids) {
+            if(ids==null)return;
             var used=new RuntimeObject();var items=new List<RuntimeObject>();
-            foreach(var id in cards){var card=new RuntimeObject();card.Data["CardId"]=id;items.Add(card);}
-            used.Data["items"]=items;used.Data["Count"]=items.Count;((RuntimeObject)data.Data["attackerInfo"]!).Data["CardCombatBonus"]=used;
+            foreach(var id in ids){var card=new RuntimeObject();card.Data["CardId"]=id;card.Data["CardBonus"]=id==10014?2:3;items.Add(card);}
+            used.Data["items"]=items;used.Data["Count"]=items.Count;((RuntimeObject)data.Data[side]!).Data["CardCombatBonus"]=used;
         }
+        Use("attackerInfo",cards);Use("defenderInfo",defenderCards);
         var director=new RuntimeObject();director.Data["fightData"]=data;
-        director.Data["attackerId"]=RuntimeObject.Box(attacker);director.Data["defendeId"]=RuntimeObject.Box(defender);
+        director.Data["attackerId"]=RuntimeObject.Box(attacker);director.Data["defendeId"]=RuntimeObject.Box(defender);director.Data["defendDiceResult"]=RuntimeObject.Box(2);
         return director;
     }
     internal static void Run() {
-        Check(ServerFight.Decided(Director(true,7,9))==new ServerFight(4,2,12,5,false,-7),"server fight read after both choices");
+        Check(ServerFight.Decided(Director(true,7,9))==new ServerFight(4,2,12,5,false,-7,2,0),"server fight read after both choices");
         Check(ServerFight.Decided(Director(false,7,9))==null,"nothing is read before the server ends the fight");
         Check(ServerFight.Rolled(Director(false,7,9))==((int?)8,(int?)3) && ServerFight.Rolled(Director(true,7,9))==((int?)8,(int?)3),"rolled values are the totals without their dice, before and after the end");
         Check(ServerFight.Rolled(Director(false,9,7))==null,"another fight's rolled values are not this fight's");
@@ -642,6 +645,19 @@ __CLEAR__
             && ServerFight.Boost(Director(false,9,7,new[]{10010}))==default,"the shown attacker's Powerful Attack cards are counted by card ID");
         Check(ServerFight.Rolled(Director(false,7,9,new[]{10010},0,24))==((int?)24,(int?)3) && ServerFight.Rolled(Director(false,7,9,new[]{10010},3,41))==((int?)24,(int?)3)
             && ServerFight.Rolled(Director(false,7,9,new[]{10010},3,40))==((int?)null,(int?)3),"a boosted attacker's rolled value comes back from the server's total");
+        // Dodge cards (EffectType 9, card 10014 +2) among the shown defender's cards, before the choice: their CardBonus summed.
+        Check(ServerFight.DodgeBonus(Director(false,7,9,defenderCards:new[]{10003,10014}))==2 && ServerFight.DodgeBonus(Director(false,7,9,defenderCards:new[]{10014,10014}))==4
+            && ServerFight.DodgeBonus(Director(false,7,9,defenderCards:new[]{10003}))==0 && ServerFight.DodgeBonus(Director(false,7,9))==0
+            && ServerFight.DodgeBonus(Director(false,7,9,new[]{10014}))==0 && ServerFight.DodgeBonus(Director(false,9,7,defenderCards:new[]{10014}))==0
+            && ServerFight.DodgeBonus(null)==0,"only the shown defender's own dodge cards add their bonus");
+        // The logged fight (2026-12-08): ATK 4 against DEF 2, attack die 2, HP 14. Without the card a failed dodge (faces 1, 2) costs 4 and defending
+        // costs 1, so defend; with +2 every face reaches 3 or more and escapes. An attack 6 needs a 6: faces 4-6 reach it.
+        var logged=new CombatInput(14,4,2,2);
+        Check(CombatAdvisor.Calculate(logged).Recommendation==RecommendedAction.Defend && CombatAdvisor.FailedDodgeDamage(logged)==4
+            && CombatAdvisor.Calculate(logged with { Modifiers=new() { DodgeBonus=2 } }).Recommendation==RecommendedAction.Dodge
+            && CombatAdvisor.FailedDodgeDamage(logged with { Modifiers=new() { DodgeBonus=2 } })==0
+            && Math.Abs(CombatAdvisor.Calculate(new CombatInput(14,4,6,2) { Modifiers=new() { DodgeBonus=2 } }).Dodge.ExpectedDamage-2)<1e-9
+            && !new HitModifiers { DodgeBonus=7 }.Valid,"a dodge face counts its card bonus up to 6");
         Check(ServerFight.Decided(Director(true,9,7))==null && ServerFight.Decided(Director(true,7,8))==null,"another fight's players (a counterattack) are not this fight");
         var empty=new RuntimeObject();empty.Data["fightData"]=null;
         Check(ServerFight.Decided(empty)==null && ServerFight.Decided(null)==null,"no fight data, no director");

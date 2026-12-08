@@ -34,10 +34,11 @@ internal static partial class TestCommands
         // Fight PiP: IsMapTool names the last mark mode kind only; the mode is on while MarkManager.IsActive (2026-11-17).
         Check(Il(types["UI.ExpressionWindow"].Methods.Single(method => method.Name == "get_IsMapTool")).Contains("ExpressionWindow::_isMapTool", StringComparison.Ordinal)
             && types["Core.Mark.MarkManager"].Methods.Any(method => method.Name == "get_IsActive" && !method.IsStatic && method.ReturnType.FullName == "System.Boolean"), "Fight PiP map tool reads the active mark mode");
-        // Fight PiP reopens the game library a watched fight closed: FightWindow.OnShown hides it through CloseAllUnFightWin,
-        // and TryShowAsync opens it on the match's map page (2026-11-17).
+        // Fight PiP reopens the game library a watched fight closed: FightWindow.OnShown hid it through CloseAllUnFightWin,
+        // and TryShowAsync opens it on the match's map page (2026-11-17). The 2026-11-18 runtime stopped closing it there, so
+        // the reopen waits idle for a close it no longer sees; this fails if the game closes the library again.
         Check(Il(types["UI.FightWindow"].Methods.Single(method => method.Name == "OnShown")).Contains("UIManager::CloseAllUnFightWin", StringComparison.Ordinal)
-            && Il(types["UI.UIManager"].Methods.Single(method => method.Name == "CloseAllUnFightWin")).Contains("UIManager::_cachedNewGameLibraryWindow", StringComparison.Ordinal)
+            && !Il(types["UI.UIManager"].Methods.Single(method => method.Name == "CloseAllUnFightWin")).Contains("UIManager::_cachedNewGameLibraryWindow", StringComparison.Ordinal)
             && Il(types["UI.NewGameLibraryWindow"].Methods.Single(method => method.Name == "TryShowAsync" && method.Parameters.Count == 0)).Contains("NewGameLibraryWindow::ShowGameLibrary_Map", StringComparison.Ordinal),
             "Fight PiP reopens the game library the way the game opens it in a match");
         // ...and puts its page back (2026-11-18): an initialized window shows synchronously, the map detail is root page 6, and
@@ -131,6 +132,17 @@ internal static partial class TestCommands
         Check(types["UI.BattleMessage"].Fields.Single(field => field.Name == "MsgType").FieldType.FullName == "GameLogic.MessageType", "Native message discriminator ABI");
         Check(Il(types["UI.UIExpression_Com_ChatItem"].Methods.Single(method => method.Name == "RefreshInfo")).Contains("BattleMessage::shortInfo", StringComparison.Ordinal), "Displayed title is the public message text");
         Check(!source.Contains("GetCardMsg", StringComparison.Ordinal) && source.Contains("IndexCardPings(table);", StringComparison.Ordinal), "Card previews use displayed messages, not a changed formatter signature");
+        // Chip-acquired pings (2026-12-08): the message keeps only its text, Chat 50004 around the sender's character name and the coloured chip.
+        Contains(Il(types["GameLogic.BattleRelicAcquiredMessage"].Methods.Single(method => method.Name == ".ctor")), new[] { "BattleMessage::.ctor(GameLogic.BattlePlayerData)",
+            "CharacterHandle::Id", "BattlePlayerData::get_characterType()", "CharacterHandle::GetCharacterName(System.Int32,CharacterType)", "BattleRelicMessage::GetColoredRelicName(System.Int32)",
+            "ldc.i4 50004", "ldc.i4.s 12", "UIHelper::GetLocal(System.Int32,UI.UIStringType)", "String::Format(System.String,System.Object,System.Object)", "BattleMessage::shortInfo" }, "Native chip-acquired ping text");
+        Check((int)types["UI.UIStringType"].Fields.Single(field => field.Name == "Chat").Constant == 12
+            && types["UI.BattleMessage"].Fields.Single(field => field.Name == "Sender").FieldType.FullName == "GameLogic.BattlePlayerData"
+            && types["CharacterHandle"].Methods.Count(method => method.Name == "GetCharacterName" && method.Parameters.Count == 2) == 1
+            && types["GameLogic.BattleRelicMessage"].Methods.Count(method => method.Name == "GetColoredRelicName" && method.Parameters.Count == 1) == 1, "Native chip-acquired ping inputs");
+        Contains(source, new[] { "Index(RelicNames, relicTable, _relicMessageClass, \"GetColoredRelicName\");", "message?.TypeName != \"BattleRelicAcquiredMessage\"",
+            "\"GetLocal\", 50004, RuntimeObject.EnumValue(\"UI\", \"UIStringType\", \"Chat\")", "PingDetailsLayout.AcquiredRelic(format, name, text)", "PingDetailsLayout.Resolve(Pings, RelicPings, pingText, AcquiredPings)" },
+            "Chip-acquired pings open their chip");
         foreach (var name in new[] { "Card", "Relic", "Character", "PVENurturance", "Buff" })
             Check(types["UI.UIStringType"].Fields.Single(field => field.Name == name).HasConstant, "Native localization enum name " + name);
         var index = Derive(source, @"(?s)    private static void IndexCardPings\(.*?\r?\n    \}", "Production public ping index");
@@ -157,7 +169,7 @@ internal static partial class TestCommands
     private static void AutoThanks(DevContext context, string stage, Action<string> pin)
     {
         var nativePath = context.NativeAssemblyPath; var corePath = Path.Combine(context.Root, ".research/extracted/mscorlib.dll.dll"); pin(nativePath); pin(corePath);
-        if (!context.NativeAssemblyExplicit) Check(context.Hash(nativePath) == "3D8C04315DBEDB1458135E33C54520E2879D05B4F1B84EC35DBADDFE279CA4F2", "Audited historical native recommendation input");
+        if (!context.NativeAssemblyExplicit) Check(context.Hash(nativePath) == "F153A4BA66D3E5AAC65A8C011F85BBB77D22E7EAD80240277C2512DA2D7F7E9B", "Audited historical native recommendation input");
         Check(context.Hash(corePath) == "D5B2944460EDCCD6D0266DD20BF922029FBA018124DD7B940B96812F4EF58BBD", "Audited engine core recommendation metadata input");
         using var native = Native(context); using var core = AssemblyDefinition.ReadAssembly(corePath);
         var scene = native.MainModule.GetType("Core.Scene.BaseSceneController"); var awake = scene.Methods.Single(method => method.Name == "Awake");

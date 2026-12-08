@@ -55,5 +55,6 @@
     <Compile Include="..\src\ReplayKeeperPlan.cs" Link="ReplayKeeperPlan.cs" />
     <Compile Include="..\src\CustomFrameRatePlan.cs" Link="CustomFrameRatePlan.cs" />
     <Compile Include="..\src\GameWindowPlan.cs" Link="GameWindowPlan.cs" />
+    <Compile Include="..\src\BotMarkerPlan.cs" Link="BotMarkerPlan.cs" />
   </ItemGroup>
 </Project>

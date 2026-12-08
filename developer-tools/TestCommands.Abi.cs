@@ -239,13 +239,16 @@ internal static partial class TestCommands
     {
         using var native = Native(context); var types = native.MainModule.GetTypes().ToDictionary(type => type.FullName, StringComparer.Ordinal);
         foreach (var (type, name) in new[] { ("GameLogic.GameLogicManager", "get_room"), ("GameLogic.GameLogicManager", "get_watch"), ("GameLogic.GameLogicManager", "get_replay"), ("GameLogic.GameLogicManager", "get_action"),
-            ("GameLogic.RoomLogic", "get_curRoomInfo"), ("GameLogic.RoomInfo", "IsPVE"), ("GameLogic.RoomInfo", "GetSelfInfo"), ("GameLogic.RoomInfo", "IsCampaign"), ("GameLogic.RoomInfo", "get_MapType"),
+            ("GameLogic.RoomLogic", "get_curRoomInfo"), ("GameLogic.RoomInfo", "IsPVE"), ("GameLogic.RoomInfo", "GetSelfInfo"), ("GameLogic.RoomInfo", "IsCampaign"), ("GameLogic.RoomInfo", "IsHeroTrial"), ("GameLogic.RoomInfo", "get_MapType"),
             ("GameLogic.WatchLogic", "PlayerIsWatcher"), ("GameLogic.ReplayLogic", "get_Session"), ("GameLogic.Replay.ReplaySession", "get_IsReplay"), ("GameLogic.ActionLogic", "get_playerAction"), ("FairyGUI.GObject", "get_asButton") })
             Check(types[type].Methods.Any(method => method.Name == name && method.Parameters.Count == 0), "Native input alert API " + type + "." + name);
         var timer = types["GameLogic.OperationTimer"].Fields.Single(field => field.Name == "timerDict");
         Check(timer.IsStatic && timer.FieldType.FullName == "System.Collections.Generic.Dictionary`2<System.Int64,UnityTimer.Timer>", "Native local input timer registry");
         Check((int)types["GameLogic.RoomStateType"].Fields.Single(field => field.Name == "RUNNING").Constant == 4 && (int)types["UI.FightWindow"].Fields.Single(field => field.Name == "AUDIENCE").Constant == 2, "Native room and audience state constants");
-        Contains(Il(types["GameLogic.OperationTimer"].Methods.Single(method => method.Name == "ActionDownTime")), new[] { "curPlayerOperate", "IsCampaign", "ldc.i4.s 10" }, "Native shared input timer semantics");
+        Contains(Il(types["GameLogic.OperationTimer"].Methods.Single(method => method.Name == "ActionDownTime")), new[] { "curPlayerOperate", "IsCampaign", "ldc.i4.s 10", "IsHeroTrial" }, "Native shared input timer semantics");
+        // Hero trial rooms (2026-12-08) get no timer either; they are PvE by their GameMode group, so the alert watches their controls.
+        Check(Il(types["GameLogic.BattleConfig"].Methods.Single(method => method.Name == "IsHeroTrial")).Contains("ldc.i4.s 13", StringComparison.Ordinal)
+            && ReadSource(context, "src/InputAttention.cs").Contains("|| room.Call(\"IsHeroTrial\")!.Value<bool>()))", StringComparison.Ordinal), "Untimed hero trial input is observed like campaign input");
         var callers = types.Values.SelectMany(type => type.Methods).Where(method => method.HasBody && Il(method).Contains("OperationTimer::ActionDownTime", StringComparison.Ordinal)).Select(method => method.FullName).ToArray();
         foreach (var name in new[] { "RefreshPKCard", "OpenChallengeWin", "RefreshDefendReadyChoice", "DealThrowDiceUI", "DealUseEffectCard", "ShowRelicData", "ShowLoseCard", "ShowRoundCard", "TryShowAssistVote", "DealPVECardShop", "CreateArrow" })
             Check(callers.Any(caller => caller.Contains(name, StringComparison.Ordinal)), "Native input route " + name);

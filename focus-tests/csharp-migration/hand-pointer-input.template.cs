@@ -111,7 +111,7 @@ __POINTER__
 }
 __LAYOUT__
 static class Preview {
-    static readonly Dictionary<string,int> Pings=new(),RelicPings=new();
+    static readonly Dictionary<string,int> Pings=new(),RelicPings=new(),AcquiredPings=new();
     public static readonly Dictionary<IntPtr,RuntimeObject> PingTargets=new();
     static readonly HashSet<IntPtr> LiveTargets=new();
     static readonly List<IntPtr> StaleTargets=new();
