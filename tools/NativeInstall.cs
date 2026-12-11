@@ -19,12 +19,14 @@ namespace BetterAstralParty.Installation
             internal string Source = "", Relative = "";
             internal bool Shared;
         }
-        // A 1.3.x installation taken over by this package: its receipt and the exact files to remove.
-        internal const string LegacyHighWater = "BetterAstralParty.update-v4.version";
-        internal sealed class Takeover
+        // 1.3.x and earlier installations are not taken over from the first public version after 2026-12-15 (user-decided
+        // 2026-10-21): installation and CheckOnly stop on their receipt and send the player to that package's own Uninstall.cmd.
+        internal const string LegacyRefusal = "1.3.x 이하 설치는 이어받지 않습니다. 설치할 때 쓴 패키지의 Uninstall.cmd로 먼저 제거한 다음 다시 설치하세요. 예전 패키지는 Releases 페이지에 있습니다. / "
+            + "A 1.3.x or earlier installation is not taken over. Remove it with the Uninstall.cmd of the package that installed it, then install again. Earlier packages are on the Releases page.";
+        private static void RefuseLegacy(NativeMaintenanceBundle bundle)
         {
-            internal LegacyReceipt Receipt = null!;
-            internal readonly Dictionary<string, string> Removals = new Dictionary<string, string>(StringComparer.Ordinal);
+            var bytes = bundle.ReadTarget(InstallReceipt.Path, 16384);
+            if (bytes != null && LegacyReceipt.Is(bytes)) throw new InvalidOperationException(LegacyRefusal);
         }
         private static string Full(string root, string relative) { return WindowsPath.Absolute(root + "\\" + relative.Replace('/', '\\')); }
         private static void Stage(string phase, string outcome = "Begin") { try { SetupHost.RecordInstallerStage(phase, outcome); } catch { } }
@@ -41,39 +43,27 @@ namespace BetterAstralParty.Installation
             if (record && report.Error != null) Failure("BootstrapGate", report.Error);
             foreach (var warning in report.Warnings) output(warning);
         }
-        // Installations add no Steam entry since 1.8.1-dev.1: BAP runs on every launch (user-decided 2026-11-07). A 1.3.x
-        // takeover still rewrites the entry that starts the launcher it removes, so that entry keeps working.
-        private static bool PlanShortcut(NativeMaintenanceBundle bundle, bool takeover, string? steamRoot, uint account, Action<string> output, out bool skipped, Action<string>? observation = null)
-        {
-            skipped = false;
-            if (!takeover) return false;
-            const string Kept = "1.3.x가 추가한 Steam 외부 게임은 바꾸지 않습니다. / The 1.3.x Steam library entry is left unchanged. ";
-            if (steamRoot == null || account == 0) { skipped = true; output("Steam 계정을 확인하지 못했습니다. / Steam profile unavailable. " + Kept); return false; }
-            var unavailable = false;
-            var plan = NativeSteamMaintenance.PlanConvert(steamRoot, account, bundle.GameRoot, error => {
-                unavailable = true; var known = error as SteamProfileUnavailableException;
-                var detail = "NativeInstallShortcut: action=Skipped; reason=" + (known?.Reason ?? "SteamShortcutPlanUnavailable") + "; exception=" + error.GetType().Name
-                    + "; hresult=0x" + error.HResult.ToString("X8", System.Globalization.CultureInfo.InvariantCulture);
-                output((known?.Guidance != null ? known.Guidance + " " : "Steam 외부 게임 정보를 읽지 못해 기존 정보를 보존합니다. / Steam shortcut data unavailable; profile data preserved. ") + Kept + detail);
-                try { observation?.Invoke(detail); } catch { }
-            });
-            skipped = unavailable; return plan;
-        }
+        // Installations add no Steam entry since 1.8.1-dev.1 (BAP runs on every launch, user-decided 2026-11-07) and, with the
+        // 1.3.x takeover gone, never touch Steam; steamRoot, account and restartSteam stay in the signature for the callers.
         // hideConsole: -LoaderConsole Off/Keep; without it a BepInEx installed now starts with its log console off and an
         // existing configuration keeps its own choice (user-decided 2026-11-08).
         internal static void Run(NativeMaintenanceBundle bundle, bool updateOnly, string? steamRoot, uint account, Func<string, string?> consent, Action<string> output, bool restartSteam = false, bool checkOnly = false, Action<string>? observation = null, bool? hideConsole = null)
         {
             if (updateOnly && (restartSteam || account != 0 || steamRoot != null)) throw new InvalidOperationException("UpdateOnly cannot register or restart Steam. / UpdateOnly는 Steam을 변경할 수 없습니다.");
             if (checkOnly) { Preview(bundle, updateOnly, steamRoot, account, consent, output); return; }
-            var session = new SteamSessionState(); NativeMaintenance.Transaction? transaction = null;
+            NativeMaintenance.Transaction? transaction = null;
             NativeMaintenance.InstallLock? installLock = null;
-            var rollback = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase); string[] targets = Array.Empty<string>(); var registered = false;
+            var rollback = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase); string[] targets = Array.Empty<string>();
             var stage = "Signed package validation"; var phase = "BootstrapGate";
             try {
-                Stage(phase); bundle.AssertRoot(); SetupHost.ValidateWholeInputs(bundle.GameRoot, bundle.PackageRoot, bundle.Version); Stage(phase, "Completed");
+                Stage(phase); bundle.AssertRoot(); SetupHost.ValidateWholeInputs(bundle.GameRoot, bundle.PackageRoot, bundle.Version);
+                // A takeover an earlier package left half done is restored first, so the refusal leaves a whole old installation.
+                if (!File.Exists(WindowsPath.ForIo(NativeMaintenance.JournalPath(bundle.GameRoot)))) RefuseLegacy(bundle);
+                Stage(phase, "Completed");
                 installLock = NativeMaintenance.AcquireInstallLock(bundle);
                 stage = "Interrupted installation/removal recovery"; phase = "Recovery"; Stage(phase);
                 if (File.Exists(WindowsPath.ForIo(NativeMaintenance.JournalPath(bundle.GameRoot)))) NativeMaintenance.RecoverPending(bundle, consent, output);
+                RefuseLegacy(bundle);
                 NativeSteamMaintenance.WaitGameClosed(bundle.GameRoot, consent, output);
                 if (SetupHost.HasPendingUpdate(bundle.GameRoot)) {
                     output("중단된 자동 업데이트를 복구합니다. / Recovering an interrupted automatic update.");
@@ -92,12 +82,7 @@ namespace BetterAstralParty.Installation
                 }
                 Stage(phase, "Completed");
                 stage = "Installed version / ownership validation"; phase = "DescriptorVerification"; Stage(phase);
-                var takeover = LegacyTakeover(bundle, output);
-                if (takeover != null) {
-                    if (updateOnly) throw new InvalidOperationException("1.3.x를 인계하려면 일반 설치가 필요합니다. / Taking over 1.3.x requires a normal installation, not UpdateOnly.");
-                    Consent(consent, "1.3.x 설치를 1.4.0 구조로 옮길까요? 런처·업데이트 도우미 파일을 백업 후 제거합니다. / Move the 1.3.x installation to 1.4.0? Launcher and update-helper files are backed up and removed. [y/N]");
-                    bundle.Mode = "Takeover"; bundle.Observed = ObservedFiles(bundle, takeover);
-                } else Transition(bundle);
+                Transition(bundle);
                 Stage(phase, "Completed");
                 stage = "Compatibility validation"; phase = "BootstrapGate"; Stage(phase);
                 CheckCompatibility(bundle, output); Stage(phase, "Completed");
@@ -108,9 +93,9 @@ namespace BetterAstralParty.Installation
                 var loader = freshLoader ? null : ReadExistingLoader(bundle, output);
                 if (freshLoader || repairLoader) files.AddRange(SharedLoaderPlan(bundle, shared, repairLoader));
                 var oldReceiptBytes = bundle.ReadTarget(InstallReceipt.Path, 16384);
-                var oldReceipt = oldReceiptBytes == null || takeover != null ? null : InstallReceipt.Parse(oldReceiptBytes);
+                var oldReceipt = oldReceiptBytes == null ? null : InstallReceipt.Parse(oldReceiptBytes);
                 if (updateOnly && (oldReceipt == null || bundle.TargetHash(UpdateTrust.PluginPath) == null)) throw new InvalidOperationException("UpdateOnly requires an existing installation. / 먼저 일반 설치를 실행하세요.");
-                var loaderBefore = takeover != null ? takeover.Receipt.LoaderBefore : LoaderBaseline(oldReceipt, loader, freshLoader, bundle.TargetHash(UpdateTrust.PluginPath) == null);
+                var loaderBefore = LoaderBaseline(oldReceipt, loader, freshLoader, bundle.TargetHash(UpdateTrust.PluginPath) == null);
                 var prepared = SetupHost.PrepareWholeReceipt(bundle.GameRoot, bundle.PackageRoot, bundle.Version, loaderBefore.HasValue ? loaderBefore.Value ? "true" : "false" : "null");
                 var water = SetupHost.PrepareHighWater(bundle.GameRoot, bundle.PackageRoot, bundle.Version);
                 // A filled-in loader gets a new one's configuration (UnityLogListening off); its log window goes off as a new
@@ -120,19 +105,14 @@ namespace BetterAstralParty.Installation
                 var extra = new List<string> { InstallReceipt.Path };
                 if (configAfter != null) extra.Add(Configuration);
                 if (water != null) extra.Add(UpdateTransaction.HighWaterPath);
-                if (takeover != null) extra.AddRange(takeover.Removals.Keys);
                 targets = files.Select(file => Full(bundle.GameRoot, file.Relative)).Concat(extra.Select(path => Full(bundle.GameRoot, path))).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
                 long installBytes = 0; foreach (var file in files) installBytes = checked(installBytes + bundle.Bytes(file.Source, 64 * 1048576).Length);
                 stage = "Maintenance path planning / write permission preflight";
                 foreach (var target in targets) NativeMaintenance.AssertTarget(bundle.GameRoot, target);
                 NativeMaintenance.TestWritable(targets);
-                var needsShortcut = PlanShortcut(bundle, takeover != null, steamRoot, account, output, out var shortcutSkipped, observation);
-                if (needsShortcut) NativeMaintenance.TestWritable(new[] { Full(steamRoot!, "userdata/" + account + "/config/shortcuts.vdf") });
                 if (bundle.TargetHash(UpdateTrust.PluginPath) != null) output("기존 설치: 사용자 설정을 유지하고 변경 대상 파일을 백업합니다. / Existing installation: settings preserved; target files backed up.");
-                Stage(phase, "Completed"); stage = "Steam shortcut planning / Steam closed"; phase = "WaitForExit"; Stage(phase);
-                if (needsShortcut) NativeSteamMaintenance.StopSteam(steamRoot!, session, consent, output);
+                Stage(phase, "Completed"); stage = "Game closed check"; phase = "WaitForExit"; Stage(phase);
                 NativeSteamMaintenance.AssertGameStopped(bundle.GameRoot);
-                if (needsShortcut) NativeSteamMaintenance.AssertStopped(steamRoot!, "InstallPreflight");
                 Stage(phase, "Completed"); phase = "Apply"; Stage(phase);
                 stage = "Previous installation backup"; bundle.AssertUnchanged(); AssertSharedUnchanged(bundle, shared);
                 using (SetupHost.GuardMaintenance(bundle.GameRoot)) {
@@ -154,15 +134,11 @@ namespace BetterAstralParty.Installation
                     var receipt = Entry(transaction, bundle, InstallReceipt.Path);
                     WriteTarget(bundle, InstallReceipt.Path, Utf8.GetBytes(prepared), receipt.Hash, !receipt.Existed, rollback);
                     if (water != null) { var entry = Entry(transaction, bundle, UpdateTransaction.HighWaterPath); WriteTarget(bundle, UpdateTransaction.HighWaterPath, water, entry.Hash, !entry.Existed, rollback); }
-                    if (takeover != null) { stage = "1.3.x launcher/helper removal"; foreach (var removal in takeover.Removals) RemoveTarget(bundle, removal.Key, removal.Value, rollback); }
-                    Stage(phase, "Completed"); phase = "Apply"; Stage(phase); stage = "Steam shortcut registration";
-                    if (needsShortcut) { NativeSteamMaintenance.Register(steamRoot!, account, bundle.GameRoot, output); registered = true; }
+                    Stage(phase, "Completed"); phase = "Apply"; Stage(phase); stage = "Installation commit";
                     NativeMaintenance.CompleteTransaction(bundle, transaction, targets); transaction = null; Stage(phase, "Completed");
-                    LegacyWork.Remove(bundle.GameRoot, output);
                     UpdateFaults.RemoveArchived(bundle.GameRoot, output);
                     ReinstallHistory.Move(bundle.GameRoot, output);
                 }
-                if (shortcutSkipped) output("1.3.x가 추가한 Steam 외부 게임은 바꾸지 않았습니다. 위 안내를 확인하세요. / The 1.3.x Steam library entry was left unchanged; see the notice above.");
                 if (consoleOff) output("게임을 켤 때 뜨는 BepInEx 로그 창을 껐습니다. / The BepInEx log window shown at game start is now off.");
                 output(loaderState == LoaderState.Unusable
                     ? (updateOnly ? "기존 설치본 업데이트 완료. " : "적용 완료! ") + "다만 공용 로더(BepInEx)가 일부 지워졌고 남은 파일(" + foreignLoader + ")이 이 패키지와 달라 채우지 않았으므로, 이대로는 모드가 켜지지 않습니다. 게임 폴더의 winhttp.dll, .doorstop_version, dotnet 폴더와 BepInEx\\core 폴더를 지운 뒤 다시 설치하세요. / "
@@ -172,12 +148,12 @@ namespace BetterAstralParty.Installation
                     : !freshLoader && LoaderEnabled(loader) == false ? "적용 완료! 공용 로더가 꺼져 있어 Steam에서 그냥 실행하면 모드가 켜지지 않습니다. 게임 폴더의 BetterAstralParty-Mod.cmd로 실행하고 Steam의 실행 옵션 확인 창에서 허용하세요. / Installed. The shared loader is off, so a normal Steam launch starts no mods; run BetterAstralParty-Mod.cmd in the game folder and allow Steam's launch options prompt."
                     : "적용 완료! Steam에서 Astral Party를 실행하면 BetterAstralParty가 켜집니다. 모드 없이 실행하려면 게임 폴더의 AstralParty-Vanilla.cmd를 실행하세요. / Installed. Start Astral Party from Steam to play with BetterAstralParty, or run AstralParty-Vanilla.cmd in the game folder to play without it.");
             } catch (Exception error) {
-                if (transaction != null && !registered) {
+                if (transaction != null) {
                     try { Stage("Rollback"); NativeMaintenance.RestoreTransaction(bundle, transaction, targets, rollback); transaction = null; Stage("Rollback", "Completed"); }
                     catch (Exception restore) { error.Data["BapRollbackFailure"] = restore; Failure("Rollback", restore); try { output("복구가 끝나지 않았습니다. 게임을 닫고 현재 묶음·journal·백업을 보관하세요. / Recovery incomplete; retain the current package, journal and backups. reason=" + restore.GetType().Name); } catch { } }
                 }
                 error.Data["BapInstallStage"] = stage; Failure(phase, error); throw;
-            } finally { try { installLock?.Dispose(); } finally { NativeSteamMaintenance.ResumeSteam(session, output); } }
+            } finally { installLock?.Dispose(); }
         }
         private static NativeMaintenance.Entry Entry(NativeMaintenance.Transaction transaction, NativeMaintenanceBundle bundle, string relative)
         { return transaction.Entries.Single(row => row.Target.Equals(Full(bundle.GameRoot, relative), StringComparison.OrdinalIgnoreCase)); }
@@ -185,17 +161,13 @@ namespace BetterAstralParty.Installation
         {
             bundle.AssertRoot(); SetupHost.ValidateWholeInputs(bundle.GameRoot, bundle.PackageRoot, bundle.Version);
             if (!NativeMaintenance.RecoverPending(bundle, consent, output, true)) return;
+            RefuseLegacy(bundle);
             if (SetupHost.HasPendingUpdate(bundle.GameRoot)) output("CheckOnly: an interrupted automatic update will be recovered first. / 중단된 자동 업데이트를 먼저 복구합니다.");
             CheckCompatibility(bundle, output, false);
             var generation = NativeReinstallGeneration.Review(bundle.GameRoot, bundle.PackageRoot, bundle.Version, bundle.ManifestHash, NativeMaintenance.JournalRoot(bundle.GameRoot));
-            var takeover = false;
             if (generation != null) {
                 if (updateOnly) throw new InvalidOperationException("Clean reinstall requires normal installation, not UpdateOnly.");
                 output("CheckOnly: verified complete removal; new generation requires confirmation. / 완전 제거 확인: 새 설치 전에 동의가 필요합니다.");
-            } else if (LegacyTakeover(bundle, output) != null) {
-                if (updateOnly) throw new InvalidOperationException("Taking over 1.3.x requires a normal installation, not UpdateOnly.");
-                output("CheckOnly: 1.3.x installation will be taken over after confirmation. / 1.3.x 설치는 동의 후 인계합니다.");
-                takeover = true;
             } else {
                 Transition(bundle);
                 // Read-only: the same receipt/channel validation the real installation runs, so CheckOnly reports its refusal.
@@ -204,9 +176,6 @@ namespace BetterAstralParty.Installation
             var loaderState = SharedLoaderState(bundle, output, out _);
             if (updateOnly && (bundle.ReadTarget(InstallReceipt.Path, 16384) == null || bundle.TargetHash(UpdateTrust.PluginPath) == null)) throw new InvalidOperationException("UpdateOnly requires an existing installation.");
             if (loaderState == LoaderState.Fresh || loaderState == LoaderState.Incomplete) SharedLoaderPlan(bundle, new Dictionary<string, string?>(StringComparer.Ordinal), loaderState == LoaderState.Incomplete);
-            var shortcut = PlanShortcut(bundle, takeover, steamRoot, account, output, out _);
-            var legacyWork = LegacyWork.Finished(bundle.GameRoot).Count;
-            if (legacyWork != 0) output("CheckOnly: 끝난 1.3.x 업데이트 작업 기록 " + legacyWork + "개를 설치 후 정리합니다. / " + legacyWork + " finished 1.3.x update work records will be removed after installation.");
             var archived = UpdateFaults.RemovableArchived(bundle.GameRoot);
             if (archived != 0) output("CheckOnly: 끝난 업데이트 기록 " + archived + "개를 설치 후 정리합니다. / " + archived + " finished update records will be removed after installation.");
             var history = ReinstallHistory.Move(bundle.GameRoot, null, false);
@@ -222,52 +191,7 @@ namespace BetterAstralParty.Installation
             output(console == "fresh" ? "CheckOnly: 새로 설치하는 BepInEx의 로그 창은 꺼 둡니다. / CheckOnly: loaderConsole=fresh; the new BepInEx log window starts off."
                 : console == "on" ? "CheckOnly: 게임을 켤 때 BepInEx 로그 창이 뜹니다. -LoaderConsole Off로 끌 수 있습니다. / CheckOnly: loaderConsole=on; -LoaderConsole Off turns the BepInEx log window off."
                 : "CheckOnly: BepInEx 로그 창 설정은 그대로 둡니다. / CheckOnly: loaderConsole=" + console + ".");
-            output("CheckOnly: installation validation complete; shortcutWrite=" + shortcut + ". / 설치 사전 검사가 완료되었습니다.");
-        }
-        // 1.3.x takeover is allowed only from a finished, unmodified protocol-4 installation.
-        internal static Takeover? LegacyTakeover(NativeMaintenanceBundle bundle, Action<string> output)
-        {
-            var bytes = bundle.ReadTarget(InstallReceipt.Path, 16384);
-            if (bytes == null || !LegacyReceipt.Is(bytes)) return null;
-            var result = new Takeover { Receipt = LegacyReceipt.Parse(bytes) };
-            if (File.Exists(WindowsPath.ForIo(NativeMaintenance.LegacyJournalPath(bundle.GameRoot))))
-                throw new InvalidOperationException("1.3.x 설치·제거 작업이 끝나지 않았습니다. Force-Uninstall.cmd로 정리한 뒤 다시 설치하세요. / An unfinished 1.3.x install/removal exists; run Force-Uninstall.cmd, then install again.");
-            foreach (var file in result.Receipt.Files) {
-                var current = bundle.TargetHash(file.Key);
-                if (current != null && current != file.Value)
-                    throw new InvalidOperationException("1.3.x 파일이 기록과 다릅니다(" + file.Key + "). 변경된 파일은 보존합니다. Force-Uninstall.cmd로 정리한 뒤 다시 설치하세요. / A 1.3.x file differs from its receipt (" + file.Key + "); it is preserved. Run Force-Uninstall.cmd, then install again.");
-            }
-            using (var game = new WindowsFileFence(bundle.GameRoot)) {
-                foreach (var name in new[] { "BetterAstralParty.update-v4.operation", "BetterAstralParty.reinstall-v4.pending" })
-                    if (File.Exists(WindowsPath.ForIo(game.Full(name)))) throw new InvalidOperationException("1.3.x 업데이트 작업이 끝나지 않았습니다. Force-Uninstall.cmd로 정리한 뒤 다시 설치하세요. / An unfinished 1.3.x update exists; run Force-Uninstall.cmd, then install again.");
-                foreach (var parent in new[] { game.Root, game.Full(UpdateWorkPath.Root) }) {
-                    if (!Directory.Exists(WindowsPath.ForIo(parent))) continue;
-                    foreach (var work in Directory.GetDirectories(WindowsPath.ForIo(parent), "bap-v4-*"))
-                        if (File.Exists(Path.Combine(work, "plan")) && !File.Exists(Path.Combine(work, "committed")) && !File.Exists(Path.Combine(work, "rolled-back")) && !File.Exists(Path.Combine(work, "cancelled")))
-                            throw new InvalidOperationException("1.3.x 업데이트 기록이 끝나지 않았습니다. Force-Uninstall.cmd로 정리한 뒤 다시 설치하세요. / Unfinished 1.3.x update records exist; run Force-Uninstall.cmd, then install again.");
-                }
-            }
-            // The protocol-4 high-water is superseded by the v5 record written in the same transaction.
-            var oldWater = bundle.TargetHash(LegacyHighWater); if (oldWater != null) result.Removals.Add(LegacyHighWater, oldWater);
-            var launcher = OrdinaryInstallRecovery.LegacyLauncher;
-            var launcherHash = bundle.TargetHash(launcher); if (launcherHash != null) result.Removals.Add(launcher, launcherHash);
-            var helper = bundle.TargetHash(OrdinaryInstallRecovery.LegacyHelper);
-            var helperReceipt = bundle.ReadTarget(OrdinaryInstallRecovery.LegacyHelperReceipt, 1024);
-            if (helper != null || helperReceipt != null) {
-                // Remove the helper only as the pair its own receipt describes; anything else is preserved.
-                var text = helperReceipt == null ? "" : Encoding.ASCII.GetString(helperReceipt);
-                if (helper == null || helperReceipt == null || !text.StartsWith("BetterAstralParty.HelperReceipt/v1\nroot=" + bundle.RootIdentity + "\n", StringComparison.Ordinal) || !text.Contains("\nsha256=" + helper + "\n"))
-                    throw new InvalidOperationException("1.3.x 업데이트 도우미 파일을 확인할 수 없습니다. Force-Uninstall.cmd로 정리한 뒤 다시 설치하세요. / The 1.3.x update helper could not be verified; run Force-Uninstall.cmd, then install again.");
-                result.Removals.Add(OrdinaryInstallRecovery.LegacyHelper, helper);
-                result.Removals.Add(OrdinaryInstallRecovery.LegacyHelperReceipt, UpdateTrust.Hash(helperReceipt));
-            }
-            output("1.3.x 설치를 확인했습니다. 설정과 다른 모드는 유지하고 런처·업데이트 도우미를 제거합니다. / 1.3.x installation found; settings and other mods are kept, the launcher and update helper are removed.");
-            return result;
-        }
-        private static Dictionary<string, string?> ObservedFiles(NativeMaintenanceBundle bundle, Takeover takeover)
-        {
-            var paths = bundle.Expected.Keys.Concat(new[] { InstallReceipt.Path, UpdateTransaction.HighWaterPath }).Concat(takeover.Removals.Keys).Distinct(StringComparer.Ordinal);
-            return paths.ToDictionary(path => path, bundle.TargetHash, StringComparer.Ordinal);
+            output("CheckOnly: installation validation complete. / 설치 사전 검사가 완료되었습니다.");
         }
         private static List<FilePlan> OwnedPlan()
         {
@@ -469,17 +393,6 @@ namespace BetterAstralParty.Installation
                     var full = game.Full(relative); rollback[full] = UpdateTrust.Hash(bytes);
                     try { target.Stream.Position = 0; target.Stream.Write(bytes, 0, bytes.Length); target.Stream.SetLength(bytes.Length); target.Flush(); if (target.Hash() != rollback[full]) throw new InvalidDataException("Copied file verification failed: " + relative); }
                     catch { try { rollback[full] = target.Hash(); } catch { } throw; }
-                }
-            }
-        }
-        // Takeover removal: only the exact backed-up legacy file is deleted, by its held handle.
-        private static void RemoveTarget(NativeMaintenanceBundle bundle, string relative, string expected, Dictionary<string, string?> rollback)
-        {
-            using (var game = new WindowsFileFence(bundle.GameRoot)) {
-                if (game.RootIdentity.Text != bundle.RootIdentity) throw new InvalidDataException("Installation root changed.");
-                using (var target = game.OpenFile(relative, true)) {
-                    if (target.Hash() != expected) throw new InvalidDataException("Legacy file changed since backup: " + relative);
-                    target.RemoveOrdinaryRecoveryTarget(relative); rollback[game.Full(relative)] = null;
                 }
             }
         }

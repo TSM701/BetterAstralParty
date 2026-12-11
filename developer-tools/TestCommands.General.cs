@@ -137,6 +137,14 @@ internal static partial class TestCommands
             "Production allocation-free call forms");
         RunGeneralFixture(context, Path.Combine(stage, "generic-calls"), GeneralRuntimeGeneric0.Replace("__GENERIC__", generic, StringComparison.Ordinal),
             "BapGenericFixture.RuntimeObject.Run()", pin, allowUnsafe: true);
+        // CallOverload (2026-12-10, Copy Room ID & Password): SystemTipsWindow.ShowTips has (Int32, Single) before (String, Single),
+        // and binding by name and count took the first, so a string tip threw. The selector takes the named types only.
+        var overload = Derive(source, @"(?s)    private static IntPtr Overload\(.*?\r?\n    \}", "Production overload selector");
+        RunGeneralFixture(context, Path.Combine(stage, "overload"), GeneralRuntimeOverload0.Replace("__OVERLOAD__", overload, StringComparison.Ordinal),
+            "BapOverloadFixture.RuntimeObject.Run()", pin);
+        Check(Derive(source, @"(?s)    internal RuntimeObject\? CallOverload\(.*?\r?\n    \}", "Production overload call").Contains("Invoke(Class, instance, method, args, Overload(Class, method, types))", StringComparison.Ordinal)
+            && Derive(source, @"(?s)    private static RuntimeObject\? Invoke\(.*?\r?\n    \}", "Production native invocation boundary").Contains("var method = overload != IntPtr.Zero ? overload : MethodInfo(klass, name, args.Length);", StringComparison.Ordinal),
+            "CallOverload invokes the chosen overload through the checked invocation path");
     }
 
     private static void RuntimeGetters(DevContext context, string stage, Action<string> pin)

@@ -229,7 +229,7 @@ internal static partial class NativeMaintenanceIntegrationFixture
             Check(receipt.Channels?.ActiveVersion == FixtureBoundary.Version && receipt.Channels.ActiveChannel == FixtureBoundary.Channel, "installed receipt binds actual version and channel");
             Check(Read(Full(Steam, "userdata/1/config/shortcuts.vdf")).SequenceEqual(entries), "installation adds and rewrites no Steam entry");
             // An entry an earlier version added stays until removal; seed one so the removal checks keep covering it.
-            if (!NativeSteamMaintenance.PlanRemove(Steam, 1, Game)) NativeSteamMaintenance.Register(Steam, 1, Game);
+            if (!NativeSteamMaintenance.PlanRemove(Steam, 1, Game)) SeedEntry(Steam, Game);
             Check(NativeSteamMaintenance.PlanRemove(Steam, 1, Game), "selected synthetic profile owns exactly the native shortcut");
             if (loader == null) Check(Encoding.UTF8.GetString(Read(Full(Game, "doorstop_config.ini"))).Contains("enabled=true"), "new approved shared loader defaults ON");
             else Check(loader.SequenceEqual(Read(Full(Game, "doorstop_config.ini"))), "existing shared loader bytes preserved");
@@ -259,14 +259,16 @@ internal static partial class NativeMaintenanceIntegrationFixture
         {
             _heldBackupLock = heldLock;
             try {
-            foreach (var relative in new[] { "BepInEx/config/kr.betterastralparty.mod.cfg", "changelog.txt", "BetterAstralParty.update-v4.version", "BetterAstralParty.channel-adopt" }) {
-            var path = Full(Game, relative); if (!File.Exists(WindowsPath.ForIo(path))) Text(path, "inert takeover/adoption marker"); var bytes = Read(path);
+            foreach (var relative in new[] { "BepInEx/config/kr.betterastralparty.mod.cfg", "changelog.txt", "BetterAstralParty.channel-adopt" }) {
+            var path = Full(Game, relative); if (!File.Exists(WindowsPath.ForIo(path))) Text(path, "inert adoption marker"); var bytes = Read(path);
             var txn = NativeMaintenance.StartTransaction(bundle, new[] { path }, 0); Text(path, "inert edit after interruption");
             Check(NativeMaintenance.HasPending(bundle), "actual ordinary journal exists after simulated interruption"); var before = State();
             Check(!NativeMaintenance.RecoverPending(bundle, Consent, Say, true), "pending recovery preview detects actual journal"); Same(before, "pending recovery preview is read-only");
             Check(NativeMaintenance.RecoverPending(bundle, Consent, Say) && !NativeMaintenance.HasPending(bundle), "actual authenticated ordinary pending recovery completes");
             Check(Read(path).SequenceEqual(bytes) && File.Exists(WindowsPath.ForIo(Full(txn.BackupDir, "restored.json"))), "pending recovery restores exact bytes and retains journal evidence");
             }
+            // Every file an interrupted Uninstall or an earlier package's takeover journaled must be recoverable.
+            Check(new[] { UpdateFaults.FailurePath, UpdateFaults.SaveFailurePath, "BetterAstralParty-Launcher.exe" }.All(path => NativeMaintenance.RecoveryTargets(bundle).Contains(Full(Game, path), StringComparer.OrdinalIgnoreCase)), "recovery accepts the update latch and the 1.3.x names");
             } finally { _heldBackupLock = null; }
         }
         // A guard an apply left after committing is finished work and leaves without a latch, and so does a download-phase
@@ -301,13 +303,12 @@ internal static partial class NativeMaintenanceIntegrationFixture
     }
     private static void Uninstall(bool preview)
     {
-        if (preview) { LegacyWorkSeed(Game); Text(Full(Game, NativeUninstall.RescuePath), "rescue part"); Text(Full(Game, "BepInEx/patchers/Other.dll"), "another mod"); }
+        if (preview) { Text(Full(Game, NativeUninstall.RescuePath), "rescue part"); Text(Full(Game, "BepInEx/patchers/Other.dll"), "another mod"); }
         var before = State(); using (var bundle = new NativeMaintenanceBundle(Package, Game)) Check(NativeUninstall.Run(bundle, Steam, 1, "Keep", preview, Consent, Say) == 0, "actual native uninstall result");
         if (preview) { Same(before, "actual uninstall WhatIf has zero writes"); return; }
         foreach (var name in InstallReceipt.Owned.Concat(new[] { InstallReceipt.Path })) Check(!File.Exists(WindowsPath.ForIo(Full(Game, name))), "actual uninstall removes verified owned/provenance target: " + name);
         Check(!File.Exists(WindowsPath.ForIo(Full(Game, NativeUninstall.RescuePath))) && File.Exists(WindowsPath.ForIo(Full(Game, "BepInEx/patchers/Other.dll"))), "actual uninstall removes the rescue part and keeps other patchers");
         Check(!NativeSteamMaintenance.PlanRemove(Steam, 1, Game), "actual uninstall removes only matching native shortcut");
-        LegacyWorkCleaned(Game, "uninstall");
         var shortcuts = NativeSteamMaintenance.ReadShortcuts(Read(Full(Steam, "userdata/1/config/shortcuts.vdf"))); Check(((OrderedDictionary)shortcuts["shortcuts"]!).Contains("99"), "unrelated Steam shortcut survives native removal");
         Check(Read(Full(Game, UpdateTransaction.HighWaterPath)).SequenceEqual(Read(Full(Scratch, "expected-water.bin"))), "uninstall retains the upgraded high-water bytes");
         Preserved();
@@ -534,23 +535,8 @@ internal static partial class NativeMaintenanceIntegrationFixture
         var unknown = Full(Scratch, "unknown-removal-root"); Directory.CreateDirectory(WindowsPath.ForIo(unknown)); Text(Full(unknown, "BetterAstralParty-unrelated.keep"), "not ownership");
         Reject(() => NativeMaintenanceEntry.ResolveOperationGame(unknown, null, Package, true, true), "a mod-like name alone never identifies a deletion root");
     }
-    // Two finished 1.3.x work folders and one without a plan, which cleanup must keep.
-    private static void LegacyWorkSeed(string game)
-    {
-        // The updater creates its work container with a private ACL; seed it the same way.
-        if (!Directory.Exists(WindowsPath.ForIo(Full(game, UpdateWorkPath.Root)))) using (var fence = new WindowsFileFence(game)) fence.CreatePrivateDirectory(UpdateWorkPath.Root);
-        foreach (var kind in new[] { "helper", "wholeintent" }) {
-            var work = Full(game, UpdateWorkPath.Root + "/bap-v4-" + kind + "-" + Guid.NewGuid().ToString("N"));
-            Text(Full(work, "plan"), "inert finished 1.3.x plan"); Text(Full(work, "committed"), "inert marker"); Text(Full(work, "old-plugin"), "inert 1.3.x plugin backup");
-        }
-        Text(Full(game, UpdateWorkPath.Root + "/bap-v4-stage-" + new string('e', 32) + "/descriptor"), "inert stage without a plan");
-    }
-    private static void LegacyWorkCleaned(string game, string name)
-    {
-        var left = Directory.GetDirectories(WindowsPath.ForIo(Full(game, UpdateWorkPath.Root)), "bap-v4-*").Select(path => WindowsPath.Leaf(WindowsPath.FromIo(path))).ToArray();
-        Check(left.Length == 1 && left[0] == "bap-v4-stage-" + new string('e', 32), name + ": finished 1.3.x work removed, folder without a plan kept");
-    }
     // A finished 1.3.x installation in its own roots: five owned files, its helper pair, the v4 high-water and the launcher shortcut.
+    private static readonly string[] LegacyOwned = InstallReceipt.Owned.Append("BetterAstralParty-Launcher.exe").ToArray();
     private static string LegacySeed(string name, out string steam)
     {
         var game = Full(Scratch, name + "-game"); steam = Full(Scratch, name + "-steam");
@@ -561,53 +547,64 @@ internal static partial class NativeMaintenanceIntegrationFixture
         // 1.3.x installed a whole shared loader; one with its start files missing is filled in instead of kept.
         foreach (var path in new[] { "winhttp.dll", "BepInEx/core/BepInEx.Unity.IL2CPP.dll", "BepInEx/core/BepInEx.Core.dll", "dotnet/coreclr.dll" })
             if (File.Exists(WindowsPath.ForIo(Full(Package, ".deps/bepinex/" + path)))) Write(Full(game, path), Read(Full(Package, ".deps/bepinex/" + path)));
-        foreach (var path in LegacyReceipt.Owned) Text(Full(game, path), "inert 1.3.x owned file: " + path);
+        foreach (var path in LegacyOwned) Text(Full(game, path), "inert 1.3.x owned file: " + path);
         string identity; using (var fence = new WindowsFileFence(game)) identity = fence.RootIdentity.Text;
-        Text(Full(game, OrdinaryInstallRecovery.LegacyHelper), "inert 1.3.x update helper");
-        Text(Full(game, OrdinaryInstallRecovery.LegacyHelperReceipt), "BetterAstralParty.HelperReceipt/v1\nroot=" + identity + "\nsha256=" + UpdateTrust.Hash(Read(Full(game, OrdinaryInstallRecovery.LegacyHelper))) + "\n");
-        Text(Full(game, NativeInstall.LegacyHighWater), "inert 1.3.x high-water"); LegacyWorkSeed(game);
-        Json(Full(game, InstallReceipt.Path), new Dictionary<string, object?> { ["schema"] = 1, ["baseline"] = LegacyReceipt.Baseline, ["owner"] = InstalledPluginMetadata.Owner, ["loaderBefore"] = true,
-            ["files"] = LegacyReceipt.Owned.Select(path => new Dictionary<string, string> { ["path"] = path, ["sha256"] = UpdateTrust.Hash(Read(Full(game, path))) }).ToArray(), ["channelState"] = "inert-protocol4-state" });
+        Text(Full(game, "BetterAstralParty-UpdateHelper.exe"), "inert 1.3.x update helper");
+        Text(Full(game, "BetterAstralParty.helper.receipt"), "BetterAstralParty.HelperReceipt/v1\nroot=" + identity + "\nsha256=" + UpdateTrust.Hash(Read(Full(game, "BetterAstralParty-UpdateHelper.exe"))) + "\n");
+        Text(Full(game, "BetterAstralParty.update-v4.version"), "inert 1.3.x high-water");
+        Json(Full(game, InstallReceipt.Path), new Dictionary<string, object?> { ["schema"] = 1, ["baseline"] = "1.3.0", ["owner"] = InstalledPluginMetadata.Owner, ["loaderBefore"] = true,
+            ["files"] = LegacyOwned.Select(path => new Dictionary<string, string> { ["path"] = path, ["sha256"] = UpdateTrust.Hash(Read(Full(game, path))) }).ToArray(), ["channelState"] = "inert-protocol4-state" });
         var shortcuts = NativeSteamMaintenance.EmptyShortcuts(); var items = (OrderedDictionary)shortcuts["shortcuts"]!;
         var unrelated = new OrderedDictionary(StringComparer.OrdinalIgnoreCase); unrelated.Add("appid", 987654U); unrelated.Add("AppName", "Unrelated fixture shortcut"); unrelated.Add("exe", "inert-other.exe"); unrelated.Add("LaunchOptions", "other"); items.Add("99", unrelated);
-        var legacy = new OrderedDictionary(StringComparer.OrdinalIgnoreCase); legacy.Add("appid", 0x80001234U); legacy.Add("AppName", "Astral Party - Mod"); legacy.Add("exe", "\"" + Full(game, NativeSteamMaintenance.LegacyEntry) + "\""); legacy.Add("LaunchOptions", ""); items.Add("7", legacy);
+        var legacy = new OrderedDictionary(StringComparer.OrdinalIgnoreCase); legacy.Add("appid", 0x80001234U); legacy.Add("AppName", "Astral Party - Mod"); legacy.Add("exe", "\"" + Full(game, "BetterAstralParty-Launcher.exe") + "\""); legacy.Add("LaunchOptions", ""); items.Add("7", legacy);
         Write(Full(steam, "userdata/1/config/shortcuts.vdf"), NativeSteamMaintenance.WriteShortcuts(shortcuts));
         return game;
     }
-    private static string? TakeoverConsent(string prompt) => prompt.StartsWith("1.3.x", StringComparison.Ordinal) ? "y" : Consent(prompt);
-    // The real file fences, journal and rollback run here; native-install covers the decision matrix with substitutes.
-    private static void Takeover()
+    // An entry an earlier version added (installations add none since 1.8.1-dev.1): the current name, Mod.cmd, no launch options.
+    private static void SeedEntry(string steam, string game)
     {
-        var game = LegacySeed("takeover", out var steam);
-        using (var bundle = new NativeMaintenanceBundle(Package, game)) {
-            NativeInstall.Run(bundle, false, steam, 1, TakeoverConsent, Say);
-            foreach (var file in bundle.Expected) Check(bundle.TargetHash(file.Key) == file.Value, "takeover installs the authenticated 1.4 payload: " + file.Key);
-            var receipt = InstallReceipt.Parse(bundle.ReadTarget(InstallReceipt.Path, 16384)!);
-            Check(receipt.LoaderBefore == true && receipt.Channels?.ActiveVersion == FixtureBoundary.Version, "takeover writes a protocol-5 receipt and keeps the first loader baseline");
-        }
-        foreach (var gone in new[] { OrdinaryInstallRecovery.LegacyLauncher, OrdinaryInstallRecovery.LegacyHelper, OrdinaryInstallRecovery.LegacyHelperReceipt, NativeInstall.LegacyHighWater })
-            Check(!File.Exists(WindowsPath.ForIo(Full(game, gone))), "takeover removes owned 1.3.x file: " + gone);
-        Check(File.Exists(WindowsPath.ForIo(Full(game, UpdateTransaction.HighWaterPath))), "takeover writes the v5 high-water");
-        LegacyWorkCleaned(game, "takeover");
-        Check(Encoding.UTF8.GetString(Read(Full(game, "BepInEx/config/kr.betterastralparty.mod.cfg"))) == "1.3.x player setting" && Encoding.UTF8.GetString(Read(Full(game, "BepInEx/plugins/OtherMod/Other.dll"))) == "unrelated mod retained"
-            && Encoding.UTF8.GetString(Read(Full(game, "doorstop_config.ini"))).Contains("unrelated=preserved"), "takeover keeps settings, shared loader and other mods");
-        var shortcuts = NativeSteamMaintenance.ReadShortcuts(Read(Full(steam, "userdata/1/config/shortcuts.vdf"))); bool legacy;
-        var owned = NativeSteamMaintenance.OwnedShortcutKeys(shortcuts, game, out legacy); var entry = (OrderedDictionary)((OrderedDictionary)shortcuts["shortcuts"]!)[owned[0]]!;
-        Check(owned.SequenceEqual(new[] { "7" }) && !legacy && (uint)entry["appid"]! == 0x80001234U && (string)entry["AppName"]! == "Astral Party - BetterAstralParty" && ((OrderedDictionary)shortcuts["shortcuts"]!).Contains("99"), "launcher shortcut converted in place to Mod.cmd and the current name with the same app ID; unrelated shortcut kept");
-        // The shortcut write is the last step, after every legacy removal. Steam reported running only while the
-        // journal is open fails that write inside the transaction and forces the real journal rollback.
-        var failing = LegacySeed("takeover-rollback", out var failingSteam);
-        var before = Snapshot(failing); foreach (var pair in Snapshot(failingSteam)) before.Add(pair.Key, pair.Value);
-        var observer = NativeSteamMaintenance.SteamStatusObserver;
-        NativeSteamMaintenance.SteamStatusObserver = () => new SteamProcessStatus { State = File.Exists(WindowsPath.ForIo(NativeMaintenance.JournalPath(failing))) ? "Running" : "Stopped" };
-        try { using (var bundle = new NativeMaintenanceBundle(Package, failing))
-            try { NativeInstall.Run(bundle, false, failingSteam, 1, TakeoverConsent, Say); throw new InvalidOperationException("Takeover accepted a held shortcuts file."); }
-            catch (Exception error) when (!error.Message.StartsWith("Takeover accepted", StringComparison.Ordinal)) { Check(Equals(error.Data["BapInstallStage"], "Steam shortcut registration"), "takeover stops at the shortcut write after legacy removal; stage=" + error.Data["BapInstallStage"]); } }
-        finally { NativeSteamMaintenance.SteamStatusObserver = observer; }
-        Check(Directory.GetFiles(WindowsPath.ForIo(NativeMaintenance.JournalRoot(failing)), "restored.json", SearchOption.AllDirectories).Length == 1, "failure happened inside the journal and was rolled back by it");
-        var after = Snapshot(failing); foreach (var pair in Snapshot(failingSteam)) after.Add(pair.Key, pair.Value);
-        var changed = before.Where(row => !after.TryGetValue(row.Key, out var hash) || hash != row.Value).Select(row => row.Key).Concat(after.Keys.Where(key => !before.ContainsKey(key) && key != Full(failing, "BetterAstralParty.update.lock"))).ToArray(); // The maintenance lock file is kept, as after any install.
-        Check(changed.Length == 0, "failed takeover restores the exact 1.3.x game and Steam bytes; changed=" + string.Join(";", changed.Take(5)));
+        var path = Full(steam, "userdata/1/config/shortcuts.vdf");
+        var shortcuts = File.Exists(WindowsPath.ForIo(path)) ? NativeSteamMaintenance.ReadShortcuts(Read(path)) : NativeSteamMaintenance.EmptyShortcuts();
+        var item = new OrderedDictionary(StringComparer.OrdinalIgnoreCase); item.Add("appid", 0x80004321U); item.Add("AppName", "Astral Party - BetterAstralParty");
+        item.Add("exe", "\"" + Full(game, NativeSteamMaintenance.ModEntry) + "\""); item.Add("StartDir", "\"" + game + "\""); item.Add("LaunchOptions", "");
+        ((OrderedDictionary)shortcuts["shortcuts"]!).Add("8", item); Write(path, NativeSteamMaintenance.WriteShortcuts(shortcuts));
+    }
+    // 1.3.x installations are no longer taken over (the first public version after 2026-12-15): the real install and CheckOnly
+    // stop on the 1.3.x receipt before the install lock, so every game and Steam byte stays and no lock file is left.
+    // native-install covers the decision matrix with substitutes.
+    private static void LegacyRefusal()
+    {
+        var game = LegacySeed("legacy-refusal", out var steam);
+        var before = Snapshot(game); foreach (var pair in Snapshot(steam)) before.Add(pair.Key, pair.Value);
+        foreach (var preview in new[] { true, false })
+            using (var bundle = new NativeMaintenanceBundle(Package, game))
+                try { NativeInstall.Run(bundle, false, steam, 1, Consent, Say, checkOnly: preview); throw new InvalidOperationException("1.3.x installation accepted."); }
+                catch (InvalidOperationException error) when (error.Message == NativeInstall.LegacyRefusal)
+                { Check(error.Message.Contains("Uninstall.cmd"), (preview ? "CheckOnly" : "install") + " refuses a 1.3.x installation and names its Uninstall.cmd"); }
+        foreach (var preview in new[] { true, false })
+            using (var bundle = new NativeMaintenanceBundle(Package, game))
+                try { NativeUninstall.Run(bundle, steam, 1, "Keep", preview, Consent, Say); throw new InvalidOperationException("1.3.x removal accepted."); }
+                catch (InvalidOperationException error) when (error.Message == NativeUninstall.LegacyRefusal)
+                { Check(error.Message.Contains("Uninstall.cmd"), (preview ? "Uninstall WhatIf" : "Uninstall") + " leaves a 1.3.x installation to its own package's Uninstall.cmd"); }
+        foreach (var preview in new[] { true, false })
+            using (var bundle = new NativeMaintenanceBundle(Package, game))
+                try { NativeEmergencyUninstall.Run(bundle, steam, 1, preview, Consent, Say); throw new InvalidOperationException("1.3.x force removal accepted."); }
+                catch (InvalidOperationException error) when (error.Message == NativeUninstall.LegacyRefusal)
+                { Check(true, (preview ? "Force-Uninstall WhatIf" : "Force-Uninstall") + " leaves a 1.3.x installation to its own package"); }
+        var after = Snapshot(game); foreach (var pair in Snapshot(steam)) after.Add(pair.Key, pair.Value);
+        var changed = before.Where(row => !after.TryGetValue(row.Key, out var hash) || hash != row.Value).Select(row => row.Key).Concat(after.Keys.Where(key => !before.ContainsKey(key))).ToArray();
+        Check(changed.Length == 0, "1.3.x refusal changes no game or Steam byte and leaves no lock file; changed=" + string.Join(";", changed.Take(5)));
+        // A takeover or removal an earlier package left half done is restored before the refusal.
+        foreach (var removal in new[] { false, true })
+            using (var bundle = new NativeMaintenanceBundle(Package, game))
+            {
+                var journaled = new[] { UpdateTrust.PluginPath, "BetterAstralParty-Launcher.exe", "BetterAstralParty-UpdateHelper.exe", "BetterAstralParty.helper.receipt", "BetterAstralParty.update-v4.version" };
+                using (NativeMaintenance.AcquireInstallLock(bundle)) NativeMaintenance.StartTransaction(bundle, journaled.Select(path => Full(game, path)).ToArray(), 0);
+                foreach (var path in journaled) File.Delete(WindowsPath.ForIo(Full(game, path)));
+                try { if (removal) NativeUninstall.Run(bundle, steam, 1, "Keep", false, Consent, Say); else NativeInstall.Run(bundle, false, steam, 1, Consent, Say); throw new InvalidOperationException("Interrupted 1.3.x takeover accepted."); }
+                catch (InvalidOperationException error) when (error.Message == (removal ? NativeUninstall.LegacyRefusal : NativeInstall.LegacyRefusal)) { }
+                Check(!NativeMaintenance.HasPending(bundle) && journaled.All(path => Snapshot(game)[Full(game, path)] == before[Full(game, path)]), (removal ? "uninstall" : "install") + " restores an interrupted 1.3.x takeover, then refuses");
+            }
     }
     private static int Main(string[] args)
     {
@@ -629,7 +626,7 @@ internal static partial class NativeMaintenanceIntegrationFixture
                 case "game-updated-uninstall-preview": GameUpdatedUninstall(true); break; case "game-updated-uninstall": GameUpdatedUninstall(false); break;
                 case "optional-steam-uninstall": OptionalSteamUninstall(); break;
                 case "missing-game-removal": RemovalWithoutGame(); break;
-                case "emergency": Emergency(); break; case "takeover": Takeover(); break;
+                case "emergency": Emergency(); break; case "legacy-refusal": LegacyRefusal(); break;
                 case "reinstall-preview": Reinstall(true); break; case "reinstall": Reinstall(false); break; default: throw new ArgumentException("Unknown inert fixture mode.");
             }
             Json(Full(Scratch, "results/" + FixtureBoundary.Channel + "-" + args[0] + ".json"), new { Passed = true, Mode = args[0], Version = FixtureBoundary.Version, Checks = _checks, ActualNativeAuthInstallUninstallAndSteamApis = true, Facades = false, Output });

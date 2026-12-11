@@ -56,5 +56,6 @@
     <Compile Include="..\src\CustomFrameRatePlan.cs" Link="CustomFrameRatePlan.cs" />
     <Compile Include="..\src\GameWindowPlan.cs" Link="GameWindowPlan.cs" />
     <Compile Include="..\src\BotMarkerPlan.cs" Link="BotMarkerPlan.cs" />
+    <Compile Include="..\src\RoomMemoryPlan.cs" Link="RoomMemoryPlan.cs" />
   </ItemGroup>
 </Project>

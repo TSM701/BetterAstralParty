@@ -67,7 +67,7 @@ internal static class NativeCoverage
         (new(@"\.Set\(""([A-Za-z_]\w*)"""), "method", "set_"),
         (new(@"\.(?:Field(?:<[^>()]+>)?|FieldPointer|SetField(?:<[^>()]+>)?)\(""([A-Za-z_]\w*)"""), "field", ""),
         (new(@"StaticField\([^,()]+(?:\([^()]*\))?,\s*""([A-Za-z_]\w*)"""), "field", ""),
-        (new(@"\.Call\(""([.A-Za-z_]\w*)"""), "method", ""),
+        (new(@"\.Call(?:Overload)?\(""([.A-Za-z_]\w*)"""), "method", ""),
         (new(@"StaticCall\([^,()]+(?:\([^()]*\))?,\s*""([.A-Za-z_]\w*)"""), "method", ""),
         (new(@"\.(?:Result(?:<[^>()]+>)?|CallPointer)\(""([.A-Za-z_]\w*)"""), "method", ""),
         (new(@"\b(?:GetOf<[^>()]+>|GetPointerOf)\([^,()]+(?:\([^()]*\))?,\s*""([A-Za-z_]\w*)"""), "method", "get_"),

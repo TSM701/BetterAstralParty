@@ -60,9 +60,8 @@ the publisher reclassifies a release. Explicit channel switches retain their
 approval and per-channel history checks.
 The current source targets a fresh 1.4.0 protocol-5 installation generation with
 no executable or PowerShell payload in the game folder. Protocol-4 clients must
-not consume these updates; the 1.4.0 Install.cmd takes over a supported 1.3.x
-installation directly, while older installations must be removed with their
-original package first. Existing published packages and the currently approved
+not consume these updates; 1.3.x and older installations must be removed with
+their original package first. Existing published packages and the currently approved
 local installation binding remain unchanged.
 Force-Uninstall.cmd is a separate irreversible removal mode, not an automatic
 fallback. It previews exact targets and requires fresh consent before deleting

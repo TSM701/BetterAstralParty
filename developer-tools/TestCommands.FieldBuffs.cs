@@ -107,6 +107,46 @@ internal static partial class TestCommands
         Contains(ReadSource(context, "src/PickBuyAllUi.cs"), new[] { "panel?.TypeName == \"StoreExchangePanel\" && panel.Field(\"curShopData\")?.Field<int>(\"tabType\") == StarShopTab",
             "if (change == null || next.Field(\"Item2\") != null || !next.Field<bool>(\"Item3\")) break;", "window.Call(\"ShowReward\", change);\n            pending.Call(\"Dequeue\");\n            bag.Call(\"ApplyBagItemChange\", change);" },
             "Pick & Buy All finds tab 2 and takes only shown bag changes, in the game's order");
+        // Copy Room ID & Password and Remember Room Settings (issue #23, 2026-12-10).
+        var roomDefaults = native.MainModule.GetType("GameLogic.RoomDefaultSetting"); var roomSetting = native.MainModule.GetType("UI.UICom_RoomSetting");
+        Check(FieldType(native.MainModule.GetType("GameLogic.RoomLogic"), "roomController") == "GameLogic.RoomController"
+            && FieldType(native.MainModule.GetType("GameLogic.RoomController"), "roomDefaultSetting") == "GameLogic.RoomDefaultSetting"
+            && FieldType(roomDefaults, "RoomPassword") == "System.String", "Remember Room Settings: the session's room defaults and where they live");
+        foreach (var (value, flag, setter) in new[] { ("RoomMapId", "_roomMapInitialized", "UpdateRoomMapId"), ("RoomThinkTimeIndex", "_roomThinkTimeInitialized", "UpdateRoomThinkTimeIndex"),
+            ("RoomGameSpeedIndex", "_roomGameSpeedInitialized", "UpdateRoomGameSpeedIndex"), ("RoomLabelIndex", "_roomLabelInitialized", "UpdateRoomLabelIndex"),
+            ("RoomUpgrade", "_roomUpgradeInitialized", "UpdateRoomUpgradeIndex"), ("RoomDifficulty", "_roomDifficultyInitialized", "UpdateRoomDifficulty") })
+        {
+            Check(FieldType(roomDefaults, value) == "System.Int32" && FieldType(roomDefaults, flag) == "System.Boolean", "Remember Room Settings: " + value + " and its flag");
+            Pattern(Il("GameLogic.RoomDefaultSetting", setter, 1), @"stfld System.Int32 GameLogic.RoomDefaultSetting::" + value + @"\n[\s\S]*stfld System.Boolean GameLogic.RoomDefaultSetting::" + flag,
+                "Remember Room Settings: " + setter + " sets the value and its flag");
+        }
+        Pattern(Il("GameLogic.RoomDefaultSetting", "UpdateRoomPassword", 1), "stfld System.String GameLogic.RoomDefaultSetting::RoomPassword", "Remember Room Settings: the password setter");
+        // A restored index the list no longer offers falls back to the game's default; a missing map id to the first map.
+        Pattern(Body(NativeMethod(native, "GameLogic.RoomDefaultSetting", "GetAvailableIndex")), @"RoomDefaultSetting::IsAvailableIndex[\s\S]*ldarg.2\n[^\n]*ret", "Remember Room Settings: unavailable index falls back");
+        Pattern(Il("UI.UICom_RoomSetting", "GetMapIndexByMapId", 1), @"ldc.i4.0\n[^\n]*ret$", "Remember Room Settings: a missing map id shows the first map");
+        Pattern(Body(NativeMethod(native, "UI.UICom_RoomSetting", "Create_Refresh")), @"RoomDefaultSetting::GetRoomPassword[\s\S]*RoomDefaultSetting::GetRoomMapId[\s\S]*RoomDefaultSetting::GetRoomThinkTimeIndex",
+            "Remember Room Settings: the create screen fills itself from the room defaults");
+        // com_SetRoom is declared a plain component; the panel's own GetRoomSetting casts it.
+        Pattern(Body(NativeMethod(native, "UI.RoomWaitPanel", "GetRoomSetting")), @"UIRoomWaitPanel::com_SetRoom\n[^\n]*castclass UI.UICom_RoomSetting", "Copy Room ID & Password: the room screen's settings block");
+        Check(FieldType(roomSetting, "txt_RoomId") == "FairyGUI.GTextField" && FieldType(roomSetting, "txtField_PSW") == "FairyGUI.GTextInput", "Copy Room ID & Password: the ID label and password input");
+        Check(NativeMethod(native, "GameLogic.RoomInfo", "get_Id").ReturnType.FullName == "System.Int64" && NativeMethod(native, "GameLogic.RoomInfo", "get_Pwd").ReturnType.FullName == "System.String",
+            "Copy Room ID & Password: the room's Id and Pwd");
+        Pattern(Body(NativeMethod(native, "UI.UICom_RoomSetting", "Wait_Refresh")), @"RoomInfo::get_Id[\s\S]*RoomInfo::get_Pwd", "Copy Room ID & Password: the room screen shows the room's own Id and Pwd");
+        Pattern(Body(NativeMethod(native, "UI.SettingWindow", "CopyUID")), @"GUIUtility::set_systemCopyBuffer[\s\S]*ldc.i4 1009\n[^\n]*ldc.i4.s 55\n[^\n]*UIHelper::GetLocal[\s\S]*ldc.r4 1.5\n[^\n]*SystemTipsWindow::ShowTips",
+            "Copy Room ID & Password: the settings window's UID copy, whose clipboard call and tip the buttons reuse");
+        // ShowTips(Int32, Single) comes before ShowTips(String, Single): a call by name and count bound the first and threw on the
+        // string (found 2026-12-10 before the first in-game press), so the buttons name the string overload's types.
+        Check(string.Join("|", native.MainModule.GetType("UI.SystemTipsWindow").Methods.Where(method => method.Name == "ShowTips")
+            .Select(method => string.Join(",", method.Parameters.Select(parameter => parameter.ParameterType.FullName)))) == "System.Int32,System.Single|System.String,System.Single",
+            "Copy Room ID & Password: the tip window's two ShowTips, the Int32 one first");
+        Contains(ReadSource(context, "src/RoomCopyUi.cs"), new[] { "private static readonly string[] TipTypes = { \"System.String\", \"System.Single\" };",
+            "?.CallOverload(\"ShowTips\", TipTypes, tip, 1.5f);" }, "Copy Room ID & Password shows the tip through the string overload");
+        Contains(ReadSource(context, "src/RoomMemory.cs"), new[] { "if (RoomMemoryPlan.Fresh(first)) Restore(setting, RoomMemoryPlan.Parse(Plugin.RememberedRoom.Value));\n            _last = Read(setting);\n            return;",
+            "int? Value(int i) => setting.Field<bool>(Fields[i].Flag) ? setting.Field<int>(Fields[i].Value) : null;" },
+            "Remember Room Settings restores into a fresh instance, never saves from it, and reads a choice only once its flag is set");
+        Contains(ReadSource(context, "src/RoomCopyUi.cs"), new[] { "panel?.TypeName == \"RoomWaitPanel\" ? panel.Get(\"ui\")?.Field(\"com_SetRoom\")", "var password = room.Get(\"Pwd\")?.String() ?? \"\";",
+            "room.Get<long>(\"Id\").ToString(CultureInfo.InvariantCulture)", "Plugin.Diagnostics.Write(\"roomCopy.copy kind=\" + kind); // never the value" },
+            "Copy Room ID & Password: the room screen only, values from the room, never logged");
         Contains(tabSource, new[] { "RuntimeObject.StaticField(_netClass, \"_inst\")?.Field(\"RPC\")?.Field(\"_OnPushRPCMsg\")", "&& pushes?.Get<int>(\"Count\") == 0;" }, "Player list tab asks only once every server push is handled");
         // 11001 at a match's end on dev.21 (2026-11-17) with the room RUNNING and no push waiting: requests also wait for a
         // quiet room, and replies are polled every scan so a failure at the end is still recorded.

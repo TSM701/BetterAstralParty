@@ -170,7 +170,7 @@ internal static partial class ModUi
         UpdateNotificationUi.Clear,
         GameUi.Stop, PingDetailsUi.Reset, BattleStatusUi.Clear, EncounterCounterUi.Clear, ShushuShieldUi.Clear,
         PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, FieldZoomUi.Clear, () => PlayerIndicatorUi.Clear("pvp-safety"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear,
-        CharacterNameUi.RestoreAll, InputAttention.Stop, PingFocusGuard.Reset, AutoThanksUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, BattleMenuUi.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
+        CharacterNameUi.RestoreAll, InputAttention.Stop, PingFocusGuard.Reset, AutoThanksUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, RoomCopyUi.Clear, RoomMemory.Clear, BattleMenuUi.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
         () => Plugin.Diagnostics.EndCombat(),
         () => { ClosePanel(true); GameUi.Dispose(_modal); _modal = null; }
     };
@@ -310,7 +310,7 @@ internal static partial class ModUi
             GameUi.Tick(); Mark(1);
             if (measure) coreEnd = System.Diagnostics.Stopwatch.GetTimestamp();
             BattleMenuUi.Tick(); Mark(2);
-            AutoThanksUi.Tick(); SendAllLikesUi.Tick(); ReceivedLikesUi.Tick(); PickBuyAllUi.Tick(); Mark(3);
+            AutoThanksUi.Tick(); SendAllLikesUi.Tick(); ReceivedLikesUi.Tick(); PickBuyAllUi.Tick(); RoomCopyUi.Tick(); RoomMemory.Tick(); Mark(3);
             PrepSkillInfoUi.Tick(); OldReplaysUi.Tick(); ReplayKeeper.Tick(); MiniSlimeOpacity.Tick(); Mark(4);
             ModFont.Tick(); Mark(5);
             if (_languageRevision != ModText.Revision)
@@ -414,7 +414,7 @@ internal static partial class ModUi
         UpdateNotificationUi.Clear,
         GameUi.Stop, PingDetailsUi.Reset, BattleStatusUi.Clear, EncounterCounterUi.Clear, ShushuShieldUi.Clear,
         PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, FieldZoomUi.Clear,
-        () => PlayerIndicatorUi.Clear("compatibility"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear, CharacterNameUi.RestoreAll, BattleMenuUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
+        () => PlayerIndicatorUi.Clear("compatibility"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear, CharacterNameUi.RestoreAll, BattleMenuUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, RoomCopyUi.Clear, RoomMemory.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
         // As in PvpCleanup: the input-attention tray icon and the latches of features the blocked frame no longer ticks.
         InputAttention.Stop, AutoThanksUi.Clear, PingFocusGuard.Reset,
         () => { ClosePanel(true); GameUi.Dispose(_modal); _modal = null; });
@@ -885,6 +885,8 @@ internal static partial class ModUi
         AddToggle("IndicatorDetails", 440, MenuLayout.ToggleY(44));
         AddToggle("KoShownTarget", 440, MenuLayout.ToggleY(45));
         AddToggle("BotMarker", 440, MenuLayout.ToggleY(46));
+        AddToggle("RoomCopy", 440, MenuLayout.ToggleY(47));
+        AddToggle("RememberRoom", 440, MenuLayout.ToggleY(48));
         TraceSettingsOpen(DiagnosticPhase.SettingsReparent);
         foreach (var (button, action) in Controls.Values)
             if (!MenuLayout.FixedControl(action)) MoveIntoSettings(button, MenuLayout.SettingY(action) + MenuLayout.ChildOffsetY(action));
@@ -1536,6 +1538,8 @@ internal static partial class ModUi
         "AutoThanksDelay" => Plugin.AutoThanksDelay.Value,
         "SendAllLikes" => Plugin.SendAllLikes.Value,
         "PickBuyAll" => Plugin.PickBuyAll.Value,
+        "RoomCopy" => Plugin.RoomCopy.Value,
+        "RememberRoom" => Plugin.RememberRoom.Value,
         "ReceivedLikes" => Plugin.ReceivedLikes.Value,
         "ReplaySaveLimit" => Plugin.ReplaySaveLimit.Value,
         "CharacterRoles" => Plugin.CharacterRoles.Value,
@@ -1916,6 +1920,8 @@ internal static partial class ModUi
             case "AutoThanksDelay": Plugin.AutoThanksDelay.Value = !Plugin.AutoThanksDelay.Value; break;
             case "SendAllLikes": Plugin.SendAllLikes.Value = !Plugin.SendAllLikes.Value; break;
             case "PickBuyAll": Plugin.PickBuyAll.Value = !Plugin.PickBuyAll.Value; break;
+            case "RoomCopy": Plugin.RoomCopy.Value = !Plugin.RoomCopy.Value; break;
+            case "RememberRoom": Plugin.RememberRoom.Value = !Plugin.RememberRoom.Value; break;
             case "ReceivedLikes": Plugin.ReceivedLikes.Value = !Plugin.ReceivedLikes.Value; break;
             case "ReplaySaveLimit": Plugin.ReplaySaveLimit.Value = !Plugin.ReplaySaveLimit.Value; break; // ReplayKeeper puts the limit back on its next pass.
             case "CharacterRoles": Plugin.CharacterRoles.Value = !Plugin.CharacterRoles.Value; break;

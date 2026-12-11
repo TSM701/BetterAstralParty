@@ -250,7 +250,7 @@ internal static partial class TestCommands
         var trace = Regex.Match(source, @"(?s)private static void TraceInput\(.*?(?=    private static bool ToggleEnabled)");
         Check(trace.Success && trace.Value.Contains("Plugin.Diagnostics.Write(", StringComparison.Ordinal) && !Regex.IsMatch(trace.Value, @"(?:\.Call\(|\.Get<|\.Get\(|\.Field\()"), "Sampled trace reads no extra native objects");
         var features = new[] { "ActionAdvice", "AdviceDetails", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "PlayerIndicators", "NameStyle", "GroupHand", "FieldZoom",
-            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget", "BotMarker" };
+            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget", "BotMarker", "RoomCopy", "RememberRoom" };
         for (var row = 0; row < features.Length; row++) Check(source.Contains($"AddToggle(\"{features[row]}\", 440, MenuLayout.ToggleY({row}));", StringComparison.Ordinal), "Feature right column: " + features[row]);
         var general = new[] { "UpdateChannel", "Update", "UpdateDownload", "AutoUpdate", "UpdateAuth", "UpdateSignOut", "DiagnosticsCollect",
             "SuppressNotices", "UpdateNotifications", "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset", "InputAttentionSound", "WindowRatio", "WindowSize" };
@@ -302,7 +302,7 @@ internal static partial class TestCommands
 
     private static void SettingsPreferenceInventory(DevContext context, string source, string plugin)
     {
-        // Settings-file keys of the public releases up to 2026.12.2 (list made for 2026.11.2 on 2026-11-20, user-approved): a key renamed or dropped resets that
+        // Settings-file keys of the public releases up to 2026.12.3 (list made for 2026.11.2 on 2026-11-20, user-approved): a key renamed or dropped resets that
         // setting for every player, and no check held them before. Every one must still be bound; add a release's new keys when
         // it is published (CLAUDE.md Code names: settings-file keys are never renamed).
         var released = new[] {
@@ -327,12 +327,14 @@ internal static partial class TestCommands
             // 2026.12.1 (2026-12-05; 2026.12.0 added none).
             ("화면", "KO 최선 표시"), ("환경", "입력 대기 알림 소리"), ("화면", "창 비율 16:9 고정"), ("화면", "창 크기 기억"), ("화면", "마지막 창 크기"),
             // 2026.12.2 (2026-12-08).
-            ("화면", "BOT 표시")
+            ("화면", "BOT 표시"),
+            // 2026.12.3 (2026-12-12).
+            ("편의", "방 ID·비밀번호 복사"), ("편의", "방 설정 기억"), ("편의", "기억한 방 설정")
         };
-        Check(released.Length == 82, "Released settings-file key list");
+        Check(released.Length == 85, "Released settings-file key list");
         foreach (var (section, key) in released)
             Check(plugin.Contains("Config.Bind(\"" + section + "\", \"" + key + "\"", StringComparison.Ordinal), "Released settings-file key still bound: " + section + "/" + key);
-        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker" };
+        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom" };
         var layout = ReadSource(context, "src/MenuLayout.cs"); var text = ReadSource(context, "src/ModText.cs");
         var enabled = MethodFragment(source, "private static bool ToggleEnabled"); var apply = MethodFragment(source, "private static void ApplyCore");
         var help = layout[layout.IndexOf("internal static (string Title, string Body) Help(", StringComparison.Ordinal)..];

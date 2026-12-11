@@ -672,6 +672,15 @@ internal sealed unsafe class RuntimeObject
         GC.KeepAlive(this);
         return result;
     }
+    // Call for a method the game overloads with the same argument count: types are the parameter type names, "System.String".
+    internal RuntimeObject? CallOverload(string method, string[] types, params object?[] args)
+    {
+        if (types.Length != args.Length) throw new ArgumentException("Overload types and arguments differ");
+        var instance = IL2CPP.il2cpp_class_is_valuetype(Class) ? IL2CPP.il2cpp_object_unbox(Pointer) : Pointer;
+        var result = Invoke(Class, instance, method, args, Overload(Class, method, types));
+        GC.KeepAlive(this);
+        return result;
+    }
     // Allocation-free forms for per-frame paths (second performance round, 2026-11-13: zoomed-out field play still allocated
     // 30 KB a frame). A call with one or two unmanaged values, or one value and an object, binds here instead of the params
     // form, so no argument array and no boxed values; Set does the same. Result<T> also skips the wrapper of a value result.
@@ -839,9 +848,42 @@ internal sealed unsafe class RuntimeObject
         return method;
     }
 
-    private static RuntimeObject? Invoke(IntPtr klass, IntPtr instance, string name, object?[] args)
+    // A name and argument count can name more than one method (SystemTipsWindow.ShowTips(Int32, Single) and (String, Single)),
+    // and MethodInfo takes the first: this takes the one whose parameter type names match, from the nearest class declaring
+    // one, and fails when none or several do.
+    private static IntPtr Overload(IntPtr klass, string name, string[] types)
     {
-        var method = MethodInfo(klass, name, args.Length);
+        if (klass == IntPtr.Zero) throw new TypeLoadException("Required runtime class is unavailable: " + name);
+        var label = name + "(" + string.Join(",", types) + ")";
+        var key = (klass, label, types.Length);
+        if (Methods.TryGetValue(key, out var found)) return found;
+        for (var c = klass; c != IntPtr.Zero && found == IntPtr.Zero; c = IL2CPP.il2cpp_class_get_parent(c))
+        {
+            var iter = IntPtr.Zero;
+            for (var method = IL2CPP.il2cpp_class_get_methods(c, ref iter); method != IntPtr.Zero; method = IL2CPP.il2cpp_class_get_methods(c, ref iter))
+            {
+                if (IL2CPP.il2cpp_method_get_param_count(method) != types.Length
+                    || System.Runtime.InteropServices.Marshal.PtrToStringUTF8(IL2CPP.il2cpp_method_get_name(method)) != name) continue;
+                var same = true;
+                for (var i = 0; i < types.Length && same; i++) same = IL2CPP.il2cpp_type_get_name_(IL2CPP.il2cpp_method_get_param(method, (uint)i)) == types[i];
+                if (!same) continue;
+                if (found != IntPtr.Zero) throw new System.Reflection.AmbiguousMatchException("Native overload ambiguous: " + ClassName(c) + "." + label);
+                found = method;
+            }
+        }
+        if (found == IntPtr.Zero)
+        {
+            Note("missing method " + ClassName(klass) + "." + label);
+            throw new MissingMethodException("Native overload missing: " + ClassName(klass) + "." + label);
+        }
+        Methods[key] = found;
+        Note("method " + ClassName(klass) + "." + name + "/" + types.Length);
+        return found;
+    }
+
+    private static RuntimeObject? Invoke(IntPtr klass, IntPtr instance, string name, object?[] args, IntPtr overload = default)
+    {
+        var method = overload != IntPtr.Zero ? overload : MethodInfo(klass, name, args.Length);
         var values = stackalloc byte[args.Length * 32];
         var pointers = stackalloc void*[args.Length];
         List<RuntimeObject>? strings = null;

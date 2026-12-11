@@ -64,7 +64,7 @@ namespace BetterAstralParty.Installation
         internal const string SetupProcessName = "BetterAstralParty-Setup";
         internal static TimeSpan RemainingGrace = TimeSpan.FromSeconds(15), RemainingPoll = TimeSpan.FromMilliseconds(500);
         private static readonly string[] ClientNames ={ "steam", "steamwebhelper", "GameOverlayUI", "steamerrorreporter", "steamerrorreporter64" };
-        private static readonly string[] GameNames = { "AstralParty_INT", "AstralParty_CN", "BetterAstralParty-Launcher" }; // 1.3.x launcher included for takeover
+        private static readonly string[] GameNames = { "AstralParty_INT", "AstralParty_CN" };
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         private static readonly RegexOptions Rx = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
         internal static Action<Exception>? WaitingDiagnostic = null;
@@ -277,18 +277,15 @@ namespace BetterAstralParty.Installation
             using (var stream = new MemoryStream()) using (var writer = new BinaryWriter(stream)) { Object(writer, root); return stream.ToArray(); }
         }
         internal static OrderedDictionary EmptyShortcuts() { var root = new OrderedDictionary(StringComparer.OrdinalIgnoreCase); root.Add("shortcuts", new OrderedDictionary(StringComparer.OrdinalIgnoreCase)); return root; }
-        internal const string ModEntry = "BetterAstralParty-Mod.cmd", LegacyEntry = "BetterAstralParty-Launcher.exe";
-        internal static List<string> OwnedShortcutKeys(OrderedDictionary root, string gameRoot) { bool legacy; return OwnedShortcutKeys(root, gameRoot, out legacy); }
-        // legacy: the owned entry needs rewriting, because it starts the 1.3.x launcher or still has the former name.
-        internal static List<string> OwnedShortcutKeys(OrderedDictionary root, string gameRoot, out bool legacy)
+        internal const string ModEntry = "BetterAstralParty-Mod.cmd";
+        // The entry earlier versions added: either name, the exact Mod.cmd and no launch options. One that still starts the
+        // 1.3.x launcher counts too: a takeover that could not read the Steam profile left it.
+        internal static List<string> OwnedShortcutKeys(OrderedDictionary root, string gameRoot)
         {
-            var current = "\"" + Join(PathOf(gameRoot), ModEntry) + "\""; var old = "\"" + Join(PathOf(gameRoot), LegacyEntry) + "\""; var keys = new List<string>(); legacy = false;
+            var entries = new[] { ModEntry, "BetterAstralParty-Launcher.exe" }.Select(name => "\"" + Join(PathOf(gameRoot), name) + "\"").ToArray(); var keys = new List<string>();
             foreach (DictionaryEntry field in (OrderedDictionary)root["shortcuts"]!) if (field.Value is OrderedDictionary item &&
-                OwnedName(item["AppName"]) && item["LaunchOptions"] is string options && options.Length == 0) {
-                var exe = item["exe"] as string; var renamed = !string.Equals(item["AppName"] as string, ShortcutName, StringComparison.OrdinalIgnoreCase);
-                if (string.Equals(exe, current, StringComparison.OrdinalIgnoreCase)) { keys.Add((string)field.Key); legacy |= renamed; }
-                else if (string.Equals(exe, old, StringComparison.OrdinalIgnoreCase)) { keys.Add((string)field.Key); legacy = true; }
-            }
+                OwnedName(item["AppName"]) && item["LaunchOptions"] is string options && options.Length == 0
+                && entries.Contains(item["exe"] as string, StringComparer.OrdinalIgnoreCase)) keys.Add((string)field.Key);
             if (keys.Count > 1) throw new InvalidOperationException("Duplicate mod shortcuts; refusing to choose one.");
             return keys;
         }
@@ -331,20 +328,16 @@ namespace BetterAstralParty.Installation
             using (var fence = new WindowsFileFence(WindowsPath.Parent(path))) using (var file = Optional(fence, WindowsPath.Leaf(path)))
                 return file == null ? EmptyShortcuts() : ReadShortcuts(UpdateTicket.Read(file, 16 * 1048576));
         }
-        // Installations add no Steam entry since 1.8.1-dev.1. Only a 1.3.x takeover rewrites one: the entry that starts the
-        // launcher the takeover removes, so it does not break. Entries under the former name already start Mod.cmd and stay.
-        internal static bool PlanConvert(string steamRoot, uint account, string gameRoot, Action<Exception>? unavailable = null) { return PlanShortcut(steamRoot, account, gameRoot, false, unavailable); }
-        internal static bool PlanRemove(string steamRoot, uint account, string gameRoot, Action<Exception>? unavailable = null) { return PlanShortcut(steamRoot, account, gameRoot, true, unavailable); }
-        private static bool PlanShortcut(string steamRoot, uint account, string gameRoot, bool remove, Action<Exception>? unavailable)
+        // Installations add no Steam entry since 1.8.1-dev.1 and, since the 1.3.x takeover ended, rewrite none; removal is the
+        // only Steam write left.
+        internal static bool PlanRemove(string steamRoot, uint account, string gameRoot, Action<Exception>? unavailable = null)
         {
             try {
                 var path = ShortcutPath(steamRoot, account); if (InterruptedSwap(path)) return Skip(unavailable, "SteamShortcutSwapInterrupted", InterruptedSwapGuidance);
                 var root = LoadShortcuts(path); var keys = OwnedShortcutKeys(root, gameRoot);
                 // The user's customized Mod entry is theirs, so removal leaves it and says so.
-                if (keys.Count == 0 && Customized(root, gameRoot)) { if (remove) Skip(unavailable, "SteamShortcutCustomized", CustomizedGuidance); return false; }
-                if (remove || keys.Count == 0) return keys.Count == 1;
-                var launcher = "\"" + Join(PathOf(gameRoot), LegacyEntry) + "\"";
-                return string.Equals(((OrderedDictionary)((OrderedDictionary)root["shortcuts"]!)[keys[0]]!)["exe"] as string, launcher, StringComparison.OrdinalIgnoreCase);
+                if (keys.Count == 0 && Customized(root, gameRoot)) { Skip(unavailable, "SteamShortcutCustomized", CustomizedGuidance); return false; }
+                return keys.Count == 1;
             }
             catch (Exception error) when (unavailable != null && (error is ApplySafetyException || error is IOException || error is InvalidDataException
                 || error is UnauthorizedAccessException || error is System.Security.SecurityException || error is InvalidOperationException || error is ArgumentException))
@@ -353,9 +346,7 @@ namespace BetterAstralParty.Installation
                 return false;
             }
         }
-        internal static ShortcutRecovery? Register(string steamRoot, uint account, string gameRoot, Action<string>? output = null) { return Mutate(steamRoot, account, gameRoot, false, output); }
-        internal static ShortcutRecovery? Remove(string steamRoot, uint account, string gameRoot, Action<string>? output = null) { return Mutate(steamRoot, account, gameRoot, true, output); }
-        private static ShortcutRecovery? Mutate(string steamRoot, uint account, string gameRoot, bool remove, Action<string>? output)
+        internal static ShortcutRecovery? Remove(string steamRoot, uint account, string gameRoot, Action<string>? output = null)
         {
             var steam = PathOf(steamRoot); var game = PathOf(gameRoot); var path = ShortcutPath(steam, account);
             if (InterruptedSwap(path)) {
@@ -365,29 +356,11 @@ namespace BetterAstralParty.Installation
             using var configFence = new WindowsFileFence(WindowsPath.Parent(path));
             byte[]? original;
             using (var file = Optional(configFence, "shortcuts.vdf")) original = file == null ? null : UpdateTicket.Read(file, 16 * 1048576);
-            var root = original == null ? EmptyShortcuts() : ReadShortcuts(original); var items = (OrderedDictionary)root["shortcuts"]!; bool legacy; var owned = OwnedShortcutKeys(root, game, out legacy);
-            if (remove && owned.Count == 0 || !remove && owned.Count == 1 && !legacy || !remove && owned.Count == 0 && Customized(root, game)) return null;
+            var root = original == null ? EmptyShortcuts() : ReadShortcuts(original); var items = (OrderedDictionary)root["shortcuts"]!; var owned = OwnedShortcutKeys(root, game);
+            if (owned.Count == 0) return null;
             AssertStopped(steam, "ShortcutPreflight");
-            uint appId; var removedName = ShortcutName;
-            if (remove) { var item = (OrderedDictionary)items[owned[0]]!; if (!(item["appid"] is uint id)) throw new InvalidDataException("Owned shortcut app ID is invalid."); appId = id; removedName = (string)item["AppName"]!; items.Remove(owned[0]); }
-            else if (owned.Count == 1) {
-                // Keep an older entry's app ID (1.3.x launcher or former name) so playtime, artwork and collections stay attached.
-                var entry = Join(game, ModEntry); if (!File.Exists(Io(entry))) throw new FileNotFoundException("Missing installed mod entry.");
-                var item = (OrderedDictionary)items[owned[0]]!; if (!(item["appid"] is uint id)) throw new InvalidDataException("Owned shortcut app ID is invalid."); appId = id;
-                item["AppName"] = ShortcutName; item["exe"] = "\"" + entry + "\""; item["StartDir"] = "\"" + game + "\"";
-            }
-            else {
-                // shortcut: only fixtures seed an entry this way since installations add none (1.8.1-dev.1); delete it with the
-                // 1.3.x takeover after 2026-12-15, when Register has no production caller left.
-                var launcher = Join(game, ModEntry); if (!File.Exists(Io(launcher))) throw new FileNotFoundException("Missing installed mod entry.");
-                appId = BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(), 0) | 0x80000000U;
-                while (items.Values.Cast<object>().OfType<OrderedDictionary>().Any(x => x["appid"] is uint id && id == appId)) appId = checked(appId + 1);
-                var index = 0; while (items.Contains(index.ToString(System.Globalization.CultureInfo.InvariantCulture))) index++;
-                var item = new OrderedDictionary(StringComparer.OrdinalIgnoreCase);
-                item.Add("appid", appId); item.Add("AppName", ShortcutName); item.Add("exe", "\"" + launcher + "\""); item.Add("StartDir", "\"" + game + "\""); item.Add("icon", Join(game, "AstralParty_INT.exe"));
-                item.Add("ShortcutPath", ""); item.Add("LaunchOptions", ""); item.Add("IsHidden", 0U); item.Add("AllowDesktopConfig", 1U); item.Add("AllowOverlay", 1U); item.Add("OpenVR", 0U); item.Add("Devkit", 0U); item.Add("DevkitGameID", ""); item.Add("LastPlayTime", 0U); item.Add("tags", new OrderedDictionary(StringComparer.OrdinalIgnoreCase));
-                items.Add(index.ToString(System.Globalization.CultureInfo.InvariantCulture), item);
-            }
+            var removedItem = (OrderedDictionary)items[owned[0]]!; if (!(removedItem["appid"] is uint appId)) throw new InvalidDataException("Owned shortcut app ID is invalid.");
+            var removedName = (string)removedItem["AppName"]!; items.Remove(owned[0]);
             var bytes = WriteShortcuts(root); ReadShortcuts(bytes);
             var recovery = new ShortcutRecovery { Path = path, Hash = Hash(bytes), BackupHash = original == null ? "" : Hash(original) };
             using (var temp = configFence.OpenFile("shortcuts.vdf." + Guid.NewGuid().ToString("N") + ".tmp", true, true)) {
@@ -407,10 +380,8 @@ namespace BetterAstralParty.Installation
                     throw;
                 }
             }
-            if (remove) recovery.Artwork.AddRange(RemoveHero(WindowsPath.Parent(path), appId, game, output));
-            try { output?.Invoke(remove ? "Removed " + removedName + ". / Steam 외부 게임 " + removedName + "를 제거했습니다."
-                : owned.Count == 1 ? "Updated the Steam library entry to " + ShortcutName + ". / Steam 외부 게임을 " + ShortcutName + "로 바꿨습니다."
-                : "Registered " + ShortcutName + ". Restart Steam to load it. / Steam 외부 게임 " + ShortcutName + "를 추가했습니다. Steam을 다시 실행하면 표시됩니다."); } catch { }
+            recovery.Artwork.AddRange(RemoveHero(WindowsPath.Parent(path), appId, game, output));
+            try { output?.Invoke("Removed " + removedName + ". / Steam 외부 게임 " + removedName + "를 제거했습니다."); } catch { }
             return recovery;
         }
         private static IEnumerable<SteamArtworkRecovery> RemoveHero(string config, uint id, string game, Action<string>? output)

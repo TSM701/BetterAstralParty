@@ -12,7 +12,7 @@ namespace BetterAstralParty.Installation
     internal static class NativeUninstall
     {
         private static readonly string[] OwnedOrder = { UpdateTrust.PluginPath, "BetterAstralParty.compatibility.json",
-            "BetterAstralParty-Mod.cmd", "AstralParty-Vanilla.cmd", OrdinaryInstallRecovery.LegacyLauncher };
+            "BetterAstralParty-Mod.cmd", "AstralParty-Vanilla.cmd" };
         private static readonly string[] Exclusive = { "BepInEx/config/kr.betterastralparty.mod.cfg", "BepInEx/BetterAstralParty-Diagnostics/current.log",
             "BepInEx/BetterAstralParty-Diagnostics/previous.log", "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch.log",
             "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch-previous.log", "BetterAstralParty-Compatibility.log", "BetterAstralParty-LaunchError.log", ChannelTransitionIntent.AdoptionPath,
@@ -29,19 +29,23 @@ namespace BetterAstralParty.Installation
             internal bool Retained;
         }
 
-        // Owned files from a 1.4.0 receipt, or from a 1.3.x receipt this package can also remove.
+        // 1.3.x and earlier installations are removed only by their own package since the takeover ended (the first public
+        // version after 2026-12-15); Uninstall and Force-Uninstall stop on their receipt.
+        internal const string LegacyRefusal = "이 패키지는 1.3.x 이하 설치를 제거하지 않습니다. 설치할 때 쓴 패키지의 Uninstall.cmd로 제거하고, 실패하면 1.3.x 패키지의 Force-Uninstall.cmd를 실행하세요. 예전 패키지는 Releases 페이지에 있습니다. / "
+            + "This package does not remove a 1.3.x or earlier installation. Remove it with the Uninstall.cmd of the package that installed it; if that fails, run the 1.3.x package's Force-Uninstall.cmd. Earlier packages are on the Releases page.";
+        // Owned files from a protocol-5 receipt.
         internal sealed class Receipt
         {
-            internal readonly Dictionary<string, string> Files; internal readonly bool? LoaderBefore; internal readonly bool Legacy;
-            internal Receipt(Dictionary<string, string> files, bool? loader, bool legacy) { Files = files; LoaderBefore = loader; Legacy = legacy; }
+            internal readonly Dictionary<string, string> Files; internal readonly bool? LoaderBefore;
+            internal Receipt(Dictionary<string, string> files, bool? loader) { Files = files; LoaderBefore = loader; }
         }
         internal static Receipt? ReadReceipt(NativeMaintenanceBundle bundle)
         {
             var bytes = bundle.ReadTarget(InstallReceipt.Path, 16384);
             if (bytes != null)
             {
-                if (LegacyReceipt.Is(bytes)) { var legacy = LegacyReceipt.Parse(bytes); return new Receipt(legacy.Files, legacy.LoaderBefore, true); }
-                try { var current = InstallReceipt.Parse(bytes); return new Receipt(current.Files, current.LoaderBefore, false); }
+                if (LegacyReceipt.Is(bytes)) throw new InvalidOperationException(LegacyRefusal);
+                try { var current = InstallReceipt.Parse(bytes); return new Receipt(current.Files, current.LoaderBefore); }
                 catch (Exception error) when (error is ApplySafetyException || error is DecoderFallbackException)
                 { throw new InvalidOperationException("설치 기록을 읽을 수 없습니다. 파일을 보존합니다. Force-Uninstall.cmd를 사용하세요. / The install receipt is unreadable; files are kept. Use Force-Uninstall.cmd.", error); }
             }
@@ -53,22 +57,6 @@ namespace BetterAstralParty.Installation
         internal static Plan PlanFiles(NativeMaintenanceBundle bundle, Receipt? receipt, Action<string> output)
         {
             var plan = new Plan(); var game = bundle.GameRoot;
-            var helper = Full(game, OrdinaryInstallRecovery.LegacyHelper); var helperReceipt = Full(game, OrdinaryInstallRecovery.LegacyHelperReceipt);
-            var imageHash = bundle.TargetHash(OrdinaryInstallRecovery.LegacyHelper); var receiptBytes = bundle.ReadTarget(OrdinaryInstallRecovery.LegacyHelperReceipt, 1024);
-            if (imageHash != null || receiptBytes != null)
-            {
-                // A 1.3.x helper is removed only as the pair its own receipt describes.
-                var text = receiptBytes == null ? "" : Encoding.ASCII.GetString(receiptBytes);
-                if (receipt != null && receipt.Legacy && imageHash != null && receiptBytes != null && text.StartsWith("BetterAstralParty.HelperReceipt/v1\nroot=" + bundle.RootIdentity + "\n", StringComparison.Ordinal) && text.Contains("\nsha256=" + imageHash + "\n"))
-                {
-                    plan.Targets.Add(helper); plan.Targets.Add(helperReceipt); plan.Hashes[helper] = imageHash; plan.Hashes[helperReceipt] = UpdateTrust.Hash(receiptBytes);
-                }
-                else
-                {
-                    plan.Retained = true;
-                    output("helper의 소유를 확인할 수 없어 파일·기록을 보존합니다. / Unverified update helper and receipt retained.");
-                }
-            }
             foreach (var relative in OwnedOrder.Concat(Exclusive))
             {
                 var path = Full(game, relative); var hash = bundle.TargetHash(relative);
@@ -89,8 +77,6 @@ namespace BetterAstralParty.Installation
             }
             if (plan.Retained)
             {
-                // Keep signed helper provenance with any retained receipt for reviewed repair.
-                plan.Targets.RemoveAll(path => path == helper || path == helperReceipt); plan.Hashes.Remove(helper); plan.Hashes.Remove(helperReceipt);
                 output("소유권이 불확실하거나 수정된 파일과 설치 기록을 보존합니다. / Unknown or modified files and their receipt are retained.");
             }
             else if (receipt != null)
@@ -150,6 +136,8 @@ namespace BetterAstralParty.Installation
             var rollback = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase); string[] backupTargets = new string[0];
             try
             {
+                var receiptBytes = bundle.ReadTarget(InstallReceipt.Path, 16384);
+                if (receiptBytes != null && LegacyReceipt.Is(receiptBytes) && !NativeMaintenance.HasPending(bundle)) throw new InvalidOperationException(LegacyRefusal);
                 string? shortcutSkipped = null; Exception? shortcutDiscoveryError = null;
                 if (steamRoot == null) {
                     if (account != 0) throw new InvalidOperationException("명시한 Steam 계정을 확인할 설치 폴더가 없습니다. / Cannot verify the requested Steam account without its installation directory.");
@@ -181,12 +169,12 @@ namespace BetterAstralParty.Installation
                 var receipt = ReadReceipt(bundle);
                 // 10. Removing with the plugin already gone leaves history the next install cannot bind; stop before any change.
                 // A preview cannot know what the pending recovery restores, so only the real run decides.
-                if (receipt != null && !receipt.Legacy && bundle.TargetHash(UpdateTrust.PluginPath) == null && !(whatIf && pendingUpdate))
+                if (receipt != null && bundle.TargetHash(UpdateTrust.PluginPath) == null && !(whatIf && pendingUpdate))
                     throw new InvalidOperationException("설치된 플러그인이 없어 파일을 보존합니다. Force-Uninstall.cmd로 정리한 뒤 다시 설치하세요. / Installed plugin missing; files are kept. Run Force-Uninstall.cmd, then install again.");
                 if (whatIf) { if (!pendingUpdate) using (var fence = new WindowsFileFence(game)) UpdateLaunchGate.Check(fence); }
                 else maintenance = new UpdateLaunchGate.Lease(game);
                 bundle.AssertRoot();
-                if (receipt != null && !receipt.Legacy) SetupHost.ValidateInstalledHistory(game);
+                if (receipt != null) SetupHost.ValidateInstalledHistory(game);
                 var plan = PlanFiles(bundle, receipt, output);
                 if (plan.Targets.Count == 0 && !removeShortcut)
                 { output("제거할 확인된 파일·Steam 외부 게임이 없습니다. / No verified mod files or shortcut to remove."); return 0; }
@@ -205,8 +193,6 @@ namespace BetterAstralParty.Installation
                 if (shortcutSkipped != null) output((shortcutDiscoveryError as SteamProfileUnavailableException)?.Guidance
                     ?? "Steam 정보를 확정할 수 없어 Steam 외부 게임은 남겨 둡니다. 확인된 모드 파일만 백업 후 제거합니다. / Steam discovery unavailable or ambiguous; keep shortcuts and back up/remove only verified mod files. Reason: " + shortcutSkipped);
                 output("전용 설정·로그도 백업 후 제거합니다. 공용 로더·다른 모드는 유지합니다. / Includes mod settings/logs; shared loader and other mods stay.");
-                var legacyWork = LegacyWork.Finished(game).Count;
-                if (legacyWork != 0) output("끝난 1.3.x 업데이트 작업 기록 " + legacyWork + "개도 정리합니다. / Also removes " + legacyWork + " finished 1.3.x update work records.");
                 var archived = UpdateFaults.RemovableArchived(game);
                 if (archived != 0) output("끝난 업데이트 기록 " + archived + "개도 정리합니다. / Also removes " + archived + " finished update records.");
                 var history = ReinstallHistory.Move(game, null, false);
@@ -250,7 +236,6 @@ namespace BetterAstralParty.Installation
                 if (transaction != null) { NativeMaintenance.CompleteTransaction(bundle, transaction, backupTargets); transaction = null; }
                 try { using (var fence = new WindowsFileFence(game)) using (var file = fence.OpenFile(RescuePath, true)) file.RemoveOrdinaryRecoveryTarget(RescuePath); }
                 catch (ApplySafetyException) { } // Absent or busy: without the plugin it retires itself at the next start.
-                LegacyWork.Remove(game, output);
                 UpdateFaults.RemoveArchived(game, output);
                 ReinstallHistory.Move(game, output);
                 maintenance?.Dispose(); maintenance = null;

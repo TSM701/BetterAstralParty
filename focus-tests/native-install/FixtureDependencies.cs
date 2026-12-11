@@ -40,10 +40,6 @@ namespace BetterAstralParty.Updating
     internal static class ReinstallHistory {
         internal static int Move(string root,Action<string>? output,bool move=true) { FixtureControl.Events.Add(move?"history-move":"history-count"); return 0; }
     }
-    internal static class LegacyWork {
-        internal static List<string> Finished(string game) { FixtureControl.Events.Add("legacy-work-plan"); return new List<string>(); }
-        internal static int Remove(string game, Action<string> output) { FixtureControl.Events.Add("legacy-work-clean"); return 0; }
-    }
     internal static class UpdateFaults {
         internal static int RemovableArchived(string game) { FixtureControl.Events.Add("archived-plan"); return 0; }
         internal static int RemoveArchived(string game, Action<string> output) { FixtureControl.Events.Add("archived-clean"); return 0; }
@@ -148,7 +144,6 @@ namespace BetterAstralParty.Installation
         }
         internal static string JournalRoot(string game) { return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(game)!,"Backups"); }
         internal static string JournalPath(string game) { return System.IO.Path.Combine(JournalRoot(game),"pending.json"); }
-        internal static string LegacyJournalPath(string game) { return System.IO.Path.Combine(JournalRoot(game),"legacy-v4-pending.json"); }
         internal static InstallLock AcquireInstallLock(NativeMaintenanceBundle bundle) { FixtureControl.Events.Add("ordinary-lock"); return new InstallLock(JournalRoot(bundle.GameRoot)); }
         internal static bool RecoverPending(NativeMaintenanceBundle bundle, Func<string,string?> consent, Action<string> output, bool whatIf=false) { FixtureControl.Events.Add(whatIf?"preview-pending":"ordinary-recovery"); if (!FixtureControl.Pending) return true; if(whatIf)return false; if(!FixtureControl.LockHeld)throw new InvalidOperationException("Fixture recovery requires the ordinary lock"); if(consent("저장된 작업 복원 / Restore fixture pending maintenance? [y/N]")!="y")throw new OperationCanceledException("Fixture recovery cancelled"); FixtureControl.PendingRestore?.Invoke(); FixtureControl.Pending=false; File.Delete(JournalPath(bundle.GameRoot)); return true; }
         internal static void AssertTarget(string root,string absolute) { if(!absolute.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(); }
@@ -172,14 +167,8 @@ namespace BetterAstralParty.Installation
         internal static System.Action<System.Exception>? WaitingDiagnostic = null;
         internal static void WaitGameClosed(string root,Func<string,string?> consent,Action<string> output) { FixtureControl.Events.Add("game-stop"); }
         internal static void AssertGameStopped(string root) { FixtureControl.Events.Add("game-recheck"); }
-        internal static bool PlanConvert(string steam,uint account,string game,Action<Exception>? unavailable=null) {
-            FixtureControl.Events.Add("shortcut-plan");
-            if(FixtureControl.PlanFailure!=null) { if(unavailable==null)throw FixtureControl.PlanFailure; unavailable(FixtureControl.PlanFailure);return false; }
-            return FixtureControl.NeedsShortcut;
-        }
         internal static void StopSteam(string root,SteamSessionState state,Func<string,string?> consent,Action<string> output) { FixtureControl.Events.Add("steam-stop"); state.Restart=true; }
         internal static void AssertStopped(string root,string phase) { FixtureControl.Events.Add("steam-recheck"); }
-        internal static object? Register(string steam,uint account,string game,Action<string> output) { FixtureControl.Events.Add("shortcut-register"); return null; }
         internal static void ResumeSteam(SteamSessionState state,Action<string> output) { if(state.Restart)FixtureControl.Events.Add("steam-resume"); }
     }
     internal static class NativeReinstallGeneration {

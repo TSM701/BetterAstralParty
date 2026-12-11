@@ -134,17 +134,14 @@ internal static class WholeChannelTransitionFixture
         var fresh = NewRoot(scratch, "fresh-loader-token", Preserved());
         Reject(() => InstallProof.PrepareReceipt(fresh, stable.Root, stable.Version, "maybe"), "fresh install rejects an invalid loader baseline token");
     }
-    private static void LegacyTakeover(string scratch, Package stable)
+    private static void LegacyRefused(string scratch, Package stable)
     {
         var root = NewRoot(scratch, "legacy-1.3", Preserved());
-        var files = LegacyReceipt.Owned.Select(path => new Dictionary<string, string> { ["path"] = path, ["sha256"] = new string('B', 64) }).ToArray();
-        var legacy = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object?> { ["schema"] = 1, ["baseline"] = LegacyReceipt.Baseline, ["owner"] = InstalledPluginMetadata.Owner,
-            ["loaderBefore"] = true, ["files"] = files, ["channelState"] = "legacy-protocol4-state" });
+        var legacy = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object?> { ["schema"] = 1, ["baseline"] = "1.3.0", ["owner"] = InstalledPluginMetadata.Owner,
+            ["loaderBefore"] = true, ["files"] = Array.Empty<object>(), ["channelState"] = "legacy-protocol4-state" });
         using (var target = new WindowsFileFence(root)) Write(target, InstallReceipt.Path, legacy);
-        Check(LegacyReceipt.Is(legacy) && LegacyReceipt.Parse(legacy).Files.ContainsKey(OrdinaryInstallRecovery.LegacyLauncher), "synthetic 1.3.x receipt recognized with its five owned files");
-        var receipt = InstallReceipt.Parse(Encoding.ASCII.GetBytes(InstallProof.PrepareReceipt(root, stable.Root, stable.Version, "true")));
-        Check(receipt.Channels?.ActiveVersion == stable.Version && receipt.Channels.ActiveChannel == "Stable" && receipt.Files.Count == InstallReceipt.Owned.Length
-            && !receipt.Files.ContainsKey(OrdinaryInstallRecovery.LegacyLauncher), "1.3.x takeover starts a fresh protocol-5 receipt without the removed launcher");
+        Check(LegacyReceipt.Is(legacy), "synthetic 1.3.x receipt recognized");
+        Reject(() => InstallProof.PrepareReceipt(root, stable.Root, stable.Version, "true"), "no new receipt is prepared over a 1.3.x installation");
     }
     internal static void Main(string[] args)
     {
@@ -166,7 +163,7 @@ internal static class WholeChannelTransitionFixture
         var stableBefore = Snapshot(stable.Root); var betaBefore = Snapshot(beta.Root);
         Directory.CreateDirectory(scratch);
         try {
-            Transition(scratch, stable, beta); Refusals(scratch, stable, beta); LegacyTakeover(scratch, stable);
+            Transition(scratch, stable, beta); Refusals(scratch, stable, beta); LegacyRefused(scratch, stable);
             Same(stableBefore, stable.Root, "Stable package unchanged"); Same(betaBefore, beta.Root, "Beta package unchanged");
             File.WriteAllText(Path.Combine(scratch, "native-results.json"), JsonSerializer.Serialize(new {
                 Passed = true, Checks = _checks, StableVersion = stable.Version, BetaVersion = beta.Version,

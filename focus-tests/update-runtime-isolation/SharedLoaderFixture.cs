@@ -8,7 +8,7 @@ internal static class SharedLoaderPolicyFixture
     private static int Checks;
     private static void Check(bool value, string name) { if (!value) throw new Exception(name); Checks++; }
     private static NativeUninstall.Receipt Receipt(NativeMaintenanceBundle bundle, bool? baseline)
-        => new NativeUninstall.Receipt(InstallReceipt.Owned.ToDictionary(path => path, _ => new string('A', 64), StringComparer.Ordinal), baseline, false);
+        => new NativeUninstall.Receipt(InstallReceipt.Owned.ToDictionary(path => path, _ => new string('A', 64), StringComparer.Ordinal), baseline);
     public static int Main(string[] args)
     {
         try {

@@ -72,12 +72,40 @@ internal static partial class TestCommands
             ("UI.UIRoomHero_Com_Player", "btn_DetailInfo"), ("UI.UIRoomHero_Button_DetailInfo", "list_Skill"), ("UI.UIRoomHero_Com_Skill", "txt_SkillDesc"),
             ("UI.UIHero_Com_HeroItem", "com_Qulity"), ("UI.UIRoomHero_Com_Player", "com_Qulity"), ("UI.UIHero_Com_Skill", "txt_CD"),
             ("UI.UIHero_Com_FileBreakThrough", "com_Desc"), ("UI.UIHero_Com_FileBreakThrough", "language"), ("UI.UIRoomHero_Com_Player", "YOU"),
-            ("UI.UIRoomHero_Com_Player", "com_PlayerLabel"), ("UI.UIRoomHero_Com_Player", "com_ChangeSlot"), ("UI.UIRoomHero_Com_ChangeSlot", "btn_ChangeSlot") })
+            ("UI.UIRoomHero_Com_Player", "com_PlayerLabel"), ("UI.UIRoomHero_Com_Player", "com_ChangeSlot"), ("UI.UIRoomHero_Com_ChangeSlot", "btn_ChangeSlot"),
+            ("UI.UICom_SkinQuality", "graph_Effect"), ("FairyGUI.GObject", "name") })
             Check(types[type].Fields.Any(field => field.Name == name), "Native guide field " + type + "." + name);
         var source = ReadSource(context, "src/PrepSkillInfoUi.cs");
         var settingTemplate = Template(context, "focus-tests/csharp-migration/character-guide-settings.template.cs", pin);
         RunEmbedded(context, stage, "character-guide-settings", settingTemplate.Replace("__SOURCE__", WithoutNamespace(source).Replace("using UnityEngine;", "", StringComparison.Ordinal), StringComparison.Ordinal), "BetterAstralParty.GuideSettingsCheck.Run()", pin, true);
         Contains(source, new[] { "Plugin.PrepSkillInfo.Value && Compatibility.Allowed(\"PrepSkillInfo\")", "Plugin.CharacterRoles.Value && Compatibility.Allowed(\"CharacterRoles\")", "ClearGuide(); } catch (Exception ex) { BlockGuide(ex); }", "ClearRoles(); } catch (Exception ex) { BlockRoles(ex); }", "Hover(root); } catch (Exception ex) { BlockGuide(ex); }", "ScanRoles(root); } catch (Exception ex) { BlockRoles(ex); }", "chosen != 0 && _rolesEnabled" }, "Independent guide and role settings preserve their own lifecycle and compatibility breakers");
+        // 2026-12-11: a panel's Dispose unloads its package, which empties a cached template's textures (nativeTexture reads
+        // _root._nativeTexture; Dispose clears _root, DestroyTexture clears _nativeTexture), so the ready strip drew only its text.
+        Pattern(Body(NativeMethod(native, "UI.BasePanel`1", "Dispose", 0)), @"UIPanelConfigure::get_PackageName\(\)\n[^\n]*UIPackage::RemovePackage", "Native panel dispose unloads its package");
+        Pattern(Body(NativeMethod(native, "FairyGUI.NTexture", "get_nativeTexture")), @"NTexture::_root\n[\s\S]*NTexture::_root\n[^\n]*NTexture::_nativeTexture", "Native texture reads its root's texture");
+        Pattern(Body(NativeMethod(native, "FairyGUI.NTexture", "Dispose")), @"ldnull\n[^\n]*stfld [^\n]*NTexture::_root\n", "Native texture dispose clears its root");
+        Pattern(Body(NativeMethod(native, "FairyGUI.NTexture", "DestroyTexture")), @"ldnull\n[^\n]*stfld [^\n]*NTexture::_nativeTexture\n", "Native texture unload clears the texture");
+        // The strip went text-only again on 2026.12.3-dev.4 (cause not confirmed): Unload tests the texture with Unity's own
+        // inequality, so one the engine already destroyed is never cleared and reads non-null; the mod tests m_CachedPtr too.
+        Pattern(Body(NativeMethod(native, "FairyGUI.NTexture", "Unload", 1)), @"NTexture::_nativeTexture\n[^\n]*ldnull\n[^\n]*Object::op_Inequality\([^\n]*\n[^\n]*\n[^\n]*\n[^\n]*NTexture::DestroyTexture", "Native texture unload skips a texture the engine destroyed");
+        // 2026-12-12: dev.7 read GObject.name (a field) as a property in the band's log line, and the breaker took the role display away.
+        Check(!source.Contains("Get(\"name\")", StringComparison.Ordinal), "The role strip reads GObject.name as a field");
+        // 2026-12-11: Amethyst, Ultimate and Platinum show an effect in graph_Effect with appearanceType None, so no grade image is
+        // visible; the lift counted only images and left the Ultimate effect over the label.
+        Pattern(Body(NativeMethod(native, "UI.UICom_SkinQuality", "SetData")), @"UICom_SkinQuality::graph_Effect\n[^\n]*ldc\.i4\.1\n[^\n]*set_visible\(System\.Boolean\)\n[^\n]*\n[^\n]*UICom_SkinQuality::appearanceType\n[^\n]*ldc\.i4\.0\n[^\n]*set_selectedIndex", "Native effect grades show graph_Effect and hide every grade image");
+        Contains(source, new[] { "art == null && !GameUi.Visible(quality.Field(\"graph_Effect\"))", "if (ready && !Live(native) && native?.Pointer != _deadFrame)", "obj != null && obj.Field<IntPtr>(\"m_CachedPtr\") != IntPtr.Zero;",
+            "GameUi.Dispose(_cardTemplate); _cardTemplate = null;", "Plugin.Diagnostics.State(\"characterRoles.band.\" + owner.Field(\"name\")?.String(),",
+            "catch (Exception ex) { _bandLog = false; Plugin.Diagnostics.Error(\"characterRoles.band\", ex); }",
+            "LiftGrade(owner, quality, badge, quality.Get<float>(\"y\") + shift, labelHeight + lift + 4f, shade);", "top.y += shift;", "copy.Set(\"alpha\", 0.35f);",
+            "edit.Quality.Set(\"y\", edit.Original);", "if (Badges.Remove(player.Pointer, out var old)) DropBadge(old);",
+            "if (ready) shade = trim;", "gradeIndex = Math.Min(gradeIndex, parent.Call(\"GetChildIndex\", outline)!.Value<int>());", "shade.Set(\"y\", rest - rise);",
+            "edit.Shade.Set(\"y\", edit.Original);", "foreach (var owner in GradePositions.Keys.Concat(ShadePositions.Keys).Distinct().ToArray()) RestoreGrade(owner);" },
+            "Prep role strip: a fresh template after the package unloads or its texture is destroyed, the band's state logged, the strip above the game's black mask, the grade and the mask lifted above it with a faint outline and put back");
+        // Since 2026-12-08 the preparation card draws Common's black mask (黑色蒙版, rhh6q5h) over the portrait; the strip goes above it.
+        var roomHero = Path.Combine(context.Root, ".research/ui-assets/RoomHero_fui.bytes"); pin(roomHero);
+        var commonUi = Path.Combine(context.Root, ".research/ui-assets/Common_fui.bytes"); pin(commonUi);
+        Check(System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(roomHero)).Contains("rhh6q5h", StringComparison.Ordinal)
+            && System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(commonUi)).Contains("黑色蒙版", StringComparison.Ordinal), "The preparation card uses Common's black mask");
         foreach (var category in new[] { "Character", "PVENurturance" }) Check(types["UI.UIStringType"].Fields.Single(field => field.Name == category).IsLiteral, "Native guide string category " + category);
         Contains(source, new[] { "RuntimeObject.EnumValue(\"UI\", \"UIStringType\", \"Character\")", "RuntimeObject.EnumValue(\"UI\", \"UIStringType\", \"PVENurturance\")", "\"GetLocal\", potential.Get<int>(\"DescriptionID\"), potentialStrings", "\"GetLocal\", config.Get<int>(\"NameID\"), characterStrings" }, "Guide potential and character text use their native enum names");
         Check(!Regex.IsMatch(source, "\"GetLocal\"[^\\r\\n]*,\\s*[0-9]+\\s*\\)"), "Guide localization has no ordinal fallback");

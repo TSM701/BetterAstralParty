@@ -5,14 +5,25 @@ namespace BetterAstralParty;
 // Presentation only: do not invoke native selection, ready, swap or network actions.
 internal static class PrepSkillInfoUi
 {
-    private sealed record Badge(RuntimeObject Owner, RuntimeObject Panel, RuntimeObject Text, RuntimeObject Image, RuntimeObject? Mask);
+    private sealed record Badge(RuntimeObject Owner, RuntimeObject Panel, RuntimeObject Text, RuntimeObject Image, RuntimeObject? Mask)
+    {
+        internal RuntimeObject? Outline { get; set; }
+        internal IntPtr OutlineArt { get; set; }
+    }
     private static readonly Dictionary<IntPtr, Badge> Badges = new();
     private static readonly HashSet<IntPtr> Seen = new();
     private static readonly List<RuntimeObject> Players = new();
     private static readonly Dictionary<IntPtr, (RuntimeObject Container, float Original, float Applied)> SwapPositions = new();
+    private static readonly Dictionary<IntPtr, (RuntimeObject Quality, float Original, float Applied)> GradePositions = new();
+    private static readonly Dictionary<IntPtr, (RuntimeObject Shade, float Original, float Applied)> ShadePositions = new();
+    // Draft 다1 (user-chosen 2026-12-11, artifacts/cc/grade-up-drafts): eight copies 2 away, each black at 35 %.
+    private static readonly (float X, float Y)[] GradeOutline = { (2f, 0f), (-2f, 0f), (0f, 2f), (0f, -2f), (1.41f, 1.41f), (-1.41f, 1.41f), (1.41f, -1.41f), (-1.41f, -1.41f) };
     private static readonly Dictionary<IntPtr, (IntPtr Hero, IntPtr Skin, int Chosen, int Language)> ReadyStates = new();
     private static RuntimeObject? _room, _popup, _content, _cardTemplate;
     private static RuntimeObject? _heroLoad;
+    private static IntPtr _deadFrame;
+    private static int _staleTemplates;
+    private static bool _bandLog = true;
     private static bool _heroBound;
     private static bool _guideEnabled = true, _rolesEnabled = true;
     private static IntPtr _hover, _hoverHero;
@@ -129,7 +140,7 @@ internal static class PrepSkillInfoUi
                 if (config != null) AddBadge(player, config.Get<int>("TagType"), true);
             }
         foreach (var pair in Badges.ToArray())
-            if (!Seen.Contains(pair.Key)) { GameUi.Dispose(pair.Value.Panel); Badges.Remove(pair.Key); }
+            if (!Seen.Contains(pair.Key)) { DropBadge(pair.Value); Badges.Remove(pair.Key); }
     }
 
     private static void RefreshReadyBadges()
@@ -145,7 +156,7 @@ internal static class PrepSkillInfoUi
             if (ReadyStates.TryGetValue(player.Pointer, out var previous) && previous == state) continue;
             ReadyStates.Remove(player.Pointer);
             // Hide old role and texture together, including unknown/new roles and deselection.
-            if (Badges.Remove(player.Pointer, out var old)) GameUi.Dispose(old.Panel);
+            if (Badges.Remove(player.Pointer, out var old)) DropBadge(old);
             if (chosen != 0 && _rolesEnabled)
             {
                 var config = hero?.Get("InfoConfig");
@@ -166,9 +177,18 @@ internal static class PrepSkillInfoUi
         var quality = parent.Field("com_Qulity");
         if (quality == null) return false;
         var root = GameUi.Root!;
+        // A lifted grade (LiftGrade) is measured where the game put it, so the strip does not climb after it.
+        var shift = 0f;
+        if (ready && GradePositions.TryGetValue(owner.Pointer, out var lifted))
+        {
+            if (lifted.Quality.Pointer == quality.Pointer && Math.Abs(quality.Get<float>("y") - lifted.Applied) < 0.01f) shift = lifted.Original - lifted.Applied;
+            else GradePositions.Remove(owner.Pointer); // The game placed it again.
+        }
         var top = parent.Call("RootToLocal", quality.Call("LocalToRoot", Vector2.zero, root)!.Value<Vector2>(), root)!.Value<Vector2>();
         var end = parent.Call("RootToLocal", quality.Call("LocalToRoot",
             new Vector2(quality.Get<float>("width"), quality.Get<float>("height")), root)!.Value<Vector2>(), root)!.Value<Vector2>();
+        top.y += shift;
+        end.y += shift;
         var width = portrait.Get<float>("width") * portrait.Get<float>("scaleX");
         var left = portrait.Get<float>("x");
         var textWidth = end.x - top.x;
@@ -206,6 +226,18 @@ internal static class PrepSkillInfoUi
                 && child.Get<float>("height") >= frameOwner.Get<float>("height") * 0.8f) frame = child;
         }
         if (frame == null || frame.Get("texture") == null) return false;
+        var native = ready ? frame.Get("texture")!.Get("nativeTexture") : null;
+        // The game unloads the Hero package with its panel (BasePanel.Dispose), which empties the cached template's frame textures:
+        // the strip then drew only its text from the next match on (user-reported 2026-12-11). Make the template again. The strip
+        // went text-only again on 2026.12.3-dev.4 with that check in place (cause not known yet), so a texture the engine destroyed
+        // under a live reference counts too, once per texture so a package holding it cannot make templates every scan.
+        if (ready && !Live(native) && native?.Pointer != _deadFrame)
+        {
+            if (native != null) _deadFrame = native.Pointer;
+            Plugin.Diagnostics.State("characterRoles.template", $"{(native == null ? "emptied" : "destroyed")} #{++_staleTemplates}");
+            GameUi.Dispose(_cardTemplate); _cardTemplate = null;
+            return false;
+        }
         Seen.Add(owner.Pointer);
         if (!Badges.TryGetValue(owner.Pointer, out var badge))
         {
@@ -228,19 +260,28 @@ internal static class PrepSkillInfoUi
             }
             badge = new(owner, panel, label, image, mask); Badges[owner.Pointer] = badge;
         }
-        // The strip overdraws underneath native trim; never reorder native children.
+        // The strip overdraws underneath native trim; never reorder native children. On the preparation card the full-height image
+        // over the portrait is not trim but the game's black mask (Common 黑色蒙版, since 2026-12-08, shown with the skin grade): the
+        // strip goes above it, under the grade's outline, and the mask rises with the grade (user-chosen 2026-12-12, draft 나).
         var gradeIndex = parent.Call("GetChildIndex", quality)!.Value<int>();
+        RuntimeObject? shade = null;
         if (ready)
         {
             gradeIndex = Math.Min(gradeIndex, parent.Call("GetChildIndex", owner.Field("YOU")!)!.Value<int>());
             gradeIndex = Math.Min(gradeIndex, parent.Call("GetChildIndex", owner.Field("com_PlayerLabel")!)!.Value<int>());
+            if (badge.Outline is { } outline && !outline.Get<bool>("isDisposed"))
+                gradeIndex = Math.Min(gradeIndex, parent.Call("GetChildIndex", outline)!.Value<int>());
         }
         var portraitIndex = parent.Call("GetChildIndex", portrait)!.Value<int>();
         for (var i = portraitIndex + 1; i < gradeIndex; i++)
         {
             var trim = parent.Call("GetChildAt", i)!;
             if (trim.Get("asImage") != null && trim.Get<float>("height") >= portrait.Get<float>("height") * 0.8f)
-            { gradeIndex = i; break; }
+            {
+                if (ready) shade = trim;
+                else gradeIndex = i;
+                break;
+            }
         }
         var panelIndex = parent.Call("GetChildIndex", badge.Panel)!.Value<int>();
         parent.Call("SetChildIndex", badge.Panel, gradeIndex - (panelIndex < gradeIndex ? 1 : 0));
@@ -266,7 +307,116 @@ internal static class PrepSkillInfoUi
         badge.Image.Call("SetSize", fw, fh);
         badge.Image.Call("SetXY", (width - fw) / 2, -fh * 0.92f);
         if (badge.Text.Get("text")?.String() != text) badge.Text.Set("text", text);
+        if (ready)
+        {
+            LiftGrade(owner, quality, badge, quality.Get<float>("y") + shift, labelHeight + lift + 4f, shade);
+            // Change-only, per card, until the text-only strip of dev.4 is explained: which frame, and whether the texture and the
+            // material the band draws with are alive (a destroyed one reads non-null). A failed read ends the line, never the strip
+            // (dev.7 read GObject.name, a field, as a property and the breaker took the whole role display away).
+            if (_bandLog)
+                try
+                {
+                    var material = badge.Image.Get("displayObject")?.Get("graphics")?.Get("meshRenderer")?.Get("sharedMaterial");
+                    Plugin.Diagnostics.State("characterRoles.band." + owner.Field("name")?.String(),
+                        $"frame={frame.Field("name")?.String()}; texture={Liveness(native)}; material={Liveness(material)}; alpha={badge.Image.Get<Color>("color").a:0.##}");
+                }
+                catch (Exception ex) { _bandLog = false; Plugin.Diagnostics.Error("characterRoles.band", ex); }
+        }
         return true;
+    }
+
+    // UnityEngine.Object's own liveness (FieldZoomUi.Alive): the engine zeroes a destroyed object's cached native pointer.
+    private static bool Live(RuntimeObject? obj) => obj != null && obj.Field<IntPtr>("m_CachedPtr") != IntPtr.Zero;
+    private static string Liveness(RuntimeObject? obj) => obj == null ? "null" : Live(obj) ? "alive" : "destroyed";
+
+    // Since the 2026-12-08 update the skin grade (com_Qulity, whose arts all end at its origin) sits on the role label's row and
+    // covered it: lift it to 4 above the strip and lay a faint black outline under the art it shows, so it reads over the
+    // character art. Restored with the badge. Amethyst, Ultimate and Platinum show an animated effect in graph_Effect instead
+    // (UICom_SkinQuality.SetData sets appearanceType None, so no art image is visible): lifted the same way, without the outline
+    // (user-reported 2026-12-11: the Ultimate effect still covered the label). The game's black mask (`shade`, a bottom gradient
+    // that darkens the art behind the grade at its own place) rises by the same amount, so the grade keeps it behind.
+    private static void LiftGrade(RuntimeObject owner, RuntimeObject quality, Badge badge, float original, float rise, RuntimeObject? shade)
+    {
+        RuntimeObject? art = null;
+        for (var i = 0; i < quality.Get<int>("numChildren"); i++)
+        {
+            var child = quality.Call("GetChildAt", i)!;
+            if (child.Get("asImage") != null && child.Get<bool>("internalVisible") && child.Get<bool>("internalVisible2")) art = child;
+        }
+        if (!GameUi.Visible(quality) || art == null && !GameUi.Visible(quality.Field("graph_Effect")))
+        {
+            // No grade shown: nothing covers the label.
+            RestoreGrade(owner.Pointer);
+            GameUi.Dispose(badge.Outline); badge.Outline = null; badge.OutlineArt = IntPtr.Zero;
+            return;
+        }
+        var applied = original - rise;
+        GradePositions[owner.Pointer] = (quality, original, applied);
+        if (Math.Abs(quality.Get<float>("y") - applied) >= 0.01f) quality.Set("y", applied);
+        if (shade == null) RestoreShade(owner.Pointer);
+        else
+        {
+            var at = shade.Get<float>("y");
+            var rest = ShadePositions.TryGetValue(owner.Pointer, out var held) && held.Shade.Pointer == shade.Pointer && Math.Abs(at - held.Applied) < 0.01f ? held.Original : at;
+            ShadePositions[owner.Pointer] = (shade, rest, rest - rise);
+            if (Math.Abs(at - (rest - rise)) >= 0.01f) shade.Set("y", rest - rise);
+        }
+        if (art == null)
+        {
+            GameUi.Dispose(badge.Outline); badge.Outline = null; badge.OutlineArt = IntPtr.Zero;
+            return;
+        }
+        if (badge.Outline == null || badge.OutlineArt != art.Pointer || badge.Outline.Get<bool>("isDisposed"))
+        {
+            GameUi.Dispose(badge.Outline);
+            var outline = NativeUi.Component(owner, 1f, 1f);
+            outline.Set("touchable", false);
+            foreach (var (x, y) in GradeOutline)
+            {
+                var copy = RuntimeObject.New(RuntimeObject.FindClass("FairyGUI", "GImage"));
+                copy.Set("touchable", false);
+                copy.Set("texture", art.Get("texture")!);
+                copy.Set("color", Color.black);
+                copy.Set("alpha", 0.35f);
+                copy.Call("SetXY", x, y);
+                outline.Call("AddChild", copy);
+            }
+            badge.Outline = outline; badge.OutlineArt = art.Pointer;
+        }
+        // The art's own place and size in the card, just under the grade.
+        var root = GameUi.Root!;
+        var from = owner.Call("RootToLocal", art.Call("LocalToRoot", Vector2.zero, root)!.Value<Vector2>(), root)!.Value<Vector2>();
+        var to = owner.Call("RootToLocal", art.Call("LocalToRoot",
+            new Vector2(art.Get<float>("width"), art.Get<float>("height")), root)!.Value<Vector2>(), root)!.Value<Vector2>();
+        badge.Outline!.Call("SetXY", from.x, from.y);
+        for (var i = 0; i < badge.Outline.Get<int>("numChildren"); i++)
+            badge.Outline.Call("GetChildAt", i)!.Call("SetSize", to.x - from.x, to.y - from.y);
+        var gradeIndex = owner.Call("GetChildIndex", quality)!.Value<int>();
+        var outlineIndex = owner.Call("GetChildIndex", badge.Outline)!.Value<int>();
+        if (outlineIndex != gradeIndex - 1) owner.Call("SetChildIndex", badge.Outline, outlineIndex < gradeIndex ? gradeIndex - 1 : gradeIndex);
+    }
+
+    private static void DropBadge(Badge badge)
+    {
+        GameUi.Dispose(badge.Outline);
+        GameUi.Dispose(badge.Panel);
+        RestoreGrade(badge.Owner.Pointer);
+    }
+
+    // Back where the game put it, unless the game moved it since.
+    private static void RestoreGrade(IntPtr owner)
+    {
+        RestoreShade(owner);
+        if (!GradePositions.Remove(owner, out var edit)) return;
+        if (!edit.Quality.Get<bool>("isDisposed") && Math.Abs(edit.Quality.Get<float>("y") - edit.Applied) < 0.01f)
+            edit.Quality.Set("y", edit.Original);
+    }
+
+    private static void RestoreShade(IntPtr owner)
+    {
+        if (!ShadePositions.Remove(owner, out var edit)) return;
+        if (!edit.Shade.Get<bool>("isDisposed") && Math.Abs(edit.Shade.Get<float>("y") - edit.Applied) < 0.01f)
+            edit.Shade.Set("y", edit.Original);
     }
 
     private static void AlignSwapButton(RuntimeObject player, RuntimeObject root)
@@ -457,8 +607,9 @@ internal static class PrepSkillInfoUi
     {
         RestoreSwapPositions();
         GameUi.Dispose(_cardTemplate); _cardTemplate = null;
-        foreach (var badge in Badges.Values) GameUi.Dispose(badge.Panel);
+        foreach (var badge in Badges.Values) DropBadge(badge);
         Badges.Clear();
+        foreach (var owner in GradePositions.Keys.Concat(ShadePositions.Keys).Distinct().ToArray()) RestoreGrade(owner);
     }
 
     internal static void Clear()

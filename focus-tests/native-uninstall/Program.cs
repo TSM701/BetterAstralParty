@@ -15,7 +15,7 @@ internal static class NativeUninstallFixture
         var bundle = new NativeMaintenanceBundle(root);
         if (installed)
         {
-            var owned = legacy ? LegacyReceipt.Owned : InstallReceipt.Owned; var baseline = legacy ? LegacyReceipt.Baseline : InstallReceipt.Baseline;
+            var owned = legacy ? InstallReceipt.Owned.Append("BetterAstralParty-Launcher.exe").ToArray() : InstallReceipt.Owned; var baseline = legacy ? "1.3.0" : InstallReceipt.Baseline;
             foreach (var relative in owned) Write(root, relative, "installed previous build: " + relative);
             var channels = new ReceiptChannelState(bundle.RootIdentity, "Stable", new string('a', 32), ReleaseFeedPolicy.StableRepositoryId, baseline, new string('B', 64), 0, null, "-");
             var files = owned.Select(relative => new { path = relative, sha256 = bundle.TargetHash(relative) }).ToArray();
@@ -25,8 +25,8 @@ internal static class NativeUninstallFixture
     }
     private static void HelperPair(NativeMaintenanceBundle bundle, bool receipt = true)
     {
-        Write(bundle.GameRoot, OrdinaryInstallRecovery.LegacyHelper, "inert 1.3.x helper");
-        if (receipt) Write(bundle.GameRoot, OrdinaryInstallRecovery.LegacyHelperReceipt, "BetterAstralParty.HelperReceipt/v1\nroot=" + bundle.RootIdentity + "\nsha256=" + bundle.TargetHash(OrdinaryInstallRecovery.LegacyHelper) + "\n");
+        Write(bundle.GameRoot, "BetterAstralParty-UpdateHelper.exe", "inert 1.3.x helper");
+        if (receipt) Write(bundle.GameRoot, "BetterAstralParty.helper.receipt", "BetterAstralParty.HelperReceipt/v1\nroot=" + bundle.RootIdentity + "\nsha256=" + bundle.TargetHash("BetterAstralParty-UpdateHelper.exe") + "\n");
     }
     private static void Reset()
     {
@@ -62,12 +62,12 @@ internal static class NativeUninstallFixture
             plan = NativeUninstall.PlanFiles(bundle, receipt, _ => { });
             Check(plan.Retained && plan.Targets.Count == InstallReceipt.Owned.Length - 1 && !plan.Targets.Contains(Path.Combine(bundle.GameRoot, InstallReceipt.Path)), "modified owned file retains receipt");
             bundle = Seed(scratch, "current-with-helper"); receipt = NativeUninstall.ReadReceipt(bundle)!; HelperPair(bundle);
-            plan = NativeUninstall.PlanFiles(bundle, receipt, _ => { }); Check(plan.Retained && !plan.Targets.Contains(Path.Combine(bundle.GameRoot, OrdinaryInstallRecovery.LegacyHelper)), "a 1.4.0 receipt never claims a helper; helper and receipt retained");
-            bundle = Seed(scratch, "legacy-helper", legacy: true); receipt = NativeUninstall.ReadReceipt(bundle)!; HelperPair(bundle);
-            plan = NativeUninstall.PlanFiles(bundle, receipt, _ => { });
-            Check(receipt.Legacy && !plan.Retained && plan.Targets.Count == LegacyReceipt.Owned.Length + 3 && plan.Targets.Contains(Path.Combine(bundle.GameRoot, OrdinaryInstallRecovery.LegacyHelperReceipt)), "1.3.x receipt removes its five files plus the verified helper pair");
-            bundle = Seed(scratch, "legacy-unverified-helper", legacy: true); receipt = NativeUninstall.ReadReceipt(bundle)!; HelperPair(bundle, false);
-            plan = NativeUninstall.PlanFiles(bundle, receipt, _ => { }); Check(plan.Retained && plan.Targets.Count == LegacyReceipt.Owned.Length, "unverified helper retains receipt and helper bytes");
+            plan = NativeUninstall.PlanFiles(bundle, receipt, _ => { }); Check(!plan.Targets.Contains(Path.Combine(bundle.GameRoot, "BetterAstralParty-UpdateHelper.exe")) && !plan.Targets.Contains(Path.Combine(bundle.GameRoot, "BetterAstralParty.helper.receipt")), "a current receipt never claims leftover 1.3.x helper files");
+            foreach (var baseline in new[] { "", "\"baseline\":\"1.2.1\",", "\"baseline\":\"1.3.0\",", "\"baseline\":\"" + InstallReceipt.Baseline + "\"," })
+                Check(LegacyReceipt.Is(Encoding.UTF8.GetBytes("{\"schema\":1," + baseline + "\"owner\":\"" + InstalledPluginMetadata.Owner + "\"}")) != baseline.Contains(InstallReceipt.Baseline), "every receipt before protocol 5 is refused, the current one is not: " + baseline);
+            bundle = Seed(scratch, "legacy-receipt", legacy: true); var legacyBundle = bundle;
+            try { NativeUninstall.ReadReceipt(legacyBundle); throw new Exception("Accepted: 1.3.x receipt"); }
+            catch (InvalidOperationException error) { Check(error.Message == NativeUninstall.LegacyRefusal, "a 1.3.x receipt is left to its own package's Uninstall.cmd"); }
             bundle = Seed(scratch, "missing-owned"); receipt = NativeUninstall.ReadReceipt(bundle)!; File.Delete(Path.Combine(bundle.GameRoot, "BetterAstralParty-Mod.cmd"));
             plan = NativeUninstall.PlanFiles(bundle, receipt, _ => { }); Check(plan.MissingOwned.Count == 1 && plan.Hashes[plan.MissingOwned[0]] == null, "missing owned absence retained in transaction plan");
             bundle = Seed(scratch, "missing-plugin"); File.Delete(Path.Combine(bundle.GameRoot, UpdateTrust.PluginPath.Replace('/', Path.DirectorySeparatorChar)));
@@ -114,13 +114,12 @@ internal static class NativeUninstallFixture
             foreach (var relative in exclusive) Check(!File.Exists(Path.Combine(bundle.GameRoot, relative)), "fixed exclusive removal allowlist: " + relative);
             Check(File.ReadAllText(Path.Combine(bundle.GameRoot, "BepInEx/BetterAstralParty-Diagnostics/unrecognized.log")) == "preserved unrelated diagnostics", "unrecognized diagnostics path preserved");
             Check(NativeSteamMaintenance.StopSteams == 0, "file-only uninstall leaves Steam independent");
-            bundle = Seed(scratch, "legacy-remove", legacy: true); HelperPair(bundle);
-            Check(Run(bundle) == 0 && LegacyReceipt.Owned.Concat(new[] { OrdinaryInstallRecovery.LegacyHelper, OrdinaryInstallRecovery.LegacyHelperReceipt, InstallReceipt.Path }).All(name => bundle.ReadTarget(name) == null), "1.4.0 uninstaller removes a 1.3.x installation and its verified helper");
-            bundle = Seed(scratch, "changed-installed-launcher", legacy: true);Write(bundle.GameRoot,"BetterAstralParty-Launcher.exe","changed installed launcher");
-            var keptReceipt = bundle.ReadTarget(InstallReceipt.Path)!;
-            Check(Run(bundle)==0 && NativeMaintenance.Completes==1,"changed old launcher is not an unrelated removal gate");
-            Check(Encoding.UTF8.GetString(bundle.ReadTarget("BetterAstralParty-Launcher.exe")!)=="changed installed launcher"&&bundle.ReadTarget(InstallReceipt.Path)!.SequenceEqual(keptReceipt)
-                &&LegacyReceipt.Owned.Where(path=>path!="BetterAstralParty-Launcher.exe").All(path=>bundle.ReadTarget(path)==null),"retain unknown launcher and receipt while independently verified targets are removed");
+            bundle = Seed(scratch, "legacy-refused", legacy: true); HelperPair(bundle);
+            var legacyBefore = Directory.GetFiles(bundle.GameRoot, "*", SearchOption.AllDirectories).ToDictionary(path => path, File.ReadAllBytes);
+            try { Run(bundle); throw new Exception("Accepted: 1.3.x removal"); }
+            catch (InvalidOperationException error) { Check(error.Message == NativeUninstall.LegacyRefusal && NativeMaintenance.Completes == 0 && NativeSteamMaintenance.StopSteams == 0, "Uninstall stops on a 1.3.x installation"); }
+            var legacyAfter = Directory.GetFiles(bundle.GameRoot, "*", SearchOption.AllDirectories).ToDictionary(path => path, File.ReadAllBytes);
+            Check(legacyBefore.Count == legacyAfter.Count && legacyBefore.All(row => legacyAfter.TryGetValue(row.Key, out var bytes) && row.Value.SequenceEqual(bytes)), "a refused 1.3.x removal leaves every byte");
             foreach (var reason in new[] { "SteamRootAbsent", "SteamProfileAbsent", "SteamProfileAmbiguous", "SteamProfileMetadataInvalid", "SteamProfileReadUnavailable" })
             {
                 bundle = Seed(scratch, "optional-" + reason); Write(bundle.GameRoot, "BepInEx/plugins/OtherMod/Other.dll", "unrelated mod");

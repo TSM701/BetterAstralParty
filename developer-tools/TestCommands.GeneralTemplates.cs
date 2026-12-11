@@ -85,6 +85,57 @@ __METHODS__
 }
 """"""";
 
+    private const string GeneralRuntimeOverload0 = """""""
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+namespace BapOverloadFixture {
+public static class RuntimeObject {
+    private static readonly Dictionary<(IntPtr, string, int), IntPtr> Methods = new();
+    private static readonly List<string> Notes = new();
+    private static void Note(string text) => Notes.Add(text);
+    private static string ClassName(IntPtr klass) => "Class" + klass;
+    private sealed record Method(IntPtr Owner, string Name, string[] Params, IntPtr NamePointer);
+    private static readonly List<Method> All = new();
+    private static IntPtr Add(IntPtr owner, string name, params string[] types) { All.Add(new(owner, name, types, Marshal.StringToCoTaskMemUTF8(name))); return All.Count; }
+    private static Method Of(IntPtr method) => All[(int)method - 1];
+    private static class IL2CPP {
+        internal static IntPtr il2cpp_class_get_methods(IntPtr klass, ref IntPtr iter) {
+            for (var i = (int)iter; i < All.Count; i++) if (All[i].Owner == klass) { iter = i + 1; return i + 1; }
+            iter = All.Count; return IntPtr.Zero;
+        }
+        internal static uint il2cpp_method_get_param_count(IntPtr method) => (uint)Of(method).Params.Length;
+        internal static IntPtr il2cpp_method_get_name(IntPtr method) => Of(method).NamePointer;
+        internal static IntPtr il2cpp_method_get_param(IntPtr method, uint index) => Marshal.StringToCoTaskMemUTF8(Of(method).Params[index]);
+        internal static string il2cpp_type_get_name_(IntPtr type) => Marshal.PtrToStringUTF8(type)!;
+        internal static IntPtr il2cpp_class_get_parent(IntPtr klass) => klass == 1 ? 2 : IntPtr.Zero;
+    }
+__OVERLOAD__
+    private static void Check(bool value, string name) { if (!value) throw new Exception("Overload regression: " + name); }
+    private static bool Fails(Func<IntPtr> pick) { try { pick(); return false; } catch (MissingMethodException) { return true; } catch (System.Reflection.AmbiguousMatchException) { return true; } }
+    public static void Run() {
+        IntPtr tips = 1, window = 2, twins = 3;
+        var byId = Add(tips, "ShowTips", "System.Int32", "System.Single");
+        Add(tips, "Hide");
+        var byText = Add(tips, "ShowTips", "System.String", "System.Single");
+        var show = Add(window, "Show", "System.String");
+        Add(window, "ShowTips", "System.String", "System.Single");
+        Add(twins, "Twin", "System.String"); Add(twins, "Twin", "System.String");
+        string[] text = { "System.String", "System.Single" };
+        Check(Overload(tips, "ShowTips", text) == byText, "the string overload, though the Int32 one comes first");
+        Check(Overload(tips, "ShowTips", new[] { "System.Int32", "System.Single" }) == byId, "the Int32 overload by its own types");
+        Check(Overload(tips, "Show", new[] { "System.String" }) == show, "a method the parent declares");
+        Check(Fails(() => Overload(tips, "ShowTips", new[] { "System.Double", "System.Single" })), "no match fails");
+        Check(Fails(() => Overload(tips, "ShowTips", new[] { "System.String" })), "another argument count fails");
+        Check(Fails(() => Overload(twins, "Twin", new[] { "System.String" })), "two matches fail");
+        Check(Notes.Contains("missing method Class1.ShowTips(System.Double,System.Single)") && Notes.Contains("method Class1.ShowTips/2"), "the access ledger names it");
+        All.Clear();
+        Check(Overload(tips, "ShowTips", text) == byText, "a found overload is kept");
+    }
+}
+}
+""""""";
+
     private const string GeneralRuntimeArguments0 = """""""
 #nullable enable
 using System;

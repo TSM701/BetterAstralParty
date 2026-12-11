@@ -26,10 +26,10 @@ internal static partial class NativeMaintenanceIntegrationFixture
 {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool CreateHardLinkW(string path, string source, IntPtr security);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool CreateSymbolicLinkW(string path, string source, uint flags);
-    private static readonly string[] EmergencyFiles = InstallReceipt.Owned.Concat(new[] { OrdinaryInstallRecovery.LegacyLauncher, OrdinaryInstallRecovery.LegacyHelper, OrdinaryInstallRecovery.LegacyHelperReceipt, InstallReceipt.Path, "BetterAstralParty-Steam.ps1",
+    private static readonly string[] EmergencyFiles = InstallReceipt.Owned.Concat(new[] { InstallReceipt.Path,
         "BepInEx/config/kr.betterastralparty.mod.cfg", "BepInEx/BetterAstralParty-Diagnostics/current.log", "BepInEx/BetterAstralParty-Diagnostics/previous.log",
         "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch.log", "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch-previous.log", "BetterAstralParty-Compatibility.log", "BetterAstralParty-LaunchError.log", ChannelTransitionIntent.AdoptionPath, NativeUninstall.RescuePath }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-    // v5 is the current journal scope; v4 (1.3.x) and v3 are the selected-root legacy scopes force removal also deletes.
+    // v5 is the journal scope force removal deletes; the selected root's v4 (1.3.x) and v3 backups stay since the 1.3.x retirement.
     private static string EmergencyLegacyBackups(string root, string version = "v4")
     { var current = NativeMaintenance.JournalRoot(root); return Full(WindowsPath.Parent(WindowsPath.Parent(current)), version + "/" + WindowsPath.Leaf(current)); }
     private static string EmergencySeed(string name, out string steam)
@@ -53,7 +53,7 @@ internal static partial class NativeMaintenanceIntegrationFixture
         var shortcuts = NativeSteamMaintenance.EmptyShortcuts(); var unrelated = new OrderedDictionary(StringComparer.OrdinalIgnoreCase);
         unrelated.Add("appid", 987654U); unrelated.Add("AppName", "Unrelated fixture shortcut"); unrelated.Add("exe", "inert-other.exe"); unrelated.Add("LaunchOptions", "other");
         ((OrderedDictionary)shortcuts["shortcuts"]!).Add("99", unrelated); Write(Full(steam, "userdata/1/config/shortcuts.vdf"), NativeSteamMaintenance.WriteShortcuts(shortcuts));
-        NativeSteamMaintenance.Register(steam, 1, root); return root;
+        SeedEntry(steam, root); return root;
     }
     private static Dictionary<string, string> EmergencyState(string root, string steam)
     {
@@ -76,11 +76,10 @@ internal static partial class NativeMaintenanceIntegrationFixture
     {
         var relative = NativeMaintenance.Relative(root, path); var first = relative.Split('/')[0];
         return EmergencyFiles.Contains(relative, StringComparer.OrdinalIgnoreCase) || relative == "BetterAstralParty.update.lock"
-            || Regex.IsMatch(relative, @"\ABetterAstralParty\.Update/bap-v[45]-(?:stage|txn|helperauto|helper|helperbridge|wholeintent|wholehist)-[0-9a-f]{32}/")
-            || Regex.IsMatch(relative, @"\ABetterAstralParty\.Update/bap-v4-transition-[0-9a-f]{32}\z")
+            || Regex.IsMatch(relative, @"\ABetterAstralParty\.Update/bap-v5-(?:stage|txn|helperauto|helper|helperbridge|wholeintent|wholehist)-[0-9a-f]{32}/")
             || Regex.IsMatch(relative, @"\ABetterAstralParty\.Update/history/BetterAstralParty\.(?:update-v5\.version\.uninstalled|reinstall-v5\.completed)-[0-9a-f]{32}\z")
-            || Regex.IsMatch(first, @"\ABetterAstralParty\.(?:update-v[345]\.(?:version(?:\.uninstalled-[0-9a-f]{32})?|failure|operation|preferences-failed|failed)|reinstall-v[345]\.(?:pending|completed-[0-9a-f]{32}))\z")
-            || Regex.IsMatch(first, @"\A(?:bap-v[345]-(?:stage|txn|helperauto|helper|helperbridge|wholeintent|wholehist)-[0-9a-f]{32}|BetterAstralParty-emergency-[0-9a-f]{32})\z");
+            || Regex.IsMatch(first, @"\ABetterAstralParty\.(?:update-v5\.(?:version(?:\.uninstalled-[0-9a-f]{32})?|failure|operation|preferences-failed|failed)|reinstall-v5\.(?:pending|completed-[0-9a-f]{32}))\z")
+            || Regex.IsMatch(first, @"\A(?:bap-v5-(?:stage|txn|helperauto|helper|helperbridge|wholeintent|wholehist)-[0-9a-f]{32}|BetterAstralParty-emergency-[0-9a-f]{32})\z");
     }
     private static void EmergencyPreserved(string root, string steam, Dictionary<string, string> before)
     {
@@ -91,7 +90,7 @@ internal static partial class NativeMaintenanceIntegrationFixture
     }
     private static void EmergencyNoCopies(string root)
     {
-        Check(!Directory.Exists(WindowsPath.ForIo(NativeMaintenance.JournalRoot(root))) && !Directory.Exists(WindowsPath.ForIo(EmergencyLegacyBackups(root))) && !Directory.Exists(WindowsPath.ForIo(EmergencyLegacyBackups(root, "v3"))), "selected-root v3/v4/v5 backups, journals and lock namespaces are actually deleted");
+        Check(!Directory.Exists(WindowsPath.ForIo(NativeMaintenance.JournalRoot(root))), "selected-root v5 backups, journal and lock namespace are actually deleted");
         Check(!Directory.GetDirectories(WindowsPath.ForIo(root), "BetterAstralParty-emergency-*", SearchOption.TopDirectoryOnly).Any(), "no old/new quarantine copies remain");
         Check(!File.Exists(WindowsPath.ForIo(Full(root, "BetterAstralParty.update.lock"))), "own idle game update lock is deleted after backup cleanup");
     }
@@ -105,26 +104,26 @@ internal static partial class NativeMaintenanceIntegrationFixture
     }
     private static void EmergencyReadOnly()
     {
-        var root = EmergencySeed("preview-refusal", out var steam); Text(Full(root, InstallReceipt.Path), "damaged receipt"); File.Delete(WindowsPath.ForIo(Full(root, "BetterAstralParty-Launcher.exe")));
+        var root = EmergencySeed("preview-refusal", out var steam); Text(Full(root, InstallReceipt.Path), "damaged receipt"); File.Delete(WindowsPath.ForIo(Full(root, "BetterAstralParty.compatibility.json")));
         Text(Full(NativeMaintenance.JournalRoot(root), "saved/backup.bin"), "inert saved bytes"); Text(Full(EmergencyLegacyBackups(root), "pending.json"), "inert legacy journal");
         var before = EmergencyState(root, steam); var preview = new List<string>(); EmergencyRun(root, steam, true, _ => throw new InvalidOperationException("Preview requested consent"), preview.Add);
         EmergencySame(before, root, steam, "WhatIf makes no target/Steam/directory/journal/lock writes");
         Check(preview.Any(line => line.Contains(UpdateTrust.PluginPath.Replace('/', '\\')) && line.Contains(UpdateTrust.Hash(Read(Full(root, UpdateTrust.PluginPath))))), "preview lists exact full target path and SHA-256");
-        Check(preview.Any(line => line.Contains("ownership unverified")) && preview.Any(line => line.Contains("absent") && line.Contains("BetterAstralParty-Launcher.exe")), "preview distinguishes unverified and absent targets");
-        Check(preview.Any(line => line.Contains(EmergencyLegacyBackups(root))) && preview.Any(line => line.Contains(NativeMaintenance.JournalRoot(root))) && preview.Any(line => line.Contains("partial deletion cannot be rolled back")), "preview includes both exact recovery roots and irreversible warning");
+        Check(preview.Any(line => line.Contains("ownership unverified")) && preview.Any(line => line.Contains("absent") && line.Contains("BetterAstralParty.compatibility.json")), "preview distinguishes unverified and absent targets");
+        Check(!preview.Any(line => line.Contains(EmergencyLegacyBackups(root))) && preview.Any(line => line.Contains(NativeMaintenance.JournalRoot(root))) && preview.Any(line => line.Contains("partial deletion cannot be rolled back")), "preview names the exact v5 recovery root, not the 1.3.x one, and the irreversible warning");
         Check(preview.Any(line => line.Contains("separate metadata backups may remain")), "preview distinguishes protected shared Steam metadata backups from deleted mod recovery backups");
         foreach (var answer in new string?[] { null, "", "n", "Y", " y", "y " }) { Check(EmergencyRun(root, steam, consent: _ => answer) == 0, "refused confirmation cancels"); EmergencySame(before, root, steam, "blank/refused consent has zero writes"); }
         EmergencyReject(() => EmergencyRun(root, steam, consent: _ => throw new InvalidOperationException("interactive input unavailable")), "noninteractive consent fails closed"); EmergencySame(before, root, steam, "unavailable consent has zero writes");
     }
     private static void EmergencyUnsafeFiles()
     {
-        foreach (var kind in new[] { "target-hardlink", "target-symlink", "backup-hardlink", "backup-symlink", "target-busy", "update-lock", "backup-lock", "legacy-lock", "readonly", "backup-data-hardlink" })
+        foreach (var kind in new[] { "target-hardlink", "target-symlink", "backup-hardlink", "backup-symlink", "target-busy", "update-lock", "backup-lock", "readonly", "backup-data-hardlink" })
         {
             var root = EmergencySeed(kind, out var steam); var target = Full(root, "BetterAstralParty-Mod.cmd"); var foreign = Full(Scratch, "emergency-cases/" + kind + "/foreign.keep"); Text(foreign, "foreign bytes retained " + kind); IDisposable? held = null;
             if (kind.StartsWith("target-", StringComparison.Ordinal) && kind != "target-busy") { File.Delete(WindowsPath.ForIo(target)); Check(kind.EndsWith("hardlink", StringComparison.Ordinal) ? CreateHardLinkW(WindowsPath.ForIo(target), WindowsPath.ForIo(foreign), IntPtr.Zero) : CreateSymbolicLinkW(WindowsPath.ForIo(target), WindowsPath.ForIo(foreign), 2), "actual Windows target link created"); }
             if (kind == "backup-hardlink" || kind == "backup-data-hardlink") { var path = Full(NativeMaintenance.JournalRoot(root), kind == "backup-hardlink" ? "pending.json.lock" : "saved/data.bin"); Directory.CreateDirectory(WindowsPath.ForIo(WindowsPath.Parent(path))); Check(CreateHardLinkW(WindowsPath.ForIo(path), WindowsPath.ForIo(foreign), IntPtr.Zero), "actual hardlinked backup object created"); }
             if (kind == "backup-symlink") { var backup = NativeMaintenance.JournalRoot(root); var destination = Full(Scratch, "emergency-cases/" + kind + "/foreign-backups"); Text(Full(destination, "preserved.keep"), "foreign directory bytes"); Directory.CreateDirectory(WindowsPath.ForIo(WindowsPath.Parent(backup))); Check(CreateSymbolicLinkW(WindowsPath.ForIo(backup), WindowsPath.ForIo(destination), 3), "actual linked backup root created"); }
-            var lockPath = kind == "update-lock" ? Full(root, "BetterAstralParty.update.lock") : kind == "legacy-lock" ? Full(EmergencyLegacyBackups(root), "pending.json.lock") : NativeMaintenance.JournalPath(root) + ".lock";
+            var lockPath = kind == "update-lock" ? Full(root, "BetterAstralParty.update.lock") : NativeMaintenance.JournalPath(root) + ".lock";
             if (kind.EndsWith("lock", StringComparison.Ordinal)) Text(lockPath, "existing lock bytes");
             if (kind == "readonly") File.SetAttributes(WindowsPath.ForIo(target), FileAttributes.ReadOnly);
             var before = EmergencyState(root, steam); var foreignBytes = Read(foreign);
@@ -141,7 +140,7 @@ internal static partial class NativeMaintenanceIntegrationFixture
     }
     private static void EmergencyBusyProcesses()
     {
-        foreach (var name in new[] { OrdinaryInstallRecovery.LegacyHelper, OrdinaryInstallRecovery.LegacyLauncher, "AstralParty_INT.exe" })
+        foreach (var name in new[] { "AstralParty_INT.exe" })
         {
             var root = EmergencySeed("busy-" + name, out var steam); Write(Full(root, name), Read(WindowsPath.FromIo(typeof(SetupHost).Assembly.Location))); var signal = Full(Scratch, "emergency-cases/busy-" + name + "/signal"); var before = EmergencyState(root, steam);
             var info = new ProcessStartInfo { FileName = WindowsPath.ForProcess(Full(root, name)), Arguments = NativeMaintenanceEntry.CommandLine(new[] { "emergency-hold", signal }), WorkingDirectory = WindowsPath.ForProcess(root), UseShellExecute = false, CreateNoWindow = true };
@@ -163,7 +162,7 @@ internal static partial class NativeMaintenanceIntegrationFixture
             EmergencyReject(() => EmergencyRun(root, steam, consent: _ => { Text(path, "new exact bytes after preview"); return "y"; }), "post-preview target appearance/change stops before first deletion");
             Check(Encoding.UTF8.GetString(Read(path)) == "new exact bytes after preview" && EmergencyFiles.Where(relative => relative != "BetterAstralParty-Mod.cmd").All(relative => File.Exists(WindowsPath.ForIo(Full(root, relative)))), "stale preview retains payload and newly observed bytes");
         }
-        var changed = EmergencySeed("changed-tree", out var changedSteam); var tree = "bap-v4-stage-" + new string('a', 32); Text(Full(changed, tree + "/prior.bin"), "prior");
+        var changed = EmergencySeed("changed-tree", out var changedSteam); var tree = "bap-v5-stage-" + new string('a', 32); Text(Full(changed, tree + "/prior.bin"), "prior");
         EmergencyReject(() => EmergencyRun(changed, changedSteam, consent: _ => { Text(Full(changed, tree + "/foreign-new.keep"), "new after preview"); return "y"; }), "new recovery member is not silently added to consent");
         Check(EmergencyFiles.All(path => File.Exists(WindowsPath.ForIo(Full(changed, path)))), "changed recovery member stops before payload deletion");
     }
@@ -224,12 +223,13 @@ internal static partial class NativeMaintenanceIntegrationFixture
         var root = EmergencySeed("scoped-data", out var steam);
         var kept = new[] { Full(WindowsPath.Parent(NativeMaintenance.JournalRoot(root)), new string('D', 64) + "/other-root.keep"),
             Full(WindowsPath.Parent(EmergencyLegacyBackups(root)), new string('E', 64) + "/other-root.keep"),
+            Full(EmergencyLegacyBackups(root), "old/saved.bin"), Full(EmergencyLegacyBackups(root, "v3"), "old/saved.bin"),
             Full(Scratch, "synthetic-local/BetterAstralParty/Diagnostics/global-user.zip"), Full(Scratch, "synthetic-local/BetterAstralParty/fake-credential-store.keep"),
             Full(root, "bap-v3-" + new string('f', 32) + "/pending"), Full(root, "bap-v4-unrelated-" + new string('f', 32) + "/user.keep") };
         foreach (var path in kept) Text(path, "inert unrelated bytes: " + path); var saved = kept.ToDictionary(path => path, path => Read(path), StringComparer.OrdinalIgnoreCase);
-        Text(Full(NativeMaintenance.JournalRoot(root), "owned/saved.bin"), "owned current backup"); Text(Full(EmergencyLegacyBackups(root), "owned/saved.bin"), "owned old backup"); EmergencyRun(root, steam); EmergencyNoCopies(root);
-        Check(saved.All(row => File.Exists(WindowsPath.ForIo(row.Key)) && Read(row.Key).SequenceEqual(row.Value)), "exact selected-root cleanup preserves other-root backups, global ZIP, fake credential store and unknown/bare namespace");
-        var limited = EmergencySeed("bounded-inventory", out var limitedSteam); var tree = "bap-v4-stage-" + new string('a', 32);
+        Text(Full(NativeMaintenance.JournalRoot(root), "owned/saved.bin"), "owned current backup"); EmergencyRun(root, steam); EmergencyNoCopies(root);
+        Check(saved.All(row => File.Exists(WindowsPath.ForIo(row.Key)) && Read(row.Key).SequenceEqual(row.Value)), "exact selected-root cleanup preserves other-root and 1.3.x backups, global ZIP, fake credential store and unknown/bare namespace");
+        var limited = EmergencySeed("bounded-inventory", out var limitedSteam); var tree = "bap-v5-stage-" + new string('a', 32);
         for (var i = 0; i < 4100; i++) Text(Full(limited, tree + "/" + i.ToString("D4") + ".bin"), "inert bounded fixture");
         var before = EmergencyState(limited, limitedSteam); var limit = EmergencyReject(() => EmergencyRun(limited, limitedSteam), "bounded inventory rejects oversized work tree before consent or deletion");
         Check(limit.Data["BapRecoveryReason"] as string == "EmergencyFileLimitExceeded", "oversized inventory reports exact quota cause"); EmergencySame(before, limited, limitedSteam, "quota stop is zero-write");
@@ -239,7 +239,7 @@ internal static partial class NativeMaintenanceIntegrationFixture
         foreach (var kind in new[] { "marker-directory", "work-file", "backup-root-file", "marker-link" })
         {
             var root = EmergencySeed(kind, out var steam); var path = kind == "backup-root-file" ? NativeMaintenance.JournalRoot(root)
-                : Full(root, kind == "work-file" ? "bap-v4-stage-" + new string('a', 32) : UpdateTransaction.HighWaterPath);
+                : Full(root, kind == "work-file" ? "bap-v5-stage-" + new string('a', 32) : UpdateTransaction.HighWaterPath);
             if (kind == "marker-directory" || kind == "marker-link") {
                 Scope(path); var seeded = File.GetAttributes(WindowsPath.ForIo(path));
                 Check((seeded & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0, "wrong-type fixture replaces only its exact ordinary seeded marker: " + kind);
@@ -257,9 +257,9 @@ internal static partial class NativeMaintenanceIntegrationFixture
                 : (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0 && Encoding.UTF8.GetString(Read(path)) == "unexpected object type, retain";
             Check(payload.All(row => Read(Full(root, row.Key)).SequenceEqual(row.Value)) && typeRemains, "wrong-type recovery object and payload remain intact: " + kind);
         }
-        foreach (var version in new[] { "v3", "v4", "v5" })
+        foreach (var version in new[] { "v5" })
         {
-            var root = EmergencySeed("unreadable-" + version, out var steam); var backup = version == "v5" ? NativeMaintenance.JournalRoot(root) : EmergencyLegacyBackups(root, version);
+            var root = EmergencySeed("unreadable-" + version, out var steam); var backup = NativeMaintenance.JournalRoot(root);
             Text(Full(backup, "saved/backup.bin"), "inert unreadable recovery evidence"); Scope(backup); var before = EmergencyState(root, steam);
             var original = Directory.GetAccessControl(WindowsPath.ForIo(backup), AccessControlSections.Access); var denied = Directory.GetAccessControl(WindowsPath.ForIo(backup), AccessControlSections.Access);
             var originalDescriptor = original.GetSecurityDescriptorBinaryForm(); Write(Full(Scratch, "results/fixture-" + version + "-original-dacl.bin"), originalDescriptor);
@@ -294,11 +294,6 @@ internal static partial class NativeMaintenanceIntegrationFixture
                 foreach (var kind in new[] { "stage", "txn" }) {
                     var work = UpdateWorkPath.New(kind); UpdateWorkPath.Create(fence, work); var file = work + "/pending.bin"; owned.Add(file); Text(Full(root, file), "inert contained history");
                 }
-                // 1.3.x (v4) contained work kinds, including the removed helper/whole-bridge kinds, remain force-removal scope.
-                foreach (var kind in new[] { "stage", "txn", "helperauto", "helper", "helperbridge", "wholeintent", "wholehist" }) {
-                    var file = UpdateWorkPath.Root + "/bap-v4-" + kind + "-" + Guid.NewGuid().ToString("N") + "/pending.bin"; owned.Add(file); Text(Full(root, file), "inert legacy contained history");
-                }
-                var marker = UpdateWorkPath.Root + "/bap-v4-transition-" + Guid.NewGuid().ToString("N"); owned.Add(marker); Text(Full(root, marker), "inert transition");
                 // Clean-reinstall records kept in the history folder (since 1.8.1-dev.2) are force-removal scope too.
                 UpdateWorkPath.EnsureHistory(fence); var generation = Guid.NewGuid().ToString("N");
                 foreach (var record in new[] { UpdateTransaction.HighWaterPath + ".uninstalled-" + generation, UpdateWorkPath.ReinstallRecordPrefix + generation }) {
@@ -314,18 +309,17 @@ internal static partial class NativeMaintenanceIntegrationFixture
                 finally { NativeEmergencyUninstall.Boundary = null; }
             }
             EmergencyRun(root, steam); EmergencyNoCopies(root); EmergencyPreserved(root, steam, before);
-            Check(owned.All(path => !File.Exists(WindowsPath.ForIo(Full(root, path)))), "force removal deletes only selected contained v5/v4 work and transition objects");
+            Check(owned.All(path => !File.Exists(WindowsPath.ForIo(Full(root, path)))), "force removal deletes only selected contained v5 work");
             Check(name == "unknown-child" ? File.Exists(WindowsPath.ForIo(unknown)) && File.Exists(WindowsPath.ForIo(historyUnknown)) && Directory.Exists(WindowsPath.ForIo(Full(root, UpdateWorkPath.Root))) : !Directory.Exists(WindowsPath.ForIo(Full(root, UpdateWorkPath.Root))), "namespace removed only after exact owned children leave it empty: " + name);
         }
-        foreach (var kind in new[] { "container-link", "work-link", "transition-hardlink" }) {
+        foreach (var kind in new[] { "container-link", "work-link" }) {
             var root = EmergencySeed("contained-" + kind, out var steam); var outside = Full(Scratch, "emergency-cases/contained-" + kind + "/outside"); Text(Full(outside, "user.keep"), "unrelated linked target");
             using (var fence = new WindowsFileFence(root)) if (!DirectoryPresentForFixture(fence, UpdateWorkPath.Root)) fence.CreatePrivateDirectory(UpdateWorkPath.Root);
             if (kind == "container-link") {
                 // The seed may contain history; retain it at an inert non-owned fixture path before substituting the parent.
                 Directory.Move(WindowsPath.ForIo(Full(root, UpdateWorkPath.Root)), WindowsPath.ForIo(Full(root, "fixture-saved-namespace")));
                 ArchiveJunctionForEmergency(Full(root, UpdateWorkPath.Root), outside);
-            } else if (kind == "work-link") ArchiveJunctionForEmergency(Full(root, UpdateWorkPath.New("stage")), outside);
-            else Check(CreateHardLinkW(WindowsPath.ForIo(Full(root, UpdateWorkPath.Root + "/bap-v4-transition-" + Guid.NewGuid().ToString("N"))), WindowsPath.ForIo(Full(outside, "user.keep")), IntPtr.Zero), "actual contained transition hardlink fixture");
+            } else ArchiveJunctionForEmergency(Full(root, UpdateWorkPath.New("stage")), outside);
             var payload = Read(Full(root, UpdateTrust.PluginPath)); var error = EmergencyReject(() => EmergencyRun(root, steam), "contained exact-owned links are refused: " + kind);
             Check(error.Data["BapEmergencyDeletedFiles"] is int count && count == 0 && Read(Full(root, UpdateTrust.PluginPath)).SequenceEqual(payload) && Encoding.UTF8.GetString(Read(Full(outside, "user.keep"))) == "unrelated linked target", "contained link refusal precedes mutation and preserves foreign objects");
         }
@@ -337,7 +331,8 @@ internal static partial class NativeMaintenanceIntegrationFixture
     private static void Emergency()
     {
         EmergencyReadOnly(); EmergencySuccessful("missing-receipt-modified", root => { File.Delete(WindowsPath.ForIo(Full(root, InstallReceipt.Path))); Text(Full(root, UpdateTrust.PluginPath), "modified known plugin bytes 가"); });
-        EmergencySuccessful("damaged-receipt-partial", root => { Text(Full(root, InstallReceipt.Path), "{ damaged receipt"); foreach (var path in new[] { UpdateTrust.PluginPath, OrdinaryInstallRecovery.LegacyHelper, OrdinaryInstallRecovery.LegacyLauncher }) File.Delete(WindowsPath.ForIo(Full(root, path))); });
+        EmergencySuccessful("damaged-receipt-partial", root => { Text(Full(root, InstallReceipt.Path), "{ damaged receipt"); foreach (var path in new[] { UpdateTrust.PluginPath, "BetterAstralParty-Mod.cmd" }) File.Delete(WindowsPath.ForIo(Full(root, path))); });
+        // v3 and v4 (1.3.x) records and backups are not this package's since the 1.3.x retirement: EmergencyPreserved checks the game-folder records stay, EmergencyScopeAndLimits the backups.
         EmergencySuccessful("pending-history", root => {
             foreach (var version in new[] { "3", "4", "5" }) { Text(Full(root, "BetterAstralParty.reinstall-v" + version + ".pending"), "damaged pending data"); Text(Full(root, "BetterAstralParty.update-v" + version + ".version"), "damaged high water"); foreach (var prefix in new[] { "stage", "txn", "helperauto", "helper", "helperbridge", "wholeintent", "wholehist" }) Text(Full(root, "bap-v" + version + "-" + prefix + "-" + new string('a', 32) + "/nested/pending.bin"), "inert owned history"); }
             Text(Full(root, "BetterAstralParty-emergency-" + new string('b', 32) + "/old-quarantine.bin"), "old quarantined bytes");

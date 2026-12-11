@@ -8,7 +8,7 @@ using UnityEngine;
 namespace UnityEngine {
 internal struct Vector2 { internal float x,y;internal Vector2(float x,float y){this.x=x;this.y=y;}internal static Vector2 zero=>new(0,0); }
 internal struct Vector3 { internal float x,y,z;internal Vector3(float x,float y,float z){this.x=x;this.y=y;this.z=z;} }
-internal struct Color { internal Color(float r,float g,float b){}internal static Color white=>new(1,1,1); }
+internal struct Color { internal float r,g,b,a;internal Color(float r,float g,float b){this.r=r;this.g=g;this.b=b;a=1;}internal static Color white=>new(1,1,1);internal static Color black=>new(0,0,0); }
 internal static class Application { internal static bool isFocused=true; }
 internal static class Screen { internal static int width=1920,height=1080; }
 internal static class Input { internal static Vector3 mousePosition=new(0,1080,0);internal static Vector2 mouseScrollDelta=new(0,0); }
@@ -16,12 +16,14 @@ internal static class Time { internal static float unscaledTime=1; }
 }
 namespace BetterAstralParty {
 internal sealed class Setting { internal bool Value=true; }
-internal static class Plugin { internal static readonly Setting PrepSkillInfo=new(),CharacterRoles=new(); }
+internal sealed class DiagnosticsFake { internal void State(string key,string value){} internal void Error(string feature,Exception error){} }
+internal static class Plugin { internal static readonly Setting PrepSkillInfo=new(),CharacterRoles=new();internal static readonly DiagnosticsFake Diagnostics=new(); }
 internal sealed class RuntimeObject {
     static long _next;internal readonly IntPtr Pointer=new(++_next);internal readonly string TypeName;
     internal readonly Dictionary<string,object?> Values=new();internal object? Scalar;internal int ResultReads;internal string? FailCall;
     internal RuntimeObject(string type="Fixture"){TypeName=type;Values["isDisposed"]=false;Values["visible"]=true;Values["width"]=100f;Values["height"]=100f;Values["x"]=0f;}
     internal RuntimeObject? Field(string name)=>Get(name);
+    internal T Field<T>(string name)where T:unmanaged=>Get<T>(name);
     internal RuntimeObject? Get(string name)=>Values.TryGetValue(name,out var value)?value as RuntimeObject:null;
     internal T Get<T>(string name)where T:unmanaged=>Values.TryGetValue(name,out var value)&&value is T typed?typed:throw new InvalidOperationException("Unexpected typed read: "+TypeName+"."+name);
     internal T Value<T>()where T:unmanaged=>Scalar is T value?value:throw new InvalidOperationException("Unexpected scalar");
@@ -57,7 +59,7 @@ internal static class Compatibility {
 internal static class GameUi {
     internal static RuntimeObject? Root,Room;internal static int PointerReads;
     internal static RuntimeObject? Find(RuntimeObject root,string name)=>name=="UIRoomHeroPanel"?Room:null;
-    internal static bool Visible(RuntimeObject obj)=>!obj.Get<bool>("isDisposed")&&obj.Get<bool>("visible");
+    internal static bool Visible(RuntimeObject? obj)=>obj!=null&&!obj.Get<bool>("isDisposed")&&obj.Get<bool>("visible");
     internal static RuntimeObject[] PointerPath(){PointerReads++;return Room==null?Array.Empty<RuntimeObject>():new[]{Room};}
     internal static void Dispose(RuntimeObject? obj){if(obj!=null)obj.Values["isDisposed"]=true;}
 }

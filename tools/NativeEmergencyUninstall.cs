@@ -14,16 +14,16 @@ namespace BetterAstralParty.Installation
         private const int MaxFiles = 4096, MaxDirectories = 2048, MaxDepth = 16;
         private const string UpdateLock = "BetterAstralParty.update.lock";
         private static readonly string[] Names = InstallReceipt.Owned.Concat(new[] {
-            OrdinaryInstallRecovery.LegacyLauncher, OrdinaryInstallRecovery.LegacyHelper, OrdinaryInstallRecovery.LegacyHelperReceipt, InstallReceipt.Path, "BetterAstralParty-Steam.ps1",
+            InstallReceipt.Path,
             "BepInEx/config/kr.betterastralparty.mod.cfg", "BepInEx/BetterAstralParty-Diagnostics/current.log",
             "BepInEx/BetterAstralParty-Diagnostics/previous.log", "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch.log",
             "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch-previous.log", "BetterAstralParty-Compatibility.log", "BetterAstralParty-LaunchError.log", ChannelTransitionIntent.AdoptionPath, UpdateLock, NativeUninstall.RescuePath
         }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        private static readonly Regex RecoveryFile = new Regex(@"\ABetterAstralParty\.(?:update-v[345]\.(?:version(?:\.uninstalled-[0-9a-f]{32})?|failure|operation|preferences-failed|failed)|reinstall-v[345]\.(?:pending|completed-[0-9a-f]{32}))\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-        private static readonly Regex RecoveryDirectory = new Regex(@"\A(?:bap-v[345]-(?:stage|txn|helperauto|helper|helperbridge|wholeintent|wholehist)-[0-9a-f]{32}|BetterAstralParty-emergency-[0-9a-f]{32})\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        // Protocol-5 records only: the 1.3.x (v4) and older (v3) names and backup scopes went with the 1.3.x retirement.
+        private static readonly Regex RecoveryFile = new Regex(@"\ABetterAstralParty\.(?:update-v5\.(?:version(?:\.uninstalled-[0-9a-f]{32})?|failure|operation|preferences-failed|failed)|reinstall-v5\.(?:pending|completed-[0-9a-f]{32}))\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        private static readonly Regex RecoveryDirectory = new Regex(@"\A(?:bap-v5-(?:stage|txn|helperauto|helper|helperbridge|wholeintent|wholehist)-[0-9a-f]{32}|BetterAstralParty-emergency-[0-9a-f]{32})\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         private static readonly Regex HistoryFile = new Regex(@"\ABetterAstralParty\.(?:update-v5\.version\.uninstalled|reinstall-v5\.completed)-[0-9a-f]{32}\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-        private static readonly Regex ContainedDirectory = new Regex(@"\Abap-v[45]-(?:stage|txn|helperauto|helper|helperbridge|wholeintent|wholehist)-[0-9a-f]{32}\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-        private static readonly Regex ContainedTransition = new Regex(@"\Abap-v4-transition-[0-9a-f]{32}\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        private static readonly Regex ContainedDirectory = new Regex(@"\Abap-v5-(?:stage|txn|helperauto|helper|helperbridge|wholeintent|wholehist)-[0-9a-f]{32}\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         private sealed class Scope { internal string Key = "", Root = "", Prefix = ""; }
         private sealed class Entry
         {
@@ -81,8 +81,7 @@ namespace BetterAstralParty.Installation
             var backup = WindowsPath.Absolute(NativeMaintenance.JournalRoot(gameRoot));
             var key = WindowsPath.Leaf(backup); var v5 = WindowsPath.Parent(backup);
             if (!Regex.IsMatch(key, @"\A[0-9A-F]{64}\z") || WindowsPath.Leaf(v5) != "v5" || WindowsPath.Leaf(WindowsPath.Parent(v5)) != "Backups") throw Stop("EmergencyBackupScopeInvalid");
-            return new[] { new Scope { Key = "game", Root = gameRoot }, new Scope { Key = "v5", Root = v5, Prefix = key },
-                new Scope { Key = "v4", Root = WindowsPath.Parent(v5) + "\\v4", Prefix = key }, new Scope { Key = "v3", Root = WindowsPath.Parent(v5) + "\\v3", Prefix = key } };
+            return new[] { new Scope { Key = "game", Root = gameRoot }, new Scope { Key = "v5", Root = v5, Prefix = key } };
         }
         private static void AddFile(Plan plan, Scope scope, WindowsFileFence? fence, string relative, bool skipData)
         {
@@ -121,13 +120,11 @@ namespace BetterAstralParty.Installation
                 if (++scanned > MaxFiles + MaxDirectories) throw Stop("EmergencyWorkInventoryLimitExceeded");
                 var name = WindowsPath.Leaf(WindowsPath.FromIo(childIo)); var relative = UpdateWorkPath.Root + "/" + name;
                 if (relative.Equals(UpdateWorkPath.History, StringComparison.OrdinalIgnoreCase)) { complete &= HistoryFolder(plan, scope, fence, childIo, skipData); continue; }
-                var directory = ContainedDirectory.IsMatch(name); var transition = ContainedTransition.IsMatch(name);
-                if (!directory && !transition) { complete = false; continue; }
+                if (!ContainedDirectory.IsMatch(name)) { complete = false; continue; }
                 var attributes = File.GetAttributes(childIo);
                 if ((attributes & FileAttributes.ReparsePoint) != 0) throw new ApplySafetyException(ApplyFailure.LinkedFile);
-                if (directory != ((attributes & FileAttributes.Directory) != 0)) throw new ApplySafetyException(ApplyFailure.UnsafePath);
-                if (directory) Tree(plan, scope, fence, relative, 2, skipData);
-                else AddFile(plan, scope, fence, relative, skipData);
+                if ((attributes & FileAttributes.Directory) == 0) throw new ApplySafetyException(ApplyFailure.UnsafePath);
+                Tree(plan, scope, fence, relative, 2, skipData);
             }
             // A namespace is not ownership of arbitrary descendants. Remove it only when every child was selected.
             if (complete) {
@@ -216,7 +213,8 @@ namespace BetterAstralParty.Installation
             using (var game = new WindowsFileFence(plan.Scopes[0].Root)) using (var file = game.OpenFile(InstallReceipt.Path))
             {
                 if (file.Identity.Text != observed.Identity || file.Hash() != observed.Hash) throw Stop("EmergencyPreviewChanged");
-                try { var receipt = InstallReceipt.Parse(UpdateTicket.Read(file, 16384));
+                try { var bytes = UpdateTicket.Read(file, 16384); if (LegacyReceipt.Is(bytes)) throw new InvalidOperationException(NativeUninstall.LegacyRefusal);
+                    var receipt = InstallReceipt.Parse(bytes);
                     return receipt.Channels != null && receipt.Channels.Root == game.RootIdentity.Text ? "supported receipt parsed; file ownership not reauthenticated" : "receipt root unverified; ownership unverified";
                 } catch (Exception error) when (error is ApplySafetyException || error is System.Text.DecoderFallbackException || error is InvalidDataException) { return "damaged or unsupported; ownership unverified"; }
             }
@@ -237,7 +235,7 @@ namespace BetterAstralParty.Installation
             if (observed.Existed ? file == null || file.Identity.Text != observed.Identity || file.Stream.Length != observed.Bytes || file.Hash() != observed.Hash : file != null && !created) throw Stop("EmergencyLockPreviewChanged");
         }
         private static string[] Images(WindowsFileFence game)
-        { return new[] { game.Full("AstralParty_INT.exe"), game.Full(OrdinaryInstallRecovery.LegacyLauncher), game.Full(OrdinaryInstallRecovery.LegacyHelper) }; }
+        { return new[] { game.Full("AstralParty_INT.exe") }; }
         private static void AbsentDirectory(WindowsFileFence fence, string relative)
         {
             try { fence.DirectoryIdentity(relative); }
@@ -247,7 +245,7 @@ namespace BetterAstralParty.Installation
         internal static int Run(NativeMaintenanceBundle bundle, string? steamRoot, uint account, bool whatIf, Func<string, string?> consent, Action<string> output)
         {
             ShortcutRecovery? removedShortcut = null; var phase = "Preflight"; var deleted = 0; var deletedDirectories = 0; string? lastTarget = null; Plan? preview = null;
-            var held = new List<Held>(); var fences = new Dictionary<string, WindowsFileFence>(StringComparer.Ordinal); NativeMaintenance.InstallLock? installLock = null; var legacyLocks = new Dictionary<string, WindowsFileFence.FileLease?>(StringComparer.Ordinal);
+            var held = new List<Held>(); var fences = new Dictionary<string, WindowsFileFence>(StringComparer.Ordinal); NativeMaintenance.InstallLock? installLock = null;
             try
             {
                 bundle.AssertRoot();
@@ -264,7 +262,7 @@ namespace BetterAstralParty.Installation
                 foreach (var row in preview.Directories) output("  폴더 삭제 / Remove directory: " + row.Target + " | identity=" + row.Identity);
                 foreach (var scope in preview.Scopes.Where(s => s.Key != "game")) output("  선택한 게임의 복구 백업 삭제 / Selected-game recovery backups: " + scope.Root + "\\" + scope.Prefix);
                 output(removeShortcut ? "일치하는 BetterAstralParty Steam 외부 게임만 제거합니다. Steam이 켜져 있으면 먼저 종료를 요청합니다. / Remove only the exactly matching BetterAstralParty shortcut; a running Steam is asked to close first." :"Steam 외부 게임은 그대로 둡니다. / Steam shortcut retained or absent. " + (shortcutFailure == null ? "" : shortcutFailure.GetType().Name));
-                output("위 목록과 선택한 게임의 v3/v4/v5 복구 백업을 영구 삭제합니다. BetterAstralParty 파일의 백업·격리 복사본은 만들지 않으며, 중단되면 이미 삭제한 파일은 복원하지 않습니다. 공용 로더·다른 모드·추가 파일·다른 게임의 백업·전역 진단 ZIP은 보존합니다. / Permanently delete the listed files and selected-game v3/v4/v5 recovery backups. No BetterAstralParty payload/recovery copies; partial deletion cannot be rolled back. Shared loader, other mods, extra files, other game backups and global diagnostic ZIPs remain unchanged.");
+                output("위 목록과 선택한 게임의 복구 백업을 영구 삭제합니다. BetterAstralParty 파일의 백업·격리 복사본은 만들지 않으며, 중단되면 이미 삭제한 파일은 복원하지 않습니다. 공용 로더·다른 모드·추가 파일·다른 게임의 백업·전역 진단 ZIP은 보존합니다. / Permanently delete the listed files and selected-game recovery backups. No BetterAstralParty payload/recovery copies; partial deletion cannot be rolled back. Shared loader, other mods, extra files, other game backups and global diagnostic ZIPs remain unchanged.");
                 output("Steam 외부 게임 목록·표지 정보는 기존 안전한 롤백 절차를 사용하므로 해당 정보의 백업이 별도로 남을 수 있습니다. / Shared Steam shortcut/artwork metadata uses the existing safe rollback procedure; its separate metadata backups may remain.");
                 if (whatIf) { output("WhatIf: 미리보기만 완료했습니다. / Preview only; nothing changed."); return 0; }
                 if (!preview.Files.Any(row => row.Existed) && preview.Directories.Count == 0 && !removeShortcut) { output("삭제할 파일·확인된 Steam 외부 게임이 없습니다. / No files or verified shortcut to delete."); return 0; }
@@ -279,10 +277,7 @@ namespace BetterAstralParty.Installation
                 {
                     if (game.RootIdentity.Text != bundle.RootIdentity) throw Stop("EmergencyRootChanged");
                     foreach (var scope in preview.Scopes.Where(s => s.Key != "game")) { var fence = MaybeScope(scope.Root); if (fence != null) fences.Add(scope.Key, fence); }
-                    // 1.3.x (v4) and older (v3) journal locks are legacy; only the v5 lock is this installer's own.
-                    foreach (var key in new[] { "v4", "v3" }) { var scope = preview.Scopes.Single(s => s.Key == key); legacyLocks[key] = fences.TryGetValue(key, out var oldFence) ? Maybe(oldFence, scope.Prefix + "/pending.json.lock", true) : null; }
                     CheckLock(preview.Files.Single(r => r.Scope == "game" && r.Lock), updateLock, true); CheckLock(preview.Files.Single(r => r.Scope == "v5" && r.Lock), installLock.File, true);
-                    foreach (var key in new[] { "v4", "v3" }) CheckLock(preview.Files.Single(r => r.Scope == key && r.Lock), legacyLocks[key], false);
                     phase = "Capture"; var actual = Observe(bundle.GameRoot, true, fences); var v5Prefix = preview.Scopes.Single(s => s.Key == "v5").Prefix;
                     var currentCreated = !preview.Directories.Any(r => r.Scope == "v5" && r.Relative == v5Prefix); SamePlan(preview, actual, currentCreated);
                     foreach (var row in preview.Files.Where(r => !r.Lock))
@@ -296,7 +291,7 @@ namespace BetterAstralParty.Installation
                     SamePlan(preview, Observe(bundle.GameRoot, true, fences), currentCreated); phase = "Delete";
                     foreach (var item in held.Where(h => h.File != null))
                     {
-                        updateLock.Recheck(); installLock.File.Recheck(); foreach (var legacy in legacyLocks.Values) legacy?.Recheck(); processes.Recheck(); WindowsProcessGuard.AssertNoRunning(Images(game)); lastTarget = item.Entry.Target; Hit("BeforeDelete:" + item.Entry.Relative);
+                        updateLock.Recheck(); installLock.File.Recheck(); processes.Recheck(); WindowsProcessGuard.AssertNoRunning(Images(game)); lastTarget = item.Entry.Target; Hit("BeforeDelete:" + item.Entry.Relative);
                         if (item.File!.Hash() != item.Entry.Hash) throw Stop("EmergencyTargetChanged"); item.File.RemoveOrdinaryRecoveryTarget(item.Entry.Relative); item.Dispose(); deleted++;
                         output("  삭제 / Deleted: " + lastTarget + " | SHA256=" + item.Entry.Hash + " | identity=" + item.Entry.Identity); Hit("Deleted:" + item.Entry.Relative);
                     }
@@ -308,7 +303,6 @@ namespace BetterAstralParty.Installation
                         if (row.Scope != "game" && row.Relative == preview.Scopes.Single(s => s.Key == row.Scope).Prefix)
                         {
                             if (row.Scope == "v5") { var ownLock = installLock ?? throw Stop("EmergencyInstallLockLost"); ownLock.File.RemoveOrdinaryRecoveryTarget("pending.json.lock"); ownLock.Dispose(); installLock = null; deleted++; Hit("InstallLockReleased"); }
-                            else if (legacyLocks.TryGetValue(row.Scope, out var legacy) && legacy != null) { legacy.RemoveOrdinaryRecoveryTarget(row.Relative + "/pending.json.lock"); legacy.Dispose(); legacyLocks[row.Scope] = null; deleted++; Hit("LegacyLockReleased"); }
                         }
                         fences[row.Scope].RemoveEmptyRecoveryDirectory(row.Relative, row.Identity); deletedDirectories++; output("  폴더 삭제 / Directory deleted: " + row.Target); Hit("DirectoryDeleted:" + row.Relative);
                     }
@@ -340,7 +334,7 @@ namespace BetterAstralParty.Installation
                 output("긴급 제거 중단. 삭제한 파일은 복원하지 않습니다. / Emergency removal stopped; deleted files are not restored. deletedFiles=" + deleted + "; deletedDirectories=" + deletedDirectories + "; phase=" + phase);
                 if (!whatIf) SetupHost.RecordInstallerFailure("Uninstall", error); throw;
             }
-            finally { foreach (var item in held) item.Dispose(); foreach (var legacy in legacyLocks.Values) legacy?.Dispose(); installLock?.Dispose(); foreach (var fence in fences.Values) fence.Dispose(); }
+            finally { foreach (var item in held) item.Dispose(); installLock?.Dispose(); foreach (var fence in fences.Values) fence.Dispose(); }
         }
     }
 }

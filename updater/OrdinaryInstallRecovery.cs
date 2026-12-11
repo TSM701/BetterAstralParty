@@ -39,8 +39,6 @@ namespace BetterAstralParty.Updating {
             }
         }
         // Used only after the uninstaller has previewed and backed up the exact fixed owned set.
-        // Protocol-4 (1.3.x) executables and helper receipt, removed when 1.4.0 takes over or uninstalls.
-        internal const string LegacyLauncher = "BetterAstralParty-Launcher.exe", LegacyHelper = "BetterAstralParty-UpdateHelper.exe", LegacyHelperReceipt = "BetterAstralParty.helper.receipt";
         internal sealed class OwnedRemovalLease : IDisposable {
             private readonly List<IDisposable> _leases=new List<IDisposable>();
             private readonly Dictionary<string,Entry> _entries=new Dictionary<string,Entry>(StringComparer.OrdinalIgnoreCase);
@@ -54,7 +52,7 @@ namespace BetterAstralParty.Updating {
             private static bool Owned(string relative,bool loader) {
                 foreach(var name in InstallReceipt.Owned)if(name==relative)return true;
                 foreach(var name in new[]{
-                    InstallReceipt.Path,LegacyLauncher,LegacyHelper,LegacyHelperReceipt,
+                    InstallReceipt.Path,
                     "BepInEx/config/kr.betterastralparty.mod.cfg",
                     "BepInEx/BetterAstralParty-Diagnostics/current.log",
                     "BepInEx/BetterAstralParty-Diagnostics/previous.log",
@@ -83,9 +81,8 @@ namespace BetterAstralParty.Updating {
                     if(_game.Root.Equals(_backups.Root,StringComparison.OrdinalIgnoreCase) || _game.Root.StartsWith(_backups.Root+"\\",StringComparison.OrdinalIgnoreCase) ||
                         _backups.Root.StartsWith(_game.Root+"\\",StringComparison.OrdinalIgnoreCase))throw Bad();
                     UpdateLaunchGate.Check(_game);
-                    _guardImages=new[]{_game.Full("AstralParty_INT.exe"),_game.Full(LegacyLauncher),_game.Full(LegacyHelper)};
+                    _guardImages=new[]{_game.Full("AstralParty_INT.exe")};
                     WindowsProcessGuard.AssertNoRunning(_guardImages);
-                    // Legacy launcher/helper are mutable removal targets; their exclusive target leases close their open/start race.
                     _processes=WindowsProcessGuard.Acquire(_game,new[]{"AstralParty_INT.exe"},allowMissing:true);_leases.Add(_processes);
                     var state=new InstallReceipt.Json(UpdateTicket.Read(_journal,1024*1024),1024*1024,300,WindowsPath.MaximumLength).Parse() as Dictionary<string,object?>;
                     if(state==null || state.Count!=3 || !string.Equals(Text(state,"GameRoot"),_game.Root,StringComparison.OrdinalIgnoreCase))throw Bad();

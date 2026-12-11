@@ -74,7 +74,7 @@ namespace BetterAstralParty.Installation
         private readonly LinkLabel _language = new LinkLabel();
         private readonly object _gate = new object();
         private readonly List<string> _log = new List<string>(), _recent = new List<string>();
-        private bool _korean, _removal, _emergency, _busy, _gameRunning, _takeover, _generation, _chosen, _confirmed, _shortcut, _recovery, _userCancelled, _hideConsole;
+        private bool _korean, _removal, _emergency, _busy, _gameRunning, _generation, _chosen, _confirmed, _shortcut, _recovery, _userCancelled, _hideConsole;
         // The check's loaderConsole= state: "fresh" or "on" offer turning BepInEx's log window off; ticked by default only for fresh.
         private string _console = "";
         private View _view = View.Checking;
@@ -219,7 +219,6 @@ namespace BetterAstralParty.Installation
                     _deleteDirectories = deletion.Count(line => line.StartsWith("  폴더 삭제 / ", StringComparison.Ordinal));
                     _shortcut = deletion.Any(line => line.StartsWith("일치하는 BetterAstralParty Steam 외부 게임만 제거합니다.", StringComparison.Ordinal));
                 }
-                _takeover = lines.Any(line => line.Contains("1.3.x installation will be taken over"));
                 _console = lines.Select(line => Regex.Match(line, @"loaderConsole=(fresh|on|off|unknown)")).Where(match => match.Success).Select(match => match.Groups[1].Value).LastOrDefault() ?? "";
                 _hideConsole = _console == "fresh";
                 _generation = lines.Any(line => line.Contains("verified complete removal"));
@@ -437,8 +436,7 @@ namespace BetterAstralParty.Installation
             } else {
                 rows.Add((GlyphKind.Check, T("패키지 서명을 확인했습니다", "The package signature is verified")));
                 rows.Add((GlyphKind.Clock, T("예상 시간 " + Span(_estimate), "Takes " + Span(_estimate))));
-                if (_takeover) rows.Add((GlyphKind.Info, T("1.3.x 설치를 이어받습니다. 진행 중에 한 번 더 묻습니다", "Takes over the 1.3.x installation; it asks once more")));
-                else if (_generation) rows.Add((GlyphKind.Info, T("제거된 이전 설치를 확인했습니다. 진행 중에 한 번 더 묻습니다", "A removed earlier installation was found; it asks once more")));
+                if (_generation) rows.Add((GlyphKind.Info, T("제거된 이전 설치를 확인했습니다. 진행 중에 한 번 더 묻습니다", "A removed earlier installation was found; it asks once more")));
                 else rows.Add((GlyphKind.Info, T("Steam은 켜 둔 채 설치해도 됩니다", "Steam can stay open")));
                 if (_historyMoves > 0) rows.Add((GlyphKind.Info, T("이전 재설치 기록 " + _historyMoves + "개를 BetterAstralParty.Update\\history로 옮깁니다", "Moves " + _historyMoves + " earlier reinstall records to BetterAstralParty.Update\\history")));
             }

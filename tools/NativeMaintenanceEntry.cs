@@ -91,15 +91,7 @@ namespace BetterAstralParty.Installation
                     int selected; if (int.TryParse(choice, NumberStyles.None, CultureInfo.InvariantCulture, out selected) && selected > 0 && selected <= candidates.Count) choice = candidates[selected - 1];
                     _game = ResolveOperationGame(choice, steam, _package, removing, emergency);
                 }
-                if (!updateOnly && _operation == "Installation") {
-                    if (steam == null && account != 0) throw new InvalidOperationException("Cannot verify the requested Steam account without its installation directory.");
-                    if (steam != null) try { account = NativeSteamMaintenance.ResolveAccount(steam, account); }
-                        catch (Exception error) when (account == 0 && (error is SteamProfileUnavailableException || error is IOException || error is InvalidDataException || error is InvalidOperationException || error is UnauthorizedAccessException || error is System.Security.SecurityException || error is DecoderFallbackException)) {
-                            // Only a 1.3.x takeover needs the profile; NativeInstall says so when it does.
-                            Observe("NativeInstallShortcut: action=Skipped; reason=SteamProfileUnavailable; exception=" + error.GetType().Name
-                                + "; hresult=0x" + error.HResult.ToString("X8", CultureInfo.InvariantCulture));
-                        }
-                }
+                // Installation needs no Steam profile since the 1.3.x takeover ended; Steam only helps find the game folder.
                 // The window checks before it asks, so its check may already do this; a CheckOnly or WhatIf run changes nothing.
                 if ((!_preview || values.ContainsKey("window")) && MovedGame.Settle(_game))
                     say("게임 폴더가 옮겨져 업데이트 기록을 새 위치에 맞췄습니다. / The game folder was moved; update records now match its new place.");
@@ -175,7 +167,7 @@ namespace BetterAstralParty.Installation
                       catch (InvalidDataException) when (emergency) { }
                     if (!emergency) continue;
                     fence.DirectoryIdentity("AstralParty_INT_Data");
-                    foreach (var path in InstallReceipt.Owned.Concat(new[] { InstallReceipt.Path, OrdinaryInstallRecovery.LegacyLauncher, OrdinaryInstallRecovery.LegacyHelper, OrdinaryInstallRecovery.LegacyHelperReceipt, "BepInEx/config/kr.betterastralparty.mod.cfg" })) {
+                    foreach (var path in InstallReceipt.Owned.Concat(new[] { InstallReceipt.Path, "BepInEx/config/kr.betterastralparty.mod.cfg" })) {
                         try { using (var file = fence.OpenFile(path)) { file.Recheck(); fence.Recheck(); Observe("RemovalRoot: evidence=NativeDataAndExactResidue; originalExecutable=Absent"); return fence.Root; } }
                         catch (ApplySafetyException error) when (error.NativeError == 2 || error.NativeError == 3) { }
                     }

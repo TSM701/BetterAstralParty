@@ -50,11 +50,6 @@ namespace BetterAstralParty.Installation
             var key = UpdateTrust.Hash(Encoding.UTF8.GetBytes(WindowsPath.Absolute(gameRoot).TrimEnd('\\').ToLowerInvariant()));
             return WindowsPath.Absolute(local.TrimEnd('\\') + "\\BetterAstralParty\\Backups\\v5\\" + key);
         }
-        // 1.3.x (protocol 4) journals; an unfinished one blocks takeover instead of being replayed.
-        internal static string LegacyJournalPath(string gameRoot)
-        {
-            var root = JournalRoot(gameRoot); return WindowsPath.Parent(WindowsPath.Parent(root)) + "\\v4\\" + WindowsPath.Leaf(root) + "\\pending.json";
-        }
         internal static string JournalPath(string gameRoot) { return JournalRoot(gameRoot) + "\\pending.json"; }
         internal static bool HasPending(NativeMaintenanceBundle bundle)
         {
@@ -91,12 +86,14 @@ namespace BetterAstralParty.Installation
         {
             var names = new List<string>(bundle.Expected.Keys);
             names.AddRange(new[] { "BepInEx/config/BepInEx.cfg", "doorstop_config.ini", InstallReceipt.Path,
-                UpdateTransaction.HighWaterPath, OrdinaryInstallRecovery.LegacyLauncher, OrdinaryInstallRecovery.LegacyHelper, OrdinaryInstallRecovery.LegacyHelperReceipt, "BepInEx/config/kr.betterastralparty.mod.cfg",
+                UpdateTransaction.HighWaterPath, "BepInEx/config/kr.betterastralparty.mod.cfg",
                 "BepInEx/BetterAstralParty-Diagnostics/current.log", "BepInEx/BetterAstralParty-Diagnostics/previous.log",
                 "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch.log", "BepInEx/BetterAstralParty-Diagnostics/combat-mismatch-previous.log",
                 "BetterAstralParty-Compatibility.log", "BetterAstralParty-LaunchError.log",
-                // 1.3.x takeover high-water and the channel-adoption marker removal.
-                "BetterAstralParty.update-v4.version", "BetterAstralParty.channel-adopt" });
+                // The channel-adoption marker and the automatic-update OFF latch, which Uninstall removes.
+                "BetterAstralParty.channel-adopt", UpdateFaults.FailurePath, UpdateFaults.SaveFailurePath,
+                // Only in the journals of earlier packages: an interrupted 1.3.x takeover or removal.
+                "BetterAstralParty-Launcher.exe", "BetterAstralParty-UpdateHelper.exe", "BetterAstralParty.helper.receipt", "BetterAstralParty.update-v4.version" });
             // Previously journaled loader documents remain recoverable; new plans never consume them.
             names.AddRange(bundle.Hashes.Keys.Where(n => n.StartsWith(".deps/bepinex/", StringComparison.Ordinal)).Select(n => n.Substring(14)));
             return names.Distinct(StringComparer.OrdinalIgnoreCase).Select(n => WindowsPath.Absolute(bundle.GameRoot + "\\" + n.Replace('/', '\\'))).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray();

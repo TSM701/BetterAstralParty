@@ -45,7 +45,7 @@ namespace BetterAstralParty.Installation
         }
         private static void Absent(WindowsFileFence game)
         {
-            foreach (var name in InstallReceipt.Owned.Concat(new[] { InstallReceipt.Path, OrdinaryInstallRecovery.LegacyLauncher, OrdinaryInstallRecovery.LegacyHelper, OrdinaryInstallRecovery.LegacyHelperReceipt }))
+            foreach (var name in InstallReceipt.Owned.Concat(new[] { InstallReceipt.Path }))
             {
                 var path = game.Full(name);
                 if (File.Exists(WindowsPath.ForIo(path)) || Directory.Exists(WindowsPath.ForIo(path))) throw Bad("ReinstallOwnedFilesRemain");
@@ -264,7 +264,7 @@ namespace BetterAstralParty.Installation
                 heldBackupLock.Recheck();
                 if (!heldBackupLock.Stream.CanWrite || heldBackupLock.Path != backups.Full("pending.json.lock")) throw Bad("ReinstallBackupLockMismatch");
                 if (game.RootIdentity.Text != plan.RootIdentity || backups.RootIdentity.Text != plan.BackupRootIdentity) throw Bad("ReinstallRootChanged");
-                WindowsProcessGuard.AssertNoRunning(new[] { game.Full("AstralParty_INT.exe"), game.Full(OrdinaryInstallRecovery.LegacyLauncher), game.Full(OrdinaryInstallRecovery.LegacyHelper) });
+                WindowsProcessGuard.AssertNoRunning(new[] { game.Full("AstralParty_INT.exe") });
                 foreach (var relative in plan.GamePins.Keys) game.DirectoryIdentity(relative.Substring(0, relative.LastIndexOf('/')));
                 Boundary("proof-parents-pinned", "");
                 var current = Review(gameRoot, packageRoot, version, manifestHash, backupRoot);

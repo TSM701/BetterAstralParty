@@ -48,10 +48,10 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 ### 설치와 실행
 
 > [!IMPORTANT]
-> 1.3.x 사용자는 게임을 종료하고 1.4.0 패키지의 `Install.cmd`를 실행하세요. 기존 설치를 이어받아 이전 실행기·업데이트 도우미 파일을 정리하고 Steam 외부 게임을 새 실행 방식으로 바꾸며, 설정은 유지합니다. 1.3.x는 1.4.0으로 자동 업데이트되지 않고 게임 안에 `수동 다운로드 필요`로 표시됩니다. 1.3.x 설치를 바로 이어받는 기능은 2026년 12월 15일 이후 첫 공개 버전부터 지원하지 않으며, 그 뒤에는 1.3.x 패키지의 `Uninstall.cmd`로 먼저 제거한 다음 설치해야 합니다.
+> 1.3.x 사용자는 게임을 종료하고 1.3.x 패키지의 `Uninstall.cmd`로 먼저 제거한 다음 설치하세요. 1.3.x 설치는 더 이상 바로 이어받지 않으며, 1.3.x가 남아 있으면 설치는 아무것도 바꾸지 않고 멈춥니다. 1.3.x 패키지는 Releases 페이지에 있습니다. 1.3.x는 자동 업데이트되지 않고 게임 안에 `수동 다운로드 필요`로 표시됩니다.
 
 > [!WARNING]
-> 1.2.x 이하 사용자는 사용하던 패키지의 `Uninstall.cmd`로 먼저 제거한 뒤 새로 설치하세요. 제거에 실패하면 새 패키지의 `Force-Uninstall.cmd`를 시도하고, 그래도 해결되지 않으면 보관할 데이터를 백업한 뒤 게임을 클린 설치하고 다시 시도해주세요.
+> 1.2.x 이하 사용자는 사용하던 패키지의 `Uninstall.cmd`로 먼저 제거한 뒤 새로 설치하세요. 제거에 실패하면 1.3.x 패키지의 `Force-Uninstall.cmd`를 시도하고, 그래도 해결되지 않으면 보관할 데이터를 백업한 뒤 게임을 클린 설치하고 다시 시도해주세요.
 
 1. [다운로드](https://github.com/TSM701/BetterAstralParty/releases)에서 `BetterAstralParty-<버전>-install.zip`을 받으세요. 초록색 Code 버튼의 Download ZIP으로 받는 `BetterAstralParty-main.zip`과 소스 ZIP은 설치용이 아닙니다.
 2. Steam에서 Astral Party INT(Global)를 한 번 실행해 업데이트와 데이터 다운로드를 마친 뒤 정상 종료하세요.
@@ -131,6 +131,8 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 - 좋아요 일괄 전송: 기본 ON. PvE 게임 결과 화면의 확인 버튼 위에 좋아요 버튼을 둡니다. 누르면 아직 좋아요를 보내지 않은 다른 플레이어 모두에게 게임의 좋아요 버튼을 차례로 눌러 보냅니다. 자동으로는 보내지 않고, 보낼 사람이 없으면 회색으로 바뀝니다. 버튼이 보이는 동안 채팅 말풍선은 버튼 왼쪽으로 비켜 납니다. PvP·관전·재생에서는 나오지 않습니다.
 - 받은 좋아요 표시: 기본 ON. PvE 게임 결과 화면의 각 카드 오른쪽 위에 그 플레이어가 받은 좋아요를 하나에 도장 하나씩 찍습니다. 도장은 보낸 사람의 캐릭터 아이콘에 작은 좋아요 배지를 붙인 모양입니다. 내가 이모티콘을 차단한 플레이어가 보낸 좋아요는 게임이 받지 않아 세지 않고, 그 플레이어의 카드에 "보낸 좋아요 미표시"를 붙입니다. 마우스를 올리면 이유가 나옵니다. 친구 목록에서 차단한 플레이어는 게임이 경기마다 이모티콘을 자동으로 차단합니다.
 - 골라서 일괄 구매: 기본 ON. 스타 코인 상점 오른쪽 아래, 게임의 Buy All 버튼 위에 무료 일괄 수령과 골라서 구매 버튼을 둡니다. 무료 일괄 수령은 누르면 무료 상품을 바로 받고, 받을 것이 없으면 회색으로 바뀝니다. 골라서 구매는 살 수 있는 상품 목록을 열고, 무료·배지·50% 이상 할인·전부 버튼으로 해당 상품을 한꺼번에 넣고 빼거나 상품마다 체크한 뒤 합계와 남을 스타 코인을 보고 구매를 누르면 그 상품만 삽니다. 구매는 목록 창 안에서 하나씩 진행되며 중간에 중지할 수 있고, 끝나면 목록으로 돌아갑니다. 구매가 실패로 멈췄을 때만 그 결과를 잠깐 보여 줍니다. 여러 개를 사도 획득 창은 한 번에 모아서 뜹니다.
+- 방 ID·비밀번호 복사: 기본 ON. PvE 방 대기 화면에서 방 ID 옆과 비밀번호 칸 오른쪽에 게임의 복사 아이콘을 둡니다. 누르면 그 값을 클립보드에 복사합니다. 비밀번호가 없는 방에는 비밀번호 버튼이 없습니다.
+- 방 설정 기억: 기본 ON. 방을 만들 때 고른 비밀번호, 맵, 생각 시간, 게임 속도, 난이도, 방 태그를 설정 파일에 기억해 두었다가, 게임을 다시 켜면 방 만들기 화면에 그대로 채웁니다. 게임에서 더 이상 고를 수 없는 값은 게임 기본값으로 돌아갑니다.
 - 리플레이 저장 한도 해제: 기본 ON. 전적의 리플레이를 개수 제한 없이 저장하고, 저장한 리플레이의 사본을 `%LOCALAPPDATA%\BetterAstralParty\Replays`에 따로 둡니다. 로그인 화면의 캐시 정리는 저장한 리플레이도 함께 지우는데, 지워진 리플레이는 다음 실행 때 사본에서 되살립니다. 스위치 왼쪽 폴더 버튼은 사본 폴더를 엽니다. 게임에서 리플레이를 하나 지우면 그 사본도 지웁니다. 끄거나 모드를 제거해도 저장한 리플레이와 사본은 남고, 게임 기본 개수보다 많으면 그보다 적어질 때까지 새로 저장할 수 없습니다.
 - Alt+Tab 핑 모드 해제: 기본 ON. Alt+Tab 후 남은 핑 선택 모드를 전송 없이 해제합니다.
 - 홈 화면에서 Esc를 누르면 게임의 종료 확인 창이 열립니다.
@@ -284,10 +286,10 @@ BetterAstralParty 자체 코드는 [MIT 라이선스](LICENSE)로 제공합니�
 ### Install and play
 
 > [!IMPORTANT]
-> If you use 1.3.x, close the game and run `Install.cmd` from the 1.4.0 package. It takes over the existing installation, removes the old launcher and update helper files, converts the Steam entry to the new launch method and keeps your settings. 1.3.x does not update to 1.4.0 automatically; the game reports that a manual download is required. Direct takeover of a 1.3.x installation ends with the first public version after December 15, 2026; after that, remove 1.3.x with its own `Uninstall.cmd` first, then install.
+> If you use 1.3.x, close the game, remove it with the 1.3.x package's own `Uninstall.cmd` first, then install. A 1.3.x installation is no longer taken over; while one is present, installation stops without changing anything. The 1.3.x package is on the Releases page. 1.3.x does not update automatically; the game reports that a manual download is required.
 
 > [!WARNING]
-> If you use 1.2.x or earlier, uninstall with your previous package's `Uninstall.cmd` first, then install fresh. If removal fails, try `Force-Uninstall.cmd` from the new package. If that still does not help, back up any data you want to keep, perform a clean installation of the game and try again.
+> If you use 1.2.x or earlier, uninstall with your previous package's `Uninstall.cmd` first, then install fresh. If removal fails, try `Force-Uninstall.cmd` from the 1.3.x package. If that still does not help, back up any data you want to keep, perform a clean installation of the game and try again.
 
 1. Download `BetterAstralParty-<version>-install.zip` from [Download](https://github.com/TSM701/BetterAstralParty/releases). `BetterAstralParty-main.zip` from the green Code button's Download ZIP and the source ZIPs are not installation packages.
 2. Start Astral Party INT(Global) once from Steam, let game and data updates finish, then exit normally.
@@ -367,6 +369,8 @@ Convenience
 - Send All Likes: ON by default. Adds a like button above Confirm on the PvE results screen. Pressing it presses the game's own like button for every other player you have not liked yet. It never sends on its own and turns gray when no one is left. While it shows, chat bubbles move to its left. Hidden in PvP, spectating and replays.
 - Received Likes: ON by default. Stamps one stamp per received like at the top right of each card on the PvE results screen: its sender's character icon with a small like badge. Likes from players whose emojis you blocked are not counted, since the game drops their messages, and that player's card shows "Sent Likes Hidden"; hover it for why. The game blocks the emojis of players blocked in your friend list in every match.
 - Pick & Buy All: ON by default. Adds Claim All Free and Pick & Buy at the Star Coin Shop's lower right, above the game's own Buy All. Claim All Free takes the free goods at once and turns gray when there is nothing to claim. Pick & Buy opens a list of the goods you can buy; tick them one by one or add and remove a group at once with the Free, Badges, 50%+ Off and All buttons, check the total and the Star Coins left, and press Buy to buy only those. The purchase runs one item at a time inside the list, Stop ends it before the next item, and the list then comes back. Only a purchase stopped by a failure shows its result for a moment. Several items bought at once share one reward window.
+- Copy Room ID & Password: ON by default. On the PvE room screen, puts the game's copy icon next to the room ID and right of the password box. Pressing one copies that value to the clipboard. A room without a password has no password button.
+- Remember Room Settings: ON by default. Keeps the password, map, time, game speed, difficulty and room tag you chose when creating a room in the settings file and fills them in on the room creation screen after the game restarts. A value the game no longer offers goes back to the game's default.
 - Remove Replay Save Limit: ON by default. Saves match record replays without a count limit and keeps copies of the saved replays in `%LOCALAPPDATA%\BetterAstralParty\Replays`. The login screen's cache cleanup also deletes saved replays; those come back from the copies on the next start. The folder button left of its switch opens the copies folder. Deleting a replay in the game deletes its copy too. Turned off or with the mod removed, saved replays and copies stay, and with more than the game allows, new replays cannot be saved until there are fewer.
 - Clear Ping Mode on Alt+Tab: ON by default. Cancels lingering ping selection after Alt+Tab without sending a ping.
 - Press Esc on the home screen to open the game's exit confirmation.

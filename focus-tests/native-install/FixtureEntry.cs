@@ -25,7 +25,7 @@ internal static class FixtureEntry
             Write(bundle.GameRoot,"BepInEx/config/BepInEx.cfg",Encoding.UTF8.GetBytes("[Logging]\r\nUnityLogListening = false\r\ncustom=preserved\r\n"));
             var files=owned.Select(path=>new {path,sha256=bundle.TargetHash(path)}).ToArray();
             Write(bundle.GameRoot,InstallReceipt.Path,Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(new {schema=1,baseline=legacy?"1.3.0":"1.4.0",owner="kr.betterastralparty.mod",loaderBefore=true,channelState="fixture",files})));
-            if(legacy)Write(bundle.GameRoot,NativeInstall.LegacyHighWater,Encoding.UTF8.GetBytes("1.3.2"));
+            if(legacy)Write(bundle.GameRoot,"BetterAstralParty.update-v4.version",Encoding.UTF8.GetBytes("1.3.2"));
         }
         return bundle;
     }
@@ -110,22 +110,6 @@ internal static class FixtureEntry
             "an incomplete loader with another version's files stays untouched; BAP installs and names what to delete");
         var withoutSteam=Case();NativeInstall.Run(withoutSteam,false,null,0,prompt=>"y",message=>{});
         Check(withoutSteam.Expected.All(row=>withoutSteam.TargetHash(row.Key)==row.Value)&&!FixtureControl.Events.Any(value=>value.StartsWith("steam-stop",StringComparison.Ordinal)||value.StartsWith("shortcut",StringComparison.Ordinal)),"normal file installation survives unavailable Steam shortcut discovery");
-        // Only a 1.3.x takeover touches Steam: the entry that starts the removed launcher is rewritten inside the journal.
-        var converted=Case(legacy:true);FixtureControl.NeedsShortcut=true;Run(converted);
-        Check(Before("shortcut-plan","steam-stop")&&Before("steam-stop","guard")&&Before("guard","ordinary-start")&&Before("ordinary-start","shortcut-register")&&Before("shortcut-register","ordinary-complete"),"takeover: Steam stop and the maintenance guard precede the launcher entry rewrite inside the journal");
-        Check(Before("ordinary-complete","guard-release")&&Before("guard-release","ordinary-unlock")&&Before("ordinary-unlock","steam-resume"),"takeover: guard and locks released after completion; Steam restarted last");
-        foreach(var shortcutFailure in new Exception[]{new InvalidDataException("FAKE_PRIVATE_SHORTCUT"),new IOException("FAKE_PRIVATE_SHORTCUT")}) {
-            var optional=Case(legacy:true);FixtureControl.PlanFailure=shortcutFailure;FixtureControl.NeedsShortcut=true;var observations=new List<string>();
-            NativeInstall.Run(optional,false,Path.Combine(root,"Steam"),11,prompt=>"y",message=>{},observation:observations.Add);
-            Check(optional.Expected.All(row=>optional.TargetHash(row.Key)==row.Value),"unreadable optional shortcut planning retains the complete takeover");
-            Check(!FixtureControl.Events.Contains("steam-stop")&&!FixtureControl.Events.Contains("shortcut-register")&&observations.Count==1&&observations[0].Contains("reason=SteamShortcutPlanUnavailable; exception="+shortcutFailure.GetType().Name+"; hresult=0x")&&!observations[0].Contains("FAKE_PRIVATE"),"optional shortcut takeover emits bounded cause and never changes Steam");
-        }
-        {
-            var swapCut=Case(legacy:true);FixtureControl.PlanFailure=new SteamProfileUnavailableException("SteamShortcutSwapInterrupted","INERT RESTORE GUIDANCE");FixtureControl.NeedsShortcut=true;var notices=new List<string>();
-            NativeInstall.Run(swapCut,false,Path.Combine(root,"Steam"),11,prompt=>"y",notices.Add);
-            Check(notices.Any(line=>line.StartsWith("INERT RESTORE GUIDANCE",StringComparison.Ordinal)&&line.Contains("reason=SteamShortcutSwapInterrupted"))&&notices.Any(line=>line.Contains("entry was left unchanged; see the notice above"))
-                &&!FixtureControl.Events.Contains("shortcut-register"),"an interrupted shortcut swap prints its restore guidance and a skipped-entry completion");
-        }
         var upgrade=Case(true);var loader=upgrade.ReadTarget("doorstop_config.ini")!;var config=upgrade.ReadTarget("BepInEx/config/BepInEx.cfg")!;Run(upgrade,true);
         Check(!FixtureControl.Events.Any(value=>value.StartsWith("steam",StringComparison.Ordinal)||value.StartsWith("shortcut",StringComparison.Ordinal)),"UpdateOnly never queries/stops/registers/restarts Steam");
         Check(upgrade.ReadTarget("doorstop_config.ini")!.SequenceEqual(loader)&&upgrade.ReadTarget("BepInEx/config/BepInEx.cfg")!.SequenceEqual(config),"existing shared loader/config bytes preserved");
@@ -139,8 +123,7 @@ internal static class FixtureEntry
         var generation=Case();FixtureControl.Generation=true;Run(generation);Check(Before("generation-retire","state-observe"),"new generation retirement precedes observation");
         var failure=Case();var before=GameFiles(failure);FixtureControl.FailConfig=true;Reject(()=>Run(failure),"interrupted fresh-loader configuration write fails");
         Check(FixtureControl.Events.Contains("ordinary-rollback")&&Before("ordinary-rollback","ordinary-unlock"),"automatic rollback retains ordinary lock");SameGame(failure,before,"rollback exact fingerprints restore pre-install bytes");
-        Takeover();
-        var routed=Case(legacy:true);FixtureControl.NeedsShortcut=true;FixtureControl.FailComplete=true;Reject(()=>Run(routed),"post-registration journal completion failure reported");Check(!FixtureControl.Events.Contains("ordinary-rollback")&&File.Exists(NativeMaintenance.JournalPath(routed.GameRoot)),"registered routing keeps pending ordinary transaction for recovery");
+        LegacyRefusal();
         var preview=Case(true);var snapshot=preview.Expected.Keys.Concat(new[]{InstallReceipt.Path,"doorstop_config.ini"}).ToDictionary(path=>path,path=>preview.ReadTarget(path)!);Run(preview,preview:true);
         Check(!FixtureControl.Events.Any(value=>value.Contains("lock")||value.StartsWith("stage:",StringComparison.Ordinal)||value=="write-probe"||value=="game-stop"||value=="steam-stop"||value=="ordinary-start"||value=="guard"||value=="history-move")&&FixtureControl.Events.Contains("history-count"),"CheckOnly has no locks/writes/process stops or diagnostic stages and only counts reinstall records");
         Check(snapshot.All(row=>preview.ReadTarget(row.Key)!.SequenceEqual(row.Value))&&!Directory.Exists(NativeMaintenance.JournalRoot(preview.GameRoot)),"CheckOnly exact install bytes and absence of journal directory preserved");
@@ -149,26 +132,18 @@ internal static class FixtureEntry
         var invalid=Case();Reject(()=>Run(invalid,true),"UpdateOnly fresh installation rejected");Check(!FixtureControl.Events.Contains("ordinary-start"),"invalid UpdateOnly stops before file mutation");
         invalid=Case(true);Reject(()=>NativeInstall.Run(invalid,true,Path.Combine(root,"Steam"),11,p=>"y",m=>{}),"UpdateOnly Steam options rejected");
     }
-    // 1.3.x installations are taken over in place: owned launcher/helper/high-water removed in the same journal, settings kept.
-    private static void Takeover()
+    // 1.3.x installations are no longer taken over (the first public version after 2026-12-15): installation, UpdateOnly and
+    // CheckOnly stop on the 1.3.x receipt before any lock, prompt, write, process or Steam step and name the old package's Uninstall.cmd.
+    private static void LegacyRefusal()
     {
-        var legacy=Case(legacy:true);var helperImage=Encoding.UTF8.GetBytes("inert 1.3.x helper");Write(legacy.GameRoot,OrdinaryInstallRecovery.LegacyHelper,helperImage);
-        Write(legacy.GameRoot,OrdinaryInstallRecovery.LegacyHelperReceipt,Encoding.ASCII.GetBytes("BetterAstralParty.HelperReceipt/v1\nroot="+legacy.RootIdentity+"\nsha256="+UpdateTrust.Hash(helperImage)+"\n"));
-        var setting="BepInEx/config/kr.betterastralparty.mod.cfg";Write(legacy.GameRoot,setting,Encoding.UTF8.GetBytes("saved player choice"));var prompts=new List<string>();
-        NativeInstall.Run(legacy,false,Path.Combine(root,"Steam"),11,prompt=>{prompts.Add(prompt);return "y";},message=>{});
-        Check(legacy.Expected.All(row=>legacy.TargetHash(row.Key)==row.Value)&&InstallReceipt.Parse(legacy.ReadTarget(InstallReceipt.Path)!).LoaderBefore==true,"takeover installs the 1.4.0 payload and keeps the first loader baseline");
-        foreach(var gone in new[]{OrdinaryInstallRecovery.LegacyLauncher,OrdinaryInstallRecovery.LegacyHelper,OrdinaryInstallRecovery.LegacyHelperReceipt,NativeInstall.LegacyHighWater})Check(legacy.ReadTarget(gone)==null&&FixtureControl.Events.Contains("remove:"+gone),"owned 1.3.x file removed: "+gone);
-        Check(Encoding.UTF8.GetString(legacy.ReadTarget(setting)!)=="saved player choice"&&prompts.Count==1&&prompts[0].Contains("1.3.x"),"settings preserved; one explicit takeover consent");
-        Check(Before("ordinary-start","remove:"+OrdinaryInstallRecovery.LegacyLauncher)&&Before("remove:"+OrdinaryInstallRecovery.LegacyLauncher,"ordinary-complete"),"legacy removal runs inside the ordinary journal");
-        var refused=Case(legacy:true);var before=GameFiles(refused);Reject(()=>NativeInstall.Run(refused,false,Path.Combine(root,"Steam"),11,_=>"n",_=>{}),"refused takeover cancels");SameGame(refused,before,"refused takeover leaves exact 1.3.x bytes");
-        var modified=Case(legacy:true);Write(modified.GameRoot,OrdinaryInstallRecovery.LegacyLauncher,Encoding.UTF8.GetBytes("user replaced launcher"));before=GameFiles(modified);
-        Reject(()=>Run(modified),"modified 1.3.x owned file blocks takeover");SameGame(modified,before,"modified 1.3.x file preserved");
-        var strayHelper=Case(legacy:true);Write(strayHelper.GameRoot,OrdinaryInstallRecovery.LegacyHelper,Encoding.UTF8.GetBytes("helper without its receipt"));before=GameFiles(strayHelper);
-        Reject(()=>Run(strayHelper),"unverified helper pair blocks takeover");SameGame(strayHelper,before,"unverified helper preserved");
-        var updateOnly=Case(legacy:true);Reject(()=>Run(updateOnly,true),"UpdateOnly cannot take over 1.3.x");
-        var interrupted=Case(legacy:true);before=GameFiles(interrupted);FixtureControl.FailRemoval=true;Reject(()=>Run(interrupted),"legacy removal failure reported");
-        Check(FixtureControl.Events.Contains("ordinary-rollback"),"failed takeover rolls back");SameGame(interrupted,before,"rollback restores the exact 1.3.x installation");
-        var preview=Case(legacy:true);before=GameFiles(preview);Run(preview,preview:true);SameGame(preview,before,"CheckOnly takeover preview writes nothing");
+        foreach(var (updateOnly,preview) in new[]{(false,false),(true,false),(false,true)}) {
+            var legacy=Case(legacy:true);var before=GameFiles(legacy);var prompts=new List<string>();var kind=updateOnly?"UpdateOnly":preview?"CheckOnly":"install";
+            var error=Failed(()=>NativeInstall.Run(legacy,updateOnly,updateOnly?null:Path.Combine(root,"Steam"),updateOnly?0u:11u,prompt=>{prompts.Add(prompt);return "y";},message=>{},checkOnly:preview),kind+": 1.3.x installation refused");
+            Check(error.Message==NativeInstall.LegacyRefusal&&error.Message.Contains("Uninstall.cmd")&&prompts.Count==0,kind+": 1.3.x refusal names the old package's Uninstall.cmd and asks nothing");
+            NoNewInstallation(kind+": 1.3.x refusal");
+            Check(!FixtureControl.Events.Any(value=>value.Contains("lock")||value=="game-stop"||value.StartsWith("remove:",StringComparison.Ordinal)),kind+": 1.3.x refusal takes no lock and stops no process");
+            SameGame(legacy,before,kind+": 1.3.x refusal leaves the exact 1.3.x bytes");
+        }
     }
     private static Dictionary<string,byte[]> GameFiles(NativeMaintenanceBundle bundle)
     { return Directory.GetFiles(bundle.GameRoot,"*",SearchOption.AllDirectories).ToDictionary(path=>path,File.ReadAllBytes,StringComparer.Ordinal); }

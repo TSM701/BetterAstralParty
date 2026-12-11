@@ -22,29 +22,16 @@ namespace BetterAstralParty.Updating {
             } catch(FormatException) { throw new UpdateValidationException(UpdateFailure.InvalidSignature); }
         }
     }
-    // 1.3.x (protocol 4) receipt: read only to take over its exact owned files.
-    internal sealed class LegacyReceipt {
-        internal const string Baseline = "1.3.0";
-        internal static readonly string[] Owned = { "AstralParty-Vanilla.cmd", UpdateTrust.PluginPath, OrdinaryInstallRecovery.LegacyLauncher, "BetterAstralParty-Mod.cmd", "BetterAstralParty.compatibility.json" };
-        internal readonly bool? LoaderBefore; internal readonly Dictionary<string,string> Files;
-        private LegacyReceipt(bool? loader,Dictionary<string,string> files) {LoaderBefore=loader;Files=files;}
-        private static ApplySafetyException Bad() { return new ApplySafetyException(ApplyFailure.InvalidState); }
-        internal static bool Is(byte[] bytes) { try { Parse(bytes); return true; } catch(ApplySafetyException) { return false; } }
-        internal static LegacyReceipt Parse(byte[] bytes) {
+    // An installation older than protocol 5 (1.3.x and earlier): recognised only so maintenance stops on it.
+    internal static class LegacyReceipt {
+        internal static bool Is(byte[] bytes) {
             try {
-                var obj=new InstallReceipt.Json(bytes,maxText:2048).Parse() as Dictionary<string,object?>;
-                if(obj==null || obj.Count!=6 || !Equals(obj.ContainsKey("baseline")?obj["baseline"]:null,Baseline) || !obj.ContainsKey("schema") || !Equals(obj["schema"],1)
-                    || !Equals(obj.ContainsKey("owner")?obj["owner"]:null,InstalledPluginMetadata.Owner) || !obj.ContainsKey("loaderBefore") || !obj.ContainsKey("files") || !obj.ContainsKey("channelState")) throw Bad();
-                if(obj["loaderBefore"]!=null && !(obj["loaderBefore"] is bool)) throw Bad();
-                var array=obj["files"] as List<object?>; if(array==null || array.Count!=Owned.Length) throw Bad();
-                var files=new Dictionary<string,string>(StringComparer.Ordinal);
-                foreach(var entry in array) { var item=entry as Dictionary<string,object?>;
-                    if(item==null || item.Count!=2 || !(item.ContainsKey("path") && item["path"] is string) || !(item.ContainsKey("sha256") && item["sha256"] is string)) throw Bad();
-                    var path=(string)item["path"]!; var hash=(string)item["sha256"]!;
-                    if(Array.IndexOf(Owned,path)<0 || !Regex.IsMatch(hash,@"\A[0-9A-F]{64}\z") || files.ContainsKey(path)) throw Bad(); files.Add(path,hash);
-                }
-                return new LegacyReceipt((bool?)obj["loaderBefore"],files);
-            } catch(System.Text.DecoderFallbackException) { throw Bad(); }
+                var obj=new InstallReceipt.Json(bytes,maxText:2048).Parse() as Dictionary<string,object?>;object? schema,owner,baseline;
+                if(obj==null || !obj.TryGetValue("schema",out schema) || !Equals(schema,1) || !obj.TryGetValue("owner",out owner) || !Equals(owner,InstalledPluginMetadata.Owner))return false;
+                if(!obj.TryGetValue("baseline",out baseline))return true; // 1.1.x and earlier wrote none.
+                UpdateVersion? version;
+                return UpdateVersion.TryParse(baseline as string,out version) && version!.CompareTo(UpdateVersion.Parse(InstallReceipt.Baseline))<0;
+            } catch(ApplySafetyException) {return false;} catch(System.Text.DecoderFallbackException) {return false;}
         }
     }
     // Explicit approved-whole installation: the package carries a signed descriptor over its exact
@@ -112,7 +99,7 @@ namespace BetterAstralParty.Updating {
             WindowsFileFence.ValidatePlannedPath(root);WindowsFileFence.ValidatePlannedPath(journalRoot);
             var id=new string('a',32);
             foreach(var path in InstallReceipt.Owned)WindowsFileFence.ValidatePlannedPath(System.IO.Path.Combine(root,path.Replace('/','\\')));
-            foreach(var path in new[]{InstallReceipt.Path,UpdateTransaction.HighWaterPath,UpdateFaults.OperationPath,UpdateFaults.FailurePath,OrdinaryInstallRecovery.LegacyLauncher,OrdinaryInstallRecovery.LegacyHelper,OrdinaryInstallRecovery.LegacyHelperReceipt})
+            foreach(var path in new[]{InstallReceipt.Path,UpdateTransaction.HighWaterPath,UpdateFaults.OperationPath,UpdateFaults.FailurePath})
                 WindowsFileFence.ValidatePlannedPath(System.IO.Path.Combine(root,path));
             foreach(var kind in new[]{"txn","stage"})
                 foreach(var leaf in new[]{"plan","committed","commit-intent","rolled-back","settings.backup","descriptor.bin","signature.bin","key-id.bin","package.zip","transition.bin","channel.bin","old-05","new-05"})
@@ -136,7 +123,7 @@ namespace BetterAstralParty.Updating {
             using(var input=new Inputs(root,package,version))using(var f=new WindowsFileFence(root)) {
                 using(var file=Maybe(f,InstallReceipt.Path)) {
                     byte[]? bytes=file==null?null:UpdateTicket.Read(file,16384);
-                    if(bytes!=null && !LegacyReceipt.Is(bytes)) {
+                    if(bytes!=null) {
                         var old=InstallReceipt.Parse(bytes);
                         using var history=UpdateTransaction.ValidateHistory(f,old);
                         using(var plugin=Maybe(f,UpdateTrust.PluginPath)) {
