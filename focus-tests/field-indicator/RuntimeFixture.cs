@@ -99,6 +99,7 @@ __PRODUCTION__
         internal static RuntimeObject[] Path = Array.Empty<RuntimeObject>();
         internal static bool Visible(RuntimeObject? item) => item != null && !item.Get<bool>("isDisposed") && item.Get<bool>("visible");
         internal static IEnumerable<RuntimeObject> PointerPath() => Path;
+        internal static bool FightOn(RuntimeObject? logic) => logic?.Get("fight")?.Field("fightStatus")?.Value<bool>() == true;
         internal static RuntimeObject? Find(RuntimeObject root, string type) => null;
         internal static void Dispose(RuntimeObject? item) => item?.Set("isDisposed", true);
     }

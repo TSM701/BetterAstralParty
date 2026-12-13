@@ -87,6 +87,17 @@ internal static unsafe class HomePortrait
         _pending = true;
     }
 
+    // April Fools (AprilFools): a ready drawing of the visible rectangle in place of the art, with no shadow, its head and hat
+    // a hit area from the given tops as the baked art's are. The drawing's texture is AprilFools', so Release leaves it.
+    internal static void BuildDrawn(RuntimeObject art, RuntimeObject picture, float[] hatTops)
+    {
+        Release();
+        _art = art; _hat = null; _hatTops = hatTops; _portrait = null; _loader = null; _pending = false;
+        AddImages(picture, shadow: false);
+        try { BuildHat(); }
+        catch (Exception ex) { _hat = null; Plugin.Diagnostics.Error("HomePortrait.hat", ex); } // The plate alone stays the button.
+    }
+
     internal static void Tick()
     {
         if (!_pending || _art == null || _loader == null) return;
@@ -225,21 +236,26 @@ internal static unsafe class HomePortrait
         // NTexture(Texture, Texture alphaTexture, float xScale, float yScale), as SmoothShape builds it.
         var native = _native = RuntimeObject.New(RuntimeObject.FindClass("FairyGUI", "NTexture"), new RuntimeObject(texture.Pointer), null!, 1f, 1f);
         SmoothShape.Watch(native); // Its materials face the same unused-asset sweep as the atlas's.
-        foreach (var shadow in new[] { true, false })
+        AddImages(native, shadow: true);
+        _portrait!.Set("visible", false);
+    }
+
+    private static void AddImages(RuntimeObject native, bool shadow)
+    {
+        foreach (var under in shadow ? new[] { true, false } : new[] { false })
         {
             var image = RuntimeObject.New(RuntimeObject.FindClass("FairyGUI", "GImage"));
             image.Set("texture", native);
             image.Set("touchable", false);
             image.Call("SetSize", Bounds.width, Bounds.height);
-            image.Call("SetXY", Bounds.x + (shadow ? 8f : 0f), Bounds.y + (shadow ? 6f : 0f));
-            if (shadow)
+            image.Call("SetXY", Bounds.x + (under ? 8f : 0f), Bounds.y + (under ? 6f : 0f));
+            if (under)
             {
                 image.Set("color", Color.black);
                 image.Set("alpha", 0.35f);
             }
             _art!.Call("AddChild", image);
         }
-        _portrait!.Set("visible", false);
     }
 
     internal static Color? Hex(string? text) =>

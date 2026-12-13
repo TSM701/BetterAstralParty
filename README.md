@@ -22,7 +22,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 
 [![다운로드](https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-ff4fa3?style=for-the-badge&logo=github&logoColor=white)](https://github.com/TSM701/BetterAstralParty/releases)
 [![설치 방법](https://img.shields.io/badge/%EC%84%A4%EC%B9%98_%EB%B0%A9%EB%B2%95-f7a440?style=for-the-badge)](#설치와-실행)
-[![문제 제보 및 기능 요청](https://img.shields.io/badge/%EB%AC%B8%EC%A0%9C_%EC%A0%9C%EB%B3%B4_%EB%B0%8F_%EA%B8%B0%EB%8A%A5_%EC%9A%94%EC%B2%AD-6c8cff?style=for-the-badge)](https://github.com/TSM701/BetterAstralParty/issues/new/choose)
+[![버그 제보 및 기능 요청](https://img.shields.io/badge/%EB%B2%84%EA%B7%B8_%EC%A0%9C%EB%B3%B4_%EB%B0%8F_%EA%B8%B0%EB%8A%A5_%EC%9A%94%EC%B2%AD-6c8cff?style=for-the-badge)](https://github.com/TSM701/BetterAstralParty/issues/new/choose)
 
 </div>
 
@@ -41,7 +41,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 
 ### 지원 환경
 
-- Windows x64, .NET Framework 4.8, Steam, 설치된 INT(Global) 클라이언트가 필요합니다. 게임은 NTFS 드라이브에 있어야 합니다. CN 클라이언트는 지원하지 않습니다.
+- Windows x64, .NET Framework 4.8, Steam, 설치된 INT(Global) 클라이언트가 필요합니다. 게임과 설치 ZIP을 푼 폴더는 모두 NTFS 로컬 드라이브에 있어야 합니다. CN 클라이언트는 지원하지 않습니다.
 - 한국어 패치는 별도로 설치하세요. 기존에 설치한 패치는 유지합니다.
 - 다른 모드나 기존 공용 로더와 구성·버전이 달라도 설치·실행·업데이트·제거를 막지 않으며 기존 파일과 설정은 보존합니다.
 
@@ -92,9 +92,9 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 전투 표시
 - 전투 상태: 기본 ON. 전투 HP 아래 공개 손패 장수·효과와 플레이어·몬스터의 반격 상태를 표시합니다. 계산에 반영되지 않은 효과 아이콘에는 물음표 표시가 붙고, 설명에 "계산 미반영"이 표시됩니다.
 - 슈슈 쉴드 효과: 기본 ON. 전투 캐릭터의 활성 쉴드 효과를 표시합니다.
-- 슈슈 쉴드 방어 잠금: 기본 ON. 쉴드가 있는 내가 방어자일 때 방어 버튼·방어 카드를 잠급니다. 회피 가능 여부는 바꾸지 않고 회피를 자동 입력하지 않습니다.
+- 슈슈 쉴드 방어 잠금: 기본 ON. 쉴드가 있는 내가 방어자일 때 방어 버튼·방어 카드를 잠급니다. 잠긴 방어 버튼이나 방어 카드를 한 번 누르면 그 전투만 풀립니다. 회피 가능 여부는 바꾸지 않고 회피를 자동 입력하지 않습니다.
 - 반격 아이콘 애니메이션·소리: 각각 기본 ON. 애니메이션 OFF는 정적인 반격 아이콘을 표시합니다.
-- 전투 PIP: 기본 ON. 내가 구경만 하는 전투를 작은 창으로 띄워 두고 필드를 그대로 보면서 드래그·확대·클릭할 수 있습니다. 관전 전투는 게임 기본 전체 화면으로 시작하고, 왼쪽 위 "PIP 모드"를 누르면 작은 창이 됩니다. 창은 끌어서 옮기고 모서리를 끌어 크기를 바꿀 수 있으며, 자리와 크기는 기억됩니다. 창을 누르면 다시 전체 화면이 되고, "PIP 모드"나 Esc로 돌아옵니다. 경기를 시작할 때의 화면은 "시작 화면"에서 고르며 기본은 전체 화면입니다. 경기 중에 바꾸면 그 경기의 다음 관전 전투도 그 화면으로 시작합니다. 작은 창 안 전투 장면의 불투명도는 "PIP 불투명도"에서 20~100%로 정합니다. 이모지·채팅 창을 열면 작게 비켜나고, 위에 겹친 채팅 말풍선은 흐리게 보입니다. 내 전투는 원래대로 전체 화면입니다. 처음 전체 화면으로 관전 전투를 볼 때 한 번 안내가 나오며, "확인"을 누르거나 "PIP 모드"·Esc로 작은 창을 띄우면 닫힙니다.
+- 전투 PIP: 기본 ON. 전투를 작은 창으로 띄워 두고 필드를 그대로 보면서 드래그·확대·클릭할 수 있습니다. 전투는 게임 기본 전체 화면으로 시작하고, 왼쪽 위 "PIP 모드"를 누르면 작은 창이 됩니다. 창은 끌어서 옮기고 모서리를 끌어 크기를 바꿀 수 있으며, 자리와 크기는 기억됩니다. 창을 누르면 다시 전체 화면이 되고, "PIP 모드"나 Esc로 돌아옵니다. 경기를 시작할 때의 화면은 구경만 하는 전투는 "관전 전투 시작 화면", 내가 공격하거나 방어하는 전투는 "내 전투 시작 화면"에서 따로 고르며 기본은 둘 다 전체 화면입니다. 경기 중에 바꾸면 그 경기에서 같은 종류의 다음 전투도 그 화면으로 시작합니다. 작은 창을 눌러 전체 화면으로 키우는 동안에는 전투의 카드와 버튼이 눌리지 않습니다. 작은 창 안 전투 장면의 불투명도는 "PIP 불투명도"에서 20~100%로 정합니다. 이모지·채팅 창을 열면 작게 비켜나고, 위에 겹친 채팅 말풍선은 흐리게 보입니다. 처음 전체 화면으로 관전 전투를 볼 때 한 번 안내가 나오며, "확인"을 누르거나 "PIP 모드"·Esc로 작은 창을 띄우면 닫힙니다.
 
 필드 표시
 - 플레이어 인디케이터: 기본 ON. 필드에 플레이어 이름·HP·공개 효과와 추가 반격 아이콘을 표시합니다. 효과 아이콘을 짧게 클릭하면 게임 기본 설명을 엽니다. 휠 줌으로 확대·축소해도 캐릭터 옆 위치를 유지하고, 크기도 캐릭터와 함께 바뀝니다.
@@ -127,7 +127,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 - BOT 표시: 기본 ON. 플레이어였다가 연결이 끊겨 봇이 대신하는 플레이어의 바에서 닉네임 옆에 BOT, 바 오른쪽에 연결 끊김 아이콘이 튀어나옵니다. 다시 연결되면 BOT이 닫히고 아이콘의 빨간 X가 초록 체크로 바뀐 뒤 사라집니다. 처음부터 봇인 플레이어는 표시하지 않습니다. BOT이 표시된 바에서는 게임 기본 오프라인 아이콘을 숨깁니다.
 
 편의 기능
-- 감사합니다 자동 전송: 기본 ON. 게임 기본 감사합니다 추천이 전송 가능할 때 추천 한 건당 한 번 전송합니다. PvP·관전·재생에서는 전송하지 않습니다. 하위 옵션 무작위 지연은 기본 ON이며, 켜 두면 자동 전송을 0.3~1.5초 사이에서 무작위로 늦춥니다.
+- 감사합니다 자동 전송: 기본 ON. 게임 기본 감사합니다 추천이 전송 가능할 때 추천 한 건당 한 번 전송합니다. PvP·관전·재생에서는 전송하지 않습니다. 하위 옵션 무작위 지연은 기본 ON이며, 켜 두면 자동 전송을 지연 범위 안에서 무작위로 늦춥니다. 지연 범위는 감사합니다 추천이 뜬 뒤 0~4.8초 사이에서 두 손잡이로 정하며 기본값은 0.8~3초입니다.
 - 좋아요 일괄 전송: 기본 ON. PvE 게임 결과 화면의 확인 버튼 위에 좋아요 버튼을 둡니다. 누르면 아직 좋아요를 보내지 않은 다른 플레이어 모두에게 게임의 좋아요 버튼을 차례로 눌러 보냅니다. 자동으로는 보내지 않고, 보낼 사람이 없으면 회색으로 바뀝니다. 버튼이 보이는 동안 채팅 말풍선은 버튼 왼쪽으로 비켜 납니다. PvP·관전·재생에서는 나오지 않습니다.
 - 받은 좋아요 표시: 기본 ON. PvE 게임 결과 화면의 각 카드 오른쪽 위에 그 플레이어가 받은 좋아요를 하나에 도장 하나씩 찍습니다. 도장은 보낸 사람의 캐릭터 아이콘에 작은 좋아요 배지를 붙인 모양입니다. 내가 이모티콘을 차단한 플레이어가 보낸 좋아요는 게임이 받지 않아 세지 않고, 그 플레이어의 카드에 "보낸 좋아요 미표시"를 붙입니다. 마우스를 올리면 이유가 나옵니다. 친구 목록에서 차단한 플레이어는 게임이 경기마다 이모티콘을 자동으로 차단합니다.
 - 골라서 일괄 구매: 기본 ON. 스타 코인 상점 오른쪽 아래, 게임의 Buy All 버튼 위에 무료 일괄 수령과 골라서 구매 버튼을 둡니다. 무료 일괄 수령은 누르면 무료 상품을 바로 받고, 받을 것이 없으면 회색으로 바뀝니다. 골라서 구매는 살 수 있는 상품 목록을 열고, 무료·배지·50% 이상 할인·전부 버튼으로 해당 상품을 한꺼번에 넣고 빼거나 상품마다 체크한 뒤 합계와 남을 스타 코인을 보고 구매를 누르면 그 상품만 삽니다. 구매는 목록 창 안에서 하나씩 진행되며 중간에 중지할 수 있고, 끝나면 목록으로 돌아갑니다. 구매가 실패로 멈췄을 때만 그 결과를 잠깐 보여 줍니다. 여러 개를 사도 획득 창은 한 번에 모아서 뜹니다.
@@ -162,6 +162,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 
 진단
 - 진단 로그: 기본 OFF. 오류·성능·공개 전투 계산의 상세 진단을 기록하고, 최근 다섯 개의 로그를 보관합니다. 스위치 왼쪽 폴더 버튼은 진단 ZIP이 저장된 폴더를 엽니다.
+- 버그 제보 및 기능 요청: GitHub 이슈 페이지를 브라우저로 엽니다. 설정 창 왼쪽 탭 아래 검은 버튼으로도 열 수 있습니다.
 
 설정 보관
 - 자동 보관: 기본 ON. 설정을 바꿀 때마다 `%LOCALAPPDATA%\BetterAstralParty\Settings`에 보관합니다. 제거·재설치나 게임 폴더를 새로 받아 설정 파일이 없거나 정전으로 내용이 지워졌을 때만 다음 실행에서 되살리고, 이미 있는 설정은 덮어쓰지 않습니다. 스위치 왼쪽 폴더 버튼은 보관 폴더를 열고, 보관 파일을 다른 PC로 옮길 때 씁니다.
@@ -229,7 +230,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 - 설치·실행 오류는 `Open-Logs.cmd`로 로그를 확인하세요. 계산 문제는 모드 설정에서 진단 로그를 켠 뒤 재현하세요.
 - 진단 ZIP은 패키지의 `Create-Diagnostics.cmd` 또는 F8 → 일반 설정 → 진단 ZIP 만들기로 만들며, 바탕 화면의 `BetterAstralParty-Diagnostics` 폴더에 저장됩니다.
 
-[문제 제보](https://github.com/TSM701/BetterAstralParty/issues) 때는 모드 버전, 재현 순서, 스크린샷과 로그 또는 진단 ZIP을 함께 전달하세요. 공유 전 개인정보와 사용자 지정 경로를 확인하세요.
+[버그 제보](https://github.com/TSM701/BetterAstralParty/issues) 때는 모드 버전, 재현 순서, 스크린샷과 로그 또는 진단 ZIP을 함께 전달하세요. 공유 전 개인정보와 사용자 지정 경로를 확인하세요.
 
 <details>
 <summary>진단 ZIP에 포함되는 내용</summary>
@@ -279,7 +280,7 @@ BetterAstralParty 자체 코드는 [MIT 라이선스](LICENSE)로 제공합니�
 
 ### Requirements
 
-- Windows x64, .NET Framework 4.8, Steam and an installed INT(Global) client. The game must be on an NTFS drive. The CN client is not supported.
+- Windows x64, .NET Framework 4.8, Steam and an installed INT(Global) client. The game and the folder you extract the install ZIP to must both be on a local NTFS drive. The CN client is not supported.
 - Install a Korean patch separately if needed. An existing patch is preserved.
 - Differences from other mods or an existing shared loader do not block installation, launch, updates or removal; existing files and settings are preserved.
 
@@ -330,9 +331,9 @@ Battle Advice
 Battle Display
 - Combat Status: ON by default. Shows public hand counts and effects below combat HP, and whether each player or monster can counterattack. Effect icons the calculation does not count carry a question mark, and their description shows "Not in calculations".
 - Shiyu-Shiyu Shield Effect: ON by default. Shows active Shiyu-Shiyu Shield effects on combat characters.
-- Shiyu-Shiyu Shield Defend Lock: ON by default. Locks Defend and defense cards for the shielded local defender. Does not change Dodge availability or choose it automatically.
+- Shiyu-Shiyu Shield Defend Lock: ON by default. Locks Defend and defense cards for the shielded local defender. Click the locked Defend button or a locked defense card once to unlock them for that fight. Does not change Dodge availability or choose it automatically.
 - Counter Icon Animation / Sound: both ON by default. Animation OFF keeps a static counter icon.
-- Fight PiP: ON by default. A fight you only watch can show in a small window while the field stays in view, and you can still drag, zoom and click the field. Watched fights start as the game's full-screen fight, and "PiP Mode" at the top left turns them into the small window. Drag the window to move it and drag a corner to size it; it remembers where you left it. Click the window for full screen again and use "PiP Mode" or Esc to bring it back. "Start View" sets how each match starts, Full Screen by default, and a switch during a match carries to that match's later watched fights. "PiP Opacity" sets how opaque the fight inside the small window is, from 20% to 100%. While the emoji or chat panel is open it steps aside, and chat bubbles over it turn faint. Your own fights stay full screen. The first watched fight you see full screen shows a short guide once; "OK", "PiP Mode" or Esc closes it.
+- Fight PiP: ON by default. A fight can show in a small window while the field stays in view, and you can still drag, zoom and click the field. Fights start as the game's full-screen fight, and "PiP Mode" at the top left turns them into the small window. Drag the window to move it and drag a corner to size it; it remembers where you left it. Click the window for full screen again and use "PiP Mode" or Esc to bring it back. "Watched Fight Start View" sets how each match starts the fights you only watch and "My Fight Start View" the fights you attack or defend in, both Full Screen by default, and a switch during a match carries to that match's later fights of the same kind. While the window grows back to full screen, the fight's cards and buttons take no clicks. "PiP Opacity" sets how opaque the fight inside the small window is, from 20% to 100%. While the emoji or chat panel is open it steps aside, and chat bubbles over it turn faint. The first watched fight you see full screen shows a short guide once; "OK", "PiP Mode" or Esc closes it.
 
 Field Display
 - Player Indicators: ON by default. Shows field player names, HP, public effects and added counter icons. A short click on an effect opens its native description. It stays beside the character when you zoom with wheel zoom, and its size follows the character's.
@@ -365,7 +366,7 @@ Characters
 - BOT Marker: ON by default. When a player loses the connection and a bot takes over, BOT pops up next to their nickname and a connection-lost icon right of their bar. On reconnect BOT closes and the icon's red X turns into a green check before it goes. Players who were bots from the start are not marked. On a bar showing BOT, the game's own offline icon is hidden.
 
 Convenience
-- Auto Thanks: ON by default. Sends the game's Thanks suggestion once each time it appears. Never sends in PvP, spectating or replays. Its Random Delay option, ON by default, delays each automatic send by a random 0.3-1.5 s.
+- Auto Thanks: ON by default. Sends the game's Thanks suggestion once each time it appears. Never sends in PvP, spectating or replays. Its Random Delay option, ON by default, delays each automatic send by a random time in the Delay Range, which you set with two handles anywhere from 0 to 4.8 s after the suggestion appears (0.8-3 s by default).
 - Send All Likes: ON by default. Adds a like button above Confirm on the PvE results screen. Pressing it presses the game's own like button for every other player you have not liked yet. It never sends on its own and turns gray when no one is left. While it shows, chat bubbles move to its left. Hidden in PvP, spectating and replays.
 - Received Likes: ON by default. Stamps one stamp per received like at the top right of each card on the PvE results screen: its sender's character icon with a small like badge. Likes from players whose emojis you blocked are not counted, since the game drops their messages, and that player's card shows "Sent Likes Hidden"; hover it for why. The game blocks the emojis of players blocked in your friend list in every match.
 - Pick & Buy All: ON by default. Adds Claim All Free and Pick & Buy at the Star Coin Shop's lower right, above the game's own Buy All. Claim All Free takes the free goods at once and turns gray when there is nothing to claim. Pick & Buy opens a list of the goods you can buy; tick them one by one or add and remove a group at once with the Free, Badges, 50%+ Off and All buttons, check the total and the Star Coins left, and press Buy to buy only those. The purchase runs one item at a time inside the list, Stop ends it before the next item, and the list then comes back. Only a purchase stopped by a failure shows its result for a moment. Several items bought at once share one reward window.
@@ -400,6 +401,7 @@ Alerts / Audio
 
 Diagnostics
 - Diagnostic Log: OFF by default. Records detailed errors, performance and public combat calculations, keeping the five most recent logs. The folder button left of its switch opens the folder diagnostics ZIPs are saved in.
+- Bug Report & Feature Request: opens the GitHub Issues page in your browser. The black button under the tabs on the left of the settings window opens it too.
 
 Settings Backup
 - Automatic Backup: ON by default. Backs up settings to `%LOCALAPPDATA%\BetterAstralParty\Settings` whenever settings change. It is restored at the next launch only when the settings file is missing, such as after removal, reinstallation or a fresh game folder, or was emptied by a power cut; existing settings are never overwritten. The folder button left of its switch opens the backup folder, to move the backup files to another PC.
@@ -467,7 +469,7 @@ Run `Uninstall.cmd` from the latest complete package; a removal window opens. Ch
 - Installation or launch errors: open logs with `Open-Logs.cmd`. For calculation issues, turn on Diagnostic Log in mod settings and reproduce the issue.
 - Create a diagnostics ZIP with the package's `Create-Diagnostics.cmd` or F8 → General → Create Diagnostics ZIP. It is saved to the `BetterAstralParty-Diagnostics` folder on the Desktop.
 
-When you [report an issue](https://github.com/TSM701/BetterAstralParty/issues), include the mod version, reproduction steps, screenshots and logs or the diagnostics ZIP. Review personal information and custom paths before sharing.
+When you [report a bug](https://github.com/TSM701/BetterAstralParty/issues), include the mod version, reproduction steps, screenshots and logs or the diagnostics ZIP. Review personal information and custom paths before sharing.
 
 <details>
 <summary>What the diagnostics ZIP contains</summary>

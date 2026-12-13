@@ -171,8 +171,8 @@ Case("long notes reuse native scroll list and preserve reading position on refre
     var track=Marker(false);var thumb=Marker(true);
     Check(NativeUi.ScrollTemplates.Last().Get<bool>("isDisposed")&&!view.Get<bool>("isDisposed")&&view.Parent==panel,"reparented native list survives template disposal");
     Check(view.Relations!.RelationClears==1&&view.RemoveChildrenCalls==1&&view.Children.Count==1,"native relations and pooled placeholder children cleared exactly once");
-    Check(view.Get<float>("x")==110&&view.Get<float>("y")==110&&view.Get<float>("width")==840&&view.Get<float>("height")==550,"body viewport reaches the buttons when no progress bar is shown");
-    Check(panel.Get<float>("height")==810&&(float)panel.Children.Values.First(c=>c.Kind=="Com_PopUpWindow_Bottom").Values["grownTo"]==810,"the notice window is as tall as the settings");
+    Check(view.Get<float>("x")==110&&view.Get<float>("y")==110&&view.Get<float>("width")==840&&view.Get<float>("height")==688,"body viewport reaches the buttons when no progress bar is shown");
+    Check(panel.Get<float>("height")==948&&(float)panel.Children.Values.First(c=>c.Kind=="Com_PopUpWindow_Bottom").Values["grownTo"]==948,"the notice window is as tall as the settings");
     Check(view.Get<bool>("touchable")&&view.Get<bool>("opaque")&&!view.Get<bool>("autoResizeItem")&&view.Get<int>("layout")==0
         &&view.Get<int>("selectionMode")==3&&!view.Get<bool>("scrollItemToViewOnClick"),"native clipping/hit/selection contract");
     Check(scroll.Get<bool>("mouseWheelEnabled")&&!scroll.Get<bool>("bouncebackEffect")&&scroll.Get<float>("scrollStep")==48,"native wheel remains enabled");
@@ -183,8 +183,8 @@ Case("long notes reuse native scroll list and preserve reading position on refre
     Check(body.Get<string>("text").EndsWith(ReleaseUpdates.PlainText(notes,ReleaseUpdates.MaxNotes)),"full bounded notes present");
     Check(track.Get<bool>("visible")&&thumb.Get<bool>("visible")&&!track.Get<bool>("touchable")&&!thumb.Get<bool>("touchable"),"overflow marker visible but never takes native input");
     Check(track.Parent==panel&&thumb.Parent==panel&&track.Get<float>("x")==958&&track.Get<float>("y")==110
-        &&track.Get<float>("height")==550&&thumb.Get<float>("x")==958&&thumb.Get<float>("y")==110
-        &&thumb.Get<float>("height")>=24&&thumb.Get<float>("height")<550,"marker fits beside body, above action button area");
+        &&track.Get<float>("height")==688&&thumb.Get<float>("x")==958&&thumb.Get<float>("y")==110
+        &&thumb.Get<float>("height")>=24&&thumb.Get<float>("height")<688,"marker fits beside body, above action button area");
     foreach(var button in new[]{Button("Button_ReturnRounded"),Button("Button_ConfirmRounded")})
         Check(button.Parent==panel&&button.Get<float>("y")>=view.Get<float>("y")+view.Get<float>("height"),"action buttons remain outside scrolling clip");
     Check(scroll.ScrollTopCalls==1,"only initial Create resets scroll");scroll.Values["posY"]=240f;
@@ -471,14 +471,14 @@ Case("explicit lower-channel native confirmation displays source target and one-
     var before=Plugin.Automatic.ConfirmCalls;
     Check(Body().Get<string>("text").Contains("3.0.0")&&Body().Get<string>("text").Contains("2.0.0"),"both versions are visible before approval");
     Check(Plugin.Automatic.ConfirmCalls==before,"showing review does not approve");
-    Check(ScrollView().Get<float>("height")==550,"review text reaches the buttons without a progress bar");
+    Check(ScrollView().Get<float>("height")==688,"review text reaches the buttons without a progress bar");
     Click("Button_ConfirmRounded",true);Click("Button_ConfirmRounded",false);
     Check(Plugin.Automatic.ConfirmCalls==before+1&&Plugin.Automatic.ApplyOnce&&Live()==1,"only exact confirm click approves once and keeps the window");
     Plugin.Automatic.Status=AutomaticUpdateStatus.Downloading;Plugin.Automatic.Revision++;Frame();
     var exit=Button("Button_ConfirmRounded");
     Check(exit.Get<string>("title")==ModText.ChannelTransitionExit&&exit.Get<bool>("grayed")&&Body().Get<string>("text").Contains("2.0.0"),"Exit and Switch stays gray while downloading");
     UpdateProgress.Shared.Observe(AutomaticUpdateStatus.Downloading,"2.0.0",true,100,400);Frame();
-    Check(ScrollView().Get<float>("height")==490,"progress bar shortens the text to keep its row clear");
+    Check(ScrollView().Get<float>("height")==628,"progress bar shortens the text to keep its row clear");
     var quits=UnityEngine.Application.QuitCalls;
     Click("Button_ConfirmRounded",true);Click("Button_ConfirmRounded",false);
     Check(UnityEngine.Application.QuitCalls==quits&&Live()==1,"gray Exit and Switch never closes the game");

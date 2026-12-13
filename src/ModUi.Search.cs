@@ -55,7 +55,8 @@ internal static partial class ModUi
         var row = NativeUi.Component(_sheet!, MenuLayout.RowWidth, MenuLayout.SearchHeight);
         row.Call("SetXY", MenuLayout.SettingsX + MenuLayout.RowX, MenuLayout.SearchY);
         row.Set("opaque", true);
-        Shape(row, 0, 0, MenuLayout.RowWidth, MenuLayout.SearchHeight, Color.white, 13f, 13f, 13f, 13f, 3f, Color.black);
+        if (!AprilFools.DrawBox(row, "SearchBox", AprilFoolsImage.SearchBox, MenuLayout.RowWidth, MenuLayout.SearchHeight))
+            Shape(row, 0, 0, MenuLayout.RowWidth, MenuLayout.SearchHeight, Color.white, 13f, 13f, 13f, 13f, 3f, Color.black);
         var lens = Shape(row, 14, 11, 15, 15, new Color(0, 0, 0, 0), 7.5f, 7.5f, 7.5f, 7.5f, 2.2f, IconGray);
         lens.Set("touchable", false);
         var handle = Shape(row, 26.5f, 25f, 7, 2.6f, IconGray, 1.3f, 1.3f, 1.3f, 1.3f);

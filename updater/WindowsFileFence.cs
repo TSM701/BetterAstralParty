@@ -95,7 +95,20 @@ namespace BetterAstralParty.Updating
                 if (!GetVolumeInformationByHandleW(_pins[Root].Handle, null, 0, out serial, out maxName, out flags, format, (uint)format.Capacity)
                     || format.ToString() != "NTFS") throw new ApplySafetyException(ApplyFailure.Unsupported);
             }
-            catch { Dispose(); throw; }
+            catch (Exception error)
+            {
+                Dispose();
+                // Which folder stopped and its drive's format, so Setup can tell the package folder from the game's: on a FAT32 or
+                // exFAT drive the case-sensitivity query of the first folder fails (error 87) before the format check is reached
+                // (DC 12755, 2026-12-11; reproduced 2026-12-13 with a ZIP extracted to a FAT32 stick).
+                if (error is ApplySafetyException { Failure: ApplyFailure.Unsupported }) { error.Data["BapFenceRoot"] = Root; error.Data["BapFileSystem"] = FileSystem(Root); }
+                throw;
+            }
+        }
+        private static string FileSystem(string root)
+        {
+            try { return new DriveInfo(root.Substring(0, 3)).DriveFormat ?? ""; }
+            catch (Exception) { return ""; }
         }
         private static void Component(string component)
         {

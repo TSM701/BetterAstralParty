@@ -62,7 +62,7 @@ internal static class FieldMonsterPlates
         }
         if (!(ZoomFollows(scale) || _forceAdopt) || PvpSafety.Suspended || GameUi.Root == null) { Clear(); return; }
         var logic = RuntimeObject.StaticField(RuntimeObject.FindClass("GameLogic", "GameLogicManager"), "_inst");
-        if (logic?.Get("fight")?.Field("fightStatus")?.Value<bool>() == true && !FightPip.ShowsField) { Clear(); return; }
+        if (GameUi.FightOn(logic) && !FightPip.ShowsField) { Clear(); return; }
         var battleUi = logic?.Get("battle")?.Field("battleInfo")?.Get("ui");
         var parent = battleUi?.Field("com_AttrInfos");
         if (!GameUi.Visible(parent)) { Clear(); return; }

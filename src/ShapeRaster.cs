@@ -107,6 +107,16 @@ internal static class ShapeRaster
         return pixels;
     }
 
+    // Any polygon (points in mask pixels, y down), grown all round by `grow` pixels: the Delay Range's paper plane (2026-12-13).
+    internal static byte[] Polygon(int size, (float X, float Y)[] points, float grow)
+    {
+        var pixels = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+                White(pixels, size, x, y, Coverage(PolygonDistance(points, x + .5f, y + .5f) - grow));
+        return pixels;
+    }
+
     // A ring of `radius` pixels: its lower (front) half a solid band `front` wide, its upper (back) half `dashes` dashes
     // `back` wide that start and end where the front band does (no back half when back is 0).
     internal static byte[] Ring(int size, float radius, float front, float back, int dashes)

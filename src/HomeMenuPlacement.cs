@@ -206,6 +206,7 @@ internal static class HomeMenuPlacement
     {
         var opaque = menu.Get<bool>("opaque");
         var title = button.Call("GetChild", "n8");
+        var titleShown = title?.Get<bool>("visible") ?? true; // Hidden under April Fools' drawing (AprilFools).
         menu.Set("opaque", true);
         button.Set("touchable", false);
         button.Call("GetController", "button")?.Set("selectedIndex", 0);
@@ -214,7 +215,7 @@ internal static class HomeMenuPlacement
         {
             if (Live(menu)) menu.Set("opaque", opaque);
             if (Live(button)) button.Set("touchable", true);
-            if (title != null && Live(title)) title.Set("visible", true);
+            if (title != null && Live(title)) title.Set("visible", titleShown);
         });
         var marks = NativeUi.Component(menu, PlateWidth, PlateHeight);
         mode.Owned.Add(marks);

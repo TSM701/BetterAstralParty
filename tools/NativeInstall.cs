@@ -46,11 +46,12 @@ namespace BetterAstralParty.Installation
         // Installations add no Steam entry since 1.8.1-dev.1 (BAP runs on every launch, user-decided 2026-11-07) and, with the
         // 1.3.x takeover gone, never touch Steam; steamRoot, account and restartSteam stay in the signature for the callers.
         // hideConsole: -LoaderConsole Off/Keep; without it a BepInEx installed now starts with its log console off and an
-        // existing configuration keeps its own choice (user-decided 2026-11-08).
-        internal static void Run(NativeMaintenanceBundle bundle, bool updateOnly, string? steamRoot, uint account, Func<string, string?> consent, Action<string> output, bool restartSteam = false, bool checkOnly = false, Action<string>? observation = null, bool? hideConsole = null)
+        // existing configuration keeps its own choice (user-decided 2026-11-08). allowDowngrade: -AllowDowngrade lets this
+        // package replace a newer one of its channel (InstallPolicy rule 4).
+        internal static void Run(NativeMaintenanceBundle bundle, bool updateOnly, string? steamRoot, uint account, Func<string, string?> consent, Action<string> output, bool restartSteam = false, bool checkOnly = false, Action<string>? observation = null, bool? hideConsole = null, bool allowDowngrade = false)
         {
             if (updateOnly && (restartSteam || account != 0 || steamRoot != null)) throw new InvalidOperationException("UpdateOnly cannot register or restart Steam. / UpdateOnly는 Steam을 변경할 수 없습니다.");
-            if (checkOnly) { Preview(bundle, updateOnly, steamRoot, account, consent, output); return; }
+            if (checkOnly) { Preview(bundle, updateOnly, steamRoot, account, consent, output, allowDowngrade); return; }
             NativeMaintenance.Transaction? transaction = null;
             NativeMaintenance.InstallLock? installLock = null;
             var rollback = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase); string[] targets = Array.Empty<string>();
@@ -82,7 +83,9 @@ namespace BetterAstralParty.Installation
                 }
                 Stage(phase, "Completed");
                 stage = "Installed version / ownership validation"; phase = "DescriptorVerification"; Stage(phase);
-                Transition(bundle);
+                Transition(bundle, allowDowngrade);
+                var downgrade = bundle.Mode == "Downgrade";
+                if (downgrade) output("설치된 버전보다 낮은 버전으로 되돌립니다. / Putting back a version below the installed one (-AllowDowngrade).");
                 Stage(phase, "Completed");
                 stage = "Compatibility validation"; phase = "BootstrapGate"; Stage(phase);
                 CheckCompatibility(bundle, output); Stage(phase, "Completed");
@@ -96,8 +99,8 @@ namespace BetterAstralParty.Installation
                 var oldReceipt = oldReceiptBytes == null ? null : InstallReceipt.Parse(oldReceiptBytes);
                 if (updateOnly && (oldReceipt == null || bundle.TargetHash(UpdateTrust.PluginPath) == null)) throw new InvalidOperationException("UpdateOnly requires an existing installation. / 먼저 일반 설치를 실행하세요.");
                 var loaderBefore = LoaderBaseline(oldReceipt, loader, freshLoader, bundle.TargetHash(UpdateTrust.PluginPath) == null);
-                var prepared = SetupHost.PrepareWholeReceipt(bundle.GameRoot, bundle.PackageRoot, bundle.Version, loaderBefore.HasValue ? loaderBefore.Value ? "true" : "false" : "null");
-                var water = SetupHost.PrepareHighWater(bundle.GameRoot, bundle.PackageRoot, bundle.Version);
+                var prepared = SetupHost.PrepareWholeReceipt(bundle.GameRoot, bundle.PackageRoot, bundle.Version, loaderBefore.HasValue ? loaderBefore.Value ? "true" : "false" : "null", downgrade);
+                var water = SetupHost.PrepareHighWater(bundle.GameRoot, bundle.PackageRoot, bundle.Version, downgrade);
                 // A filled-in loader gets a new one's configuration (UnityLogListening off); its log window goes off as a new
                 // one's does only when it had no configuration left, which then decides as before.
                 var (configBefore, configAfter, consoleOff) = PlanConfiguration(bundle, freshLoader || repairLoader,
@@ -157,7 +160,7 @@ namespace BetterAstralParty.Installation
         }
         private static NativeMaintenance.Entry Entry(NativeMaintenance.Transaction transaction, NativeMaintenanceBundle bundle, string relative)
         { return transaction.Entries.Single(row => row.Target.Equals(Full(bundle.GameRoot, relative), StringComparison.OrdinalIgnoreCase)); }
-        private static void Preview(NativeMaintenanceBundle bundle, bool updateOnly, string? steamRoot, uint account, Func<string, string?> consent, Action<string> output)
+        private static void Preview(NativeMaintenanceBundle bundle, bool updateOnly, string? steamRoot, uint account, Func<string, string?> consent, Action<string> output, bool allowDowngrade)
         {
             bundle.AssertRoot(); SetupHost.ValidateWholeInputs(bundle.GameRoot, bundle.PackageRoot, bundle.Version);
             if (!NativeMaintenance.RecoverPending(bundle, consent, output, true)) return;
@@ -169,9 +172,9 @@ namespace BetterAstralParty.Installation
                 if (updateOnly) throw new InvalidOperationException("Clean reinstall requires normal installation, not UpdateOnly.");
                 output("CheckOnly: verified complete removal; new generation requires confirmation. / 완전 제거 확인: 새 설치 전에 동의가 필요합니다.");
             } else {
-                Transition(bundle);
+                Transition(bundle, allowDowngrade);
                 // Read-only: the same receipt/channel validation the real installation runs, so CheckOnly reports its refusal.
-                SetupHost.PrepareWholeReceipt(bundle.GameRoot, bundle.PackageRoot, bundle.Version, "null");
+                SetupHost.PrepareWholeReceipt(bundle.GameRoot, bundle.PackageRoot, bundle.Version, "null", bundle.Mode == "Downgrade");
             }
             var loaderState = SharedLoaderState(bundle, output, out _);
             if (updateOnly && (bundle.ReadTarget(InstallReceipt.Path, 16384) == null || bundle.TargetHash(UpdateTrust.PluginPath) == null)) throw new InvalidOperationException("UpdateOnly requires an existing installation.");
@@ -396,7 +399,7 @@ namespace BetterAstralParty.Installation
                 }
             }
         }
-        private static void Transition(NativeMaintenanceBundle bundle)
+        private static void Transition(NativeMaintenanceBundle bundle, bool allowDowngrade)
         {
             bundle.AssertRoot();
             var state = SetupHost.ReadInstallerState(bundle.GameRoot);
@@ -414,16 +417,17 @@ namespace BetterAstralParty.Installation
             var plugin = bundle.ReadTarget(UpdateTrust.PluginPath) ?? throw new InvalidDataException("설치된 플러그인이 없습니다. Force-Uninstall.cmd로 정리한 뒤 다시 설치하세요. / Installed plugin missing; run Force-Uninstall.cmd, then install again.");
             var current = InstalledPluginMetadata.ReadMaintenance(plugin).Version;
             var high = match.Groups[2].Value;
-            bundle.Mode = TransitionMode(bundle.Version, current, high.Length == 0 ? null : high, receipt.Files, bundle.Expected, observed);
+            bundle.Mode = TransitionMode(bundle.Version, current, high.Length == 0 ? null : high, receipt.Files, bundle.Expected, observed, allowDowngrade);
             bundle.Observed = observed;
         }
-        internal static string TransitionMode(string incoming, string current, string? highest, IDictionary<string, string> previous, IDictionary<string, string> expected, IDictionary<string, string?> observed)
+        internal static string TransitionMode(string incoming, string current, string? highest, IDictionary<string, string> previous, IDictionary<string, string> expected, IDictionary<string, string?> observed, bool allowDowngrade = false)
         {
             var next = UpdateVersion.Parse(incoming); var installed = UpdateVersion.Parse(current); var floor = installed;
             if (highest != null) { var high = UpdateVersion.Parse(highest); if (high.CompareTo(floor) > 0) floor = high; }
             if (previous.Any(file => observed[file.Key] != null && observed[file.Key] != file.Value)) throw new InvalidDataException("Existing installation differs from its receipt; preserved.");
-            if (next.CompareTo(floor) < 0) throw new InvalidDataException("Downgrade blocked; use the latest complete bundle.");
+            if (next.CompareTo(floor) < 0 && !allowDowngrade) throw new InvalidDataException("Downgrade blocked; use the latest complete bundle.");
             if (next.CompareTo(installed) == 0 && previous.Any(file => expected[file.Key] != file.Value)) throw new InvalidDataException("Different build at the same version; run Force-Uninstall.cmd, then install again.");
+            if (next.CompareTo(installed) < 0) return "Downgrade";
             return expected.All(file => observed[file.Key] == file.Value) ? "SameBuild" : "Upgrade";
         }
     }

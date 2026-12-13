@@ -26,10 +26,10 @@ internal static class InstallSequences
     private static int Compare(string a, string b) => UpdateVersion.Parse(a).CompareTo(UpdateVersion.Parse(b));
     private static bool AboveFloor(Model m, string channel, Package p) =>
         !m.Rows.TryGetValue(channel, out var row) || Compare(p.Tag, row.Version) > 0 || Compare(p.Tag, row.Version) == 0 && p.Digest == row.Digest;
-    private static void Apply(Model m, Package p)
+    private static void Apply(Model m, Package p, bool lower = false)
     {
         m.Active = p.Channel; m.Installed = new(p.Tag, p.Digest); m.Rows[p.Channel] = m.Installed;
-        if (m.High == null || Compare(p.Tag, m.High.Version) > 0) m.High = m.Installed;
+        if (lower || m.High == null || Compare(p.Tag, m.High.Version) > 0) m.High = m.Installed;
     }
     // Whole install: repair the exact installed package; otherwise never below the package's channel floor.
     // Switching channel also needs a version newer than installed and not below the highest ever applied
@@ -42,6 +42,10 @@ internal static class InstallSequences
             || m.High != null && (Compare(p.Tag, m.High.Version) < 0 || Compare(p.Tag, m.High.Version) == 0 && p.Digest != m.High.Digest))) return false;
         return AboveFloor(m, p.Channel, p);
     }
+    // Setup's -AllowDowngrade: what Setup reports as a Downgrade (below installed); the rest is an ordinary whole install.
+    private static bool Lower(string? installed, Package p) => installed != null && Compare(p.Tag, installed) < 0;
+    // Rule 4: a Downgrade within the active channel is allowed and lowers that row and the high-water to it.
+    private static bool ExpectDowngrade(Model m, Package p) => Lower(m.Installed?.Version, p) ? p.Channel == m.Active : ExpectWhole(m, p);
     // In-game update: same channel, strictly newer than installed.
     private static bool ExpectUpdate(Model m, Package p) => m.Installed != null && p.Channel == m.Active && Compare(p.Tag, m.Installed.Version) > 0;
     // Approved transition: another channel, never below its floor (the same signed package may be replayed).
@@ -54,14 +58,15 @@ internal static class InstallSequences
         internal Real Copy() => new() { Receipt = Receipt, Installed = Installed, High = High, HighDigest = HighDigest };
     }
     // The production high-water rule decides; this only reads back the record it would write.
-    private static void Water(Real r, VerifiedUpdateDescriptor d)
+    private static void Water(Real r, VerifiedUpdateDescriptor d, bool lower = false)
     {
-        var next = UpdateTransaction.NextWater(Root, r.High, d); if (next == null) return;
+        var next = UpdateTransaction.NextWater(Root, r.High, d, lower); if (next == null) return;
         var lines = Encoding.ASCII.GetString(next).Split('\n');
         r.High = lines[2]["version=".Length..]; r.HighDigest = lines[3]["descriptor=".Length..];
     }
-    private static bool RealWhole(Real r, Package p, UpdateTrust trust)
+    private static bool RealWhole(Real r, Package p, UpdateTrust trust, bool allowDowngrade = false)
     {
+        var lower = allowDowngrade && Lower(r.Installed, p);
         var feed = ReleaseFeedPolicy.For(p.Channel);
         var d = trust.VerifyProposal(p.Bytes, KeyId, p.Signature, new UpdateContext(feed.Repository, feed.Channel, "0.0.0", p.Tag, 123, 456, UpdateTrust.PlatformId, repositoryId: feed.RepositoryId));
         try
@@ -69,12 +74,12 @@ internal static class InstallSequences
             if (r.Receipt == null) r.Receipt = InstallReceipt.Parse(InstallReceipt.Create(Root, d, null));
             else
             {
-                InstallProof.ValidateChannel(r.Receipt.Channels, Root, r.Installed!, UpdateTrust.Protocol, 1, d, r.High, r.HighDigest);
-                r.Receipt = InstallReceipt.Parse(InstallReceipt.Parse(r.Receipt.Updated(d)).InitializeChannel(Root, d));
+                InstallProof.ValidateChannel(r.Receipt.Channels, Root, r.Installed!, UpdateTrust.Protocol, 1, d, r.High, r.HighDigest, lower);
+                r.Receipt = InstallReceipt.Parse(InstallReceipt.Parse(r.Receipt.Updated(d)).InitializeChannel(Root, d, lower));
             }
         }
         catch (Exception e) when (e is UpdateValidationException or ApplySafetyException) { return false; }
-        r.Installed = p.Tag; Water(r, d); return true;
+        r.Installed = p.Tag; Water(r, d, lower); return true;
     }
     private static bool RealInGame(Real r, Package p, UpdateTrust trust, bool transition)
     {
@@ -114,8 +119,8 @@ internal static class InstallSequences
                 var bytes = Encoding.ASCII.GetBytes(text);
                 packages.Add(new(feed.Channel, version, bytes, key.SignData(bytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pss)));
             }
-        var operations = new List<(string Name, Package P, int Kind)>(); // 0 whole, 1 update, 2 transition
-        foreach (var p in packages) { operations.Add(("W " + p.Channel + " " + p.Version, p, 0)); operations.Add(("U " + p.Channel + " " + p.Version, p, 1)); operations.Add(("T " + p.Channel + " " + p.Version, p, 2)); }
+        var operations = new List<(string Name, Package P, int Kind)>(); // 0 whole, 1 update, 2 transition, 3 whole with -AllowDowngrade
+        foreach (var p in packages) { operations.Add(("W " + p.Channel + " " + p.Version, p, 0)); operations.Add(("U " + p.Channel + " " + p.Version, p, 1)); operations.Add(("T " + p.Channel + " " + p.Version, p, 2)); operations.Add(("D " + p.Channel + " " + p.Version, p, 3)); }
         var mismatches = new List<string>(); var count = 0;
         // Breadth-first over three operations after a first whole install, deduplicated by model state.
         var frontier = new List<(Model M, Real R, string Path)>();
@@ -132,12 +137,12 @@ internal static class InstallSequences
                 foreach (var (name, p, kind) in operations)
                 {
                     count++;
-                    var expected = kind == 0 ? ExpectWhole(m, p) : kind == 1 ? ExpectUpdate(m, p) : ExpectTransition(m, p);
+                    var expected = kind == 0 ? ExpectWhole(m, p) : kind == 1 ? ExpectUpdate(m, p) : kind == 2 ? ExpectTransition(m, p) : ExpectDowngrade(m, p);
                     var rr = r.Copy();
-                    var actual = kind == 0 ? RealWhole(rr, p, trust) : RealInGame(rr, p, trust, kind == 2);
+                    var actual = kind == 0 || kind == 3 ? RealWhole(rr, p, trust, kind == 3) : RealInGame(rr, p, trust, kind == 2);
                     if (actual != expected) { mismatches.Add($"{path} -> {name}: expected {(expected ? "allow" : "refuse")}, production {(actual ? "allowed" : "refused")}"); continue; }
                     if (!actual) continue;
-                    var mm = m.Copy(); Apply(mm, p);
+                    var mm = m.Copy(); Apply(mm, p, kind == 3 && Lower(m.Installed?.Version, p));
                     if (rr.Receipt!.Channels!.ActiveChannel != mm.Active || rr.Installed != mm.Installed!.Version || rr.High != mm.High!.Version || rr.HighDigest != mm.High.Digest)
                     { mismatches.Add($"{path} -> {name}: state differs (production {rr.Receipt.Channels.ActiveChannel} {rr.Installed} high {rr.High})"); continue; }
                     if (seen.Add(mm.Key())) next.Add((mm, rr, path + " -> " + name));

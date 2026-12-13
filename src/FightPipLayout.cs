@@ -20,6 +20,20 @@ internal static class FightPipLayout
     internal const float CornerSize = 22f, DragStart = 6f;
     // The 불투명도 slider stops at 20 %, so the window never vanishes while it still takes clicks.
     internal const float LeastOpacity = .2f;
+    // Growing back to full screen presses nothing in the fight (user-required 2026-12-13, for own fights: a card or button
+    // under a second click would be a wrong move): the fight takes no input while it grows, for GuardSeconds after it has
+    // grown and until the mouse button is up. `sinceGrown` counts from the last frame it was still growing.
+    internal const float GuardSeconds = .3f;
+    // The local player's role in the fight the window shows: 1 own, 0 watched, -1 not known yet. Until the window is set up
+    // for this fight its step is 0 (OnHide resets it, a new window starts there) and playerState is a default 0 or the last
+    // fight's value; OpenChallengeWin and ReadyFight set playerState and move the step on in one synchronous stretch, so a
+    // step above 0 vouches for it (2026.12.4-dev.12 read a watched fight's default 0 as an own fight for 50 ms).
+    internal static int Role(int step, int playerState, bool chainIsLocal) =>
+        step <= 0 || playerState < 0 ? -1 : playerState != 2 || chainIsLocal ? 1 : 0;
+    // A session ends on a known role other than its own; an unknown one leaves it.
+    internal static bool RoleEnds(int session, int role) => role >= 0 && role != session;
+    internal static bool Guard(bool guarding, bool expanded, float grow, float sinceGrown, bool buttonHeld) =>
+        expanded && (grow < 1f || guarding && (sinceGrown < GuardSeconds || buttonHeld));
 
     // Where the PIP rests: its picture's top-left as shares of the root's width and height, and its width as a share of the
     // root's width (its height follows the screen's aspect, so the fight keeps its proportions).

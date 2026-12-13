@@ -159,6 +159,8 @@ static class ModUi {
     static void TickSettingsBackup() { Probe.Visit("settings.backup"); }
     static bool? _sliderSave;
     static void FlushSliderSave() { _sliderSave = null; }
+    static bool? _scrollTouch;
+    static void ReleaseScroll() { _scrollTouch = null; }
 __PREFIX__
         try {
 __CATALOG_TICK__

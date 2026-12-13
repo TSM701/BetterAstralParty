@@ -106,22 +106,26 @@ namespace UnityEngine {
         public static void Destroy(Object obj) { obj.Destroyed=true; if(obj is GameObject go)go.SetActive(false); }
     }
     public class Transform : Object {
+        // Children by (parent pointer, path), so a Find on a fresh wrapper of the same pointer sees them.
+        public static Dictionary<(IntPtr,string),GameObject> Children=new();
         public Transform(){ }
         public Transform(IntPtr p){Pointer=p;}
-        public Transform? parent; public Vector3 localPosition;
-        public void SetParent(Transform p,bool world){parent=p;RuntimeObject.DataAt(Pointer)["parent"]=new RuntimeObject(p.Pointer);}
+        public GameObject? owner; public GameObject gameObject=>owner!;
+        public void SetParent(Transform p,bool world){var d=RuntimeObject.DataAt(Pointer);d["parent"]=new RuntimeObject(p.Pointer);d["worldStays"]=world;}
         public bool IsChildOf(Transform t)=>false;
-        public Vector3 TransformVector(Vector3 v)=>v;
-        public Vector3 InverseTransformVector(Vector3 v)=>v;
+        public Transform? Find(string path)=>Children.TryGetValue((Pointer,path),out var go)?go.transform:null;
     }
     public class GameObject : Object {
         public Transform transform = new();
         public bool activeSelf=true;
-        public GameObject(string name){RuntimeObject.DataAt(Pointer)["transform"]=new RuntimeObject(transform.Pointer);}
+        public GameObject(string name){transform.owner=this;RuntimeObject.DataAt(Pointer)["transform"]=new RuntimeObject(transform.Pointer);}
         public void SetActive(bool state){activeSelf=state;}
     }
-    public struct Vector3 { public float x; public static Vector3 zero => new(); public static Vector3 operator -(Vector3 a,Vector3 b)=>new(){x=a.x-b.x}; }
+    public struct Vector3 { public float x; public static Vector3 zero => new(); }
     public struct Quaternion { public static Quaternion identity => new(); }
+    public struct Vector2 { public float x, y; public Vector2(float x,float y){this.x=x;this.y=y;} public static Vector2 zero => new(); }
+    public struct Color { public float r,g,b,a; public Color(float r,float g,float b,float a){this.r=r;this.g=g;this.b=b;this.a=a;} public static Color black => new(0,0,0,1); }
+    public static class Input { public static bool Down, Up; public static bool GetMouseButtonDown(int b)=>Down; public static bool GetMouseButtonUp(int b)=>Up; }
     public static class Time { public static float unscaledTime; }
     public static class Application { public static bool isFocused=true; }
 }
@@ -139,12 +143,18 @@ sealed class RuntimeObject {
     public RuntimeObject? Field(string key)=>Get(key);
     public T Get<T>(string key) where T:unmanaged {
         if(key=="numChildren")return (T)(object)1;
+        // Sizes and the disposal flag of the unlock's own parts, which the fixture does not lay out.
+        if(!Data.ContainsKey(key)&&key is "width" or "height" or "textWidth" or "isDisposed")return default;
         if(key=="Count")return (T)(object)((List<RuntimeObject>)Data["items"]).Count;
         return (T)Data[key];
     }
     public T Value<T>()where T:unmanaged=>(T)Data["value"];
     public string String()=>(string)Data["value"];
     public void Set(string key,object value){Data[key]=value; Writes++;}
+    public static RuntimeObject New(IntPtr type)=>new();
+    // The stage's child order for the unlock's window test: a child's "order", 0 when it has none.
+    public int IndexOfChild(RuntimeObject child)=>child.Data.TryGetValue("order",out var order)?(int)order:0;
+    public string TypeName=>"Stub";
     public static IntPtr FindClass(string ns,string name)=>(IntPtr)(name=="UIHelper"?1:name=="GameLogicManager"?3:name=="BattleSceneController"?4:2);
     public static RuntimeObject? StaticField(IntPtr type,string name)=>type==(IntPtr)3?Probe.Logic:Probe.Scene;
     public static RuntimeObject? StaticCall(IntPtr type,string method,params object?[] args){if(method=="GetBuffConfigure"){Probe.ConfigReads++;return Probe.Config;}return method=="get_draggingObject"?Probe.Dragging:Probe.Manager;}
@@ -166,15 +176,18 @@ sealed class RuntimeObject {
             if(!Equals(args[5],.25f))throw new Exception("Wrong combat scale");
             Probe.LastEffectId=(int)args[0]!;
             var effect=new RuntimeObject{Data={{"IsActive",true},{"transform",new RuntimeObject{Data={{"parent",args[3]!}}}}}};
+            if(!Probe.NoMouse){var mouse=new GameObject("ShuShu");Transform.Children[(effect.Get("transform")!.Pointer,"Rot/ShuShu")]=mouse;Probe.Mice[effect.Pointer]=mouse;}
             var awaiter=new RuntimeObject{Data={{"IsCompleted",false},{"result",effect}}};
             Probe.Loads.Add(awaiter);return awaiter;
         case "GetAwaiter":return this;
         case "GetResult":if(Data.ContainsKey("failResult"))throw new InvalidOperationException("Load probe");return Get("result");
-        case "ReleaseEffect":Releases++;if(Data.ContainsKey("failRelease"))throw new InvalidOperationException("Release probe");Set("IsActive",false);return null;
+        case "ReleaseEffect":Releases++;if(Probe.Mice.TryGetValue(Pointer,out var pooled)&&!pooled.activeSelf)Probe.HiddenReleases++;
+            if(Data.ContainsKey("failRelease"))throw new InvalidOperationException("Release probe");Set("IsActive",false);return null;
         case "PlayAllParticles":ParticleStarts++;return null;
         case "GetChild":return Get("header");
         case "GetChildIndex":return new(){Data={{"value",0}}};
         case "GetTransition":return this;
+        case "TransformPoint":return new(){Data={{"value",args[0]!}}};
         default:return null;
         }
     }
@@ -185,11 +198,15 @@ static class Probe {
         {"Icon",new RuntimeObject{Data={{"value","shield_icon"}}}}}};
     public static RuntimeObject Manager=new();
     public static List<RuntimeObject> Loads=new();
-    public static int LastEffectId, PlayAttempts, ConfigReads;
-    public static bool FailPlay;
+    public static Dictionary<IntPtr,GameObject> Mice=new();
+    public static int LastEffectId, PlayAttempts, ConfigReads, HiddenReleases;
+    public static bool FailPlay, NoMouse;
+    // What the pointer is over, for NativeUi.Contains.
+    public static RuntimeObject? Under;
     public static RuntimeObject? Logic, Scene, Dragging;
 }
 static class Plugin {
+    public static DiagnosticsProbe Diagnostics=new(); public sealed class DiagnosticsProbe{public List<string> States=new(); public void State(string key,string value)=>States.Add(key+"="+value);}
     public static FloatSetting UiScale=new(); public sealed class FloatSetting{public float Value=1;}
     public static BoolSetting ShushuShield=new(), ShushuDefendLock=new(), BattleStatus=new(), ShushuMaster=new();public sealed class BoolSetting{public bool Value=true;}
 }
@@ -245,6 +262,17 @@ static class NativeUi {
     }
     public static void Play(RuntimeObject obj,string name){if(name!="MaxPoint")throw new Exception("Wrong transition");}
     public static void PlayCounter(RuntimeObject obj)=>Play(obj,"MaxPoint");
+    public static RuntimeObject Component(RuntimeObject parent,float w,float h)=>new(){Data={{"isDisposed",false}}};
+    public static Vector2 Pointer()=>default;
+    public static bool Contains(RuntimeObject? item,Vector2 point)=>item!=null&&item.Pointer==Probe.Under?.Pointer;
+}
+static class NoteUi {
+    public const float CentreLift=.07f;
+    public static readonly Color Cream=new(1,1,1,1), Ink=new(0,0,0,1), Shadow=new(0,0,0,.3f);
+    public static RuntimeObject Text(RuntimeObject parent,string text,float x,float y,float w,float h,int size,Color color,int align=0)=>new(){Data={{"text",text}}};
+}
+static class SmoothShape {
+    public static RuntimeObject Create(RuntimeObject parent,float x,float y,float w,float h,Color fill,float a,float b,float c,float d,float line=0f,Color? lineColor=null)=>new();
 }
 static class BattleStatusLayout {
     public static bool CounterReady(bool visible,float now,ref float since){if(!visible){since=-1;return false;}if(since<0)since=now;return now-since>=.75f;}
@@ -255,6 +283,9 @@ static class GameUi {
     public static bool Visible(RuntimeObject? obj)=>obj!=null && !Equals(obj.Data.GetValueOrDefault("isDisposed"),true) && !Equals(obj.Data.GetValueOrDefault("visible"),false);
     public static RuntimeObject? Find(RuntimeObject root,string name,int depth=0,int maxDepth=4)=>Window;
     public static void Dispose(RuntimeObject? obj){obj?.Set("isDisposed",true);}
+    public static List<RuntimeObject> Path=new();
+    public static IReadOnlyList<RuntimeObject> PointerPath(bool refresh=false,bool hitTest=false)=>Path;
+    public static bool FightOn(RuntimeObject? logic)=>logic?.Get("fight")?.Field("fightStatus")?.Value<bool>()==true;
 }
 __SOURCE__
 public static class Check {
@@ -271,7 +302,7 @@ public static class Check {
         var header=new RuntimeObject{Data={{"alpha",1f},{"scaleX",1f},{"scaleY",1f},{"xMin",94f},{"yMin",3f},{"width",120f},{"height",120f}}};
         var ui=new RuntimeObject{Data={{"isDisposed",false},{atk?"attackerData":"defenderData",player},
             {"com_Defend",new RuntimeObject{Data={{"header",header}}}}}};
-        return new(){Data={{"effectParent",new RuntimeObject()},{"actorRenderer",new RuntimeObject{Data={{"activeInHierarchy",true}}}},{"_UI",ui}}};
+        return new(){Data={{"effectParent",new RuntimeObject()},{"actorRenderer",new RuntimeObject{Data={{"activeInHierarchy",true},{"transform",new RuntimeObject()}}}},{"_UI",ui}}};
     }
     public static void Run(){
         BattleStatusUi.CheckPlayers();
@@ -294,7 +325,7 @@ public static class Check {
         var logic=new RuntimeObject{Data={{"battle",new RuntimeObject{Data={{"caster",caster}}}}}};
         var step=new RuntimeObject{Data={{"selectedIndex",5}}};var role=new RuntimeObject{Data={{"selectedIndex",1}}};
         var defend=Button();var dodge=Button();var ui=new RuntimeObject{Data={{"step",step},{"playerState",role},{"btn_Defend",defend},{"btn_Dodge",dodge}}};
-        GameUi.Window=new(){Data={{"contentPane",ui}}};
+        GameUi.Window=new(){Data={{"contentPane",ui},{"touchable",true},{"order",1}}};
         ShushuShieldUi.Tick(logic,director);
         Assert(Probe.Loads.Count==2&&Probe.LastEffectId==902,"Both actors/caster skin");
         Assert(!defend.Get<bool>("touchable")&&dodge.Get<bool>("touchable")&&ShushuShieldUi.IsBlocking(defend),"Local shield decision");
@@ -303,10 +334,17 @@ public static class Check {
         oldLoad.Set("IsCompleted",true);ShushuShieldUi.PollLoads();Assert(oldEffect.Releases==1,"Consumed shield late load released");
         Probe.Loads[1].Set("IsCompleted",true);ShushuShieldUi.PollLoads();Time.unscaledTime=.25f;ShushuShieldUi.Tick(logic,director);
         Assert(Probe.Loads[1].Get("result")!.ParticleStarts==1,"Activate native particles after staging");
+        var shown=Probe.Loads[1].Get("result")!;
+        Assert(!Probe.Mice[shown.Pointer].activeSelf,"Shiyu-Shiyu mouse hidden, barrier kept");
+        // Regression (2026-12-13, second report): the shield is the renderer's child, so the hierarchy carries it in the
+        // frame the timeline or shake moves the renderer, instead of an offset copied a frame late.
+        var holder=RuntimeObject.DataAt(shown.Get("transform")!.Get("parent")!.Pointer);
+        Assert(((RuntimeObject)holder["parent"]).Pointer==def.Get("actorRenderer")!.Get("transform")!.Pointer&&Equals(holder["worldStays"],true),"Shield rides on the renderer");
         ShushuShieldUi.Tick(logic,director);Assert(Probe.Loads[1].Get("result")!.ParticleStarts==1,"Do not restart unchanged particles");
         defBuffs.Clear();Time.unscaledTime=.4f;ShushuShieldUi.Tick(logic,director);
         Assert(defend.Get<bool>("touchable")&&defend.Get<float>("alpha")==1,"Live removal unlock");
         Assert(Probe.Loads[1].Get("result")!.Releases==1,"Owned active effect released");
+        Assert(Probe.Mice[shown.Pointer].activeSelf&&Probe.HiddenReleases==0,"Mouse back on before the effect returns to the pool");
         defBuffs.Add(Buff(ShushuShieldUi.BuffId,5));role.Set("selectedIndex",2);Time.unscaledTime=.6f;ShushuShieldUi.Tick(logic,director);
         Assert(defend.Get<bool>("touchable")&&Probe.Loads.Count==3,"Spectator shows without blocking");
         ShushuShieldUi.Clear();Probe.Loads[2].Set("IsCompleted",true);ShushuShieldUi.PollLoads();ShushuShieldUi.PollLoads();
@@ -345,6 +383,11 @@ public static class Check {
         activeRecycledEffect.Get("transform")!.Set("parent",new RuntimeObject());
         Time.unscaledTime=5.7f;ShushuShieldUi.Tick(logic,director);ShushuShieldUi.Clear();
         Assert(activeRecycledEffect.ParticleStarts==0&&activeRecycledEffect.Releases==0,"Never restart or release an active recycled native effect");
+        Assert(Probe.Mice[activeRecycledEffect.Pointer].activeSelf,"A recycled native effect gets its mouse back");
+        Probe.NoMouse=true;Time.unscaledTime=5.9f;ShushuShieldUi.Tick(logic,director);
+        Probe.Loads[^1].Set("IsCompleted",true);ShushuShieldUi.PollLoads();Probe.NoMouse=false;
+        Assert(Plugin.Diagnostics.States.Contains("shushuShield.mouse=absent")&&Compatibility.Allowed(ShushuShieldUi.Feature),"A renamed mouse child shows the whole effect and is logged");
+        ShushuShieldUi.Clear();
         atkBuffs.Add(Buff(ShushuShieldUi.BuffId,9));Time.unscaledTime=6;ShushuShieldUi.Tick(logic,director);
         var brokenLoad=Probe.Loads[^2];var healthyLoad=Probe.Loads[^1];
         brokenLoad.Set("IsCompleted",true);healthyLoad.Set("IsCompleted",true);ShushuShieldUi.PollLoads();
@@ -400,6 +443,30 @@ public static class Check {
         step.Set("selectedIndex",4);ShushuShieldUi.Tick();
         Assert(!fresh.Get<bool>("touchable")&&fresh.Get<float>("alpha")==1,"Post-choice input stays restricted, dim removed");
         ShushuShieldUi.Clear();
+
+        // One click lifts the lock for this fight (user-chosen 2026-12-13): a press and release on the dimmed Defend button,
+        // read only when the pointer's hit is inside the fight window; the next click is the game's own, the defense cards
+        // are free too, and a closed stage locks the next fight again.
+        role.Set("selectedIndex",1);step.Set("selectedIndex",5);dodge.Set("touchable",true);defend.Set("touchable",true);defend.Set("alpha",1f);Time.unscaledTime=11;
+        ShushuShieldUi.Tick();Assert(!defend.Get<bool>("touchable"),"Locked before the click");
+        var stage=new RuntimeObject();
+        void Click(RuntimeObject hit){GameUi.Path.Clear();GameUi.Path.Add(hit);GameUi.Path.Add(stage);
+            Input.Down=true;ShushuShieldUi.Tick();Input.Down=false;Input.Up=true;ShushuShieldUi.Tick();Input.Up=false;ShushuShieldUi.Tick();}
+        Probe.Under=defend;Click(new RuntimeObject{Data={{"order",2}}});
+        Assert(!defend.Get<bool>("touchable"),"A window over the fight keeps its click");
+        GameUi.Window!.Set("touchable",false);Click(new RuntimeObject{Data={{"order",0}}});GameUi.Window!.Set("touchable",true);
+        Assert(!defend.Get<bool>("touchable"),"A fight Fight PiP holds untouchable takes no unlock");
+        // Regression (2026-12-13, user-reported on dev.12): the dimmed Defend takes no hit, and the click falls below the
+        // fight window, not into it.
+        Click(new RuntimeObject{Data={{"order",0}}});
+        Assert(defend.Get<bool>("touchable")&&defend.Get<float>("alpha")==1&&Plugin.Diagnostics.States.Contains("shushuShield.unlock=button"),"A click on the dimmed Defend lifts the lock");
+        var unlockedCard=Card();hand.Add(unlockedCard);step.Set("selectedIndex",3);ShushuShieldUi.Tick();
+        Assert(unlockedCard.Get<bool>("touchable")&&unlockedCard.Get<float>("alpha")==1,"The lifted lock frees the defense cards of the fight");
+        Application.isFocused=false;ShushuShieldUi.Tick();Application.isFocused=true;step.Set("selectedIndex",5);ShushuShieldUi.Tick();
+        Assert(defend.Get<bool>("touchable"),"Leaving the game does not lock the fight again");
+        fightStatus.Set("value",false);ShushuShieldUi.Tick();fightStatus.Set("value",true);ShushuShieldUi.Tick();
+        Assert(!defend.Get<bool>("touchable"),"The next fight is locked again");
+        Probe.Under=null;GameUi.Path.Clear();hand.Remove(unlockedCard);ShushuShieldUi.Clear();
 
         // Each user-visible part must retain its own setting and compatibility breaker.
         Compatibility.Blocked.Clear();role.Set("selectedIndex",1);step.Set("selectedIndex",5);

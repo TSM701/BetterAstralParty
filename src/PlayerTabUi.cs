@@ -132,7 +132,7 @@ internal static class PlayerTabUi
         if (_netClass == IntPtr.Zero) _netClass = RuntimeObject.FindClass("Core.Net", "NetManager");
         var pushes = _netClass == IntPtr.Zero ? null : RuntimeObject.StaticField(_netClass, "_inst")?.Field("RPC")?.Field("_OnPushRPCMsg");
         var running = logic!.Get("room")?.Field("roomController")?.Field("roomStateType")?.Value<int>() == 4
-            && logic.Get("fight")?.Field("fightStatus")?.Value<bool>() != true;
+            && !GameUi.FightOn(logic);
         var open = running && pushes?.Get<int>("Count") == 0;
         var asking = battle != null && session?.Get<bool>("IsReplay") == false && session.Get<bool>("CanSendC2S");
         var now = Time.unscaledTime;

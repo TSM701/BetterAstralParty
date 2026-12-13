@@ -197,10 +197,10 @@ internal static class SetupHost
         var path=System.IO.Path.Combine(game,BetterAstralParty.Updating.UpdateTransaction.HighWaterPath);var bytes=File.Exists(path)?File.ReadAllBytes(path):null;
         return "BetterAstralParty.InstallerState/v1\nroot="+FixtureControl.Identity+"\nversion="+(bytes==null?"":Encoding.UTF8.GetString(bytes))+"\nwater-sha="+(bytes==null?"":BetterAstralParty.Updating.UpdateTrust.Hash(bytes))+"\n";
     }
-    internal static string PrepareWholeReceipt(string game,string package,string version,string before) {
-        FixtureControl.Events.Add("receipt-prepare"); var bundle=FixtureControl.Bundle!;
+    internal static string PrepareWholeReceipt(string game,string package,string version,string before,bool downgrade=false) {
+        FixtureControl.Events.Add(downgrade?"receipt-prepare-downgrade":"receipt-prepare"); var bundle=FixtureControl.Bundle!;
         return new JavaScriptSerializer().Serialize(new {schema=1,baseline="1.4.0",owner="kr.betterastralparty.mod",loaderBefore=before=="null"?(bool?)null:before=="true",channelState="fixture",files=bundle.Expected.Select(row=>new {path=row.Key,sha256=row.Value}).ToArray()});
     }
-    internal static byte[]? PrepareHighWater(string game,string package,string version) { FixtureControl.Events.Add("water-prepare"); return Encoding.UTF8.GetBytes(version); }
+    internal static byte[]? PrepareHighWater(string game,string package,string version,bool downgrade=false) { FixtureControl.Events.Add(downgrade?"water-prepare-downgrade":"water-prepare"); return Encoding.UTF8.GetBytes(version); }
     internal static IDisposable GuardMaintenance(string game) { FixtureControl.Events.Add("guard"); return new FixtureControl.Lease(()=>FixtureControl.Events.Add("guard-release")); }
 }

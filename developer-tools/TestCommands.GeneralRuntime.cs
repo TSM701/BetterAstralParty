@@ -27,10 +27,21 @@ internal static partial class TestCommands
             "if (stack != null && IndexOf(stack, _stage) < 0) stack.Call(\"Insert\", Math.Min(_stageIndex, stack.Get<int>(\"Count\")), _stage);",
             "if (_pk!.targetTexture?.Pointer == _texture?.Pointer) _pk.targetTexture = null;"
         }, "Fight PiP restores the stage camera and the PK camera's target on every end");
+        // Own fights (2026-12-13): the fight window takes no click while it grows or, for an own fight, is not full screen,
+        // and every end gives its touchable back.
+        Contains(pip, new[] {
+            "_fight?.Hold(_guard || Role == 1 && Grow < 1f ? false : null);",
+            "Step(\"fight\", () => _fight?.Hold(null));"
+        }, "Fight PiP holds the fight's input while it is not the player's and gives it back on every end");
         Check(!Regex.IsMatch(source, "MonoBehaviour|ClassInjector|OnApplicationFocus") && !Regex.IsMatch(plugin, "AddComponent|ClassInjector|PingApplicationFocusPatch")
             && ui.Contains("PingFocusGuard.Tick();", StringComparison.Ordinal) && !ui.Contains("\"OnApplicationFocus\"", StringComparison.Ordinal), "Ping cancellation uses the existing polling driver, not native type injection");
         using var native = Native(context); var types = native.MainModule.GetTypes().ToDictionary(type => type.FullName, StringComparer.Ordinal);
         Check(types["Core.Scene.BattleSceneController"].Fields.Any(field => field.Name == "MarkManager"), "Native scene mark manager");
+        // Fight PiP's role (watched or own, 2026-12-13): the challenge window sets the fight window's playerState as it opens,
+        // and the step a hidden window falls back to (OnHide) tells a window not yet set up for its fight (FightPipLayout.Role).
+        Check(Il(types["UI.FightWindow"].Methods.Single(method => method.Name == "OpenChallengeWin")).Contains("UIFightWindow::playerState", StringComparison.Ordinal)
+            && Il(types["UI.FightWindow"].Methods.Single(method => method.Name == "OnHide")).Contains("UIFightWindow::step", StringComparison.Ordinal),
+            "Fight PiP reads the role the challenge window sets once the window is set up");
         // Fight PiP: IsMapTool names the last mark mode kind only; the mode is on while MarkManager.IsActive (2026-11-17).
         Check(Il(types["UI.ExpressionWindow"].Methods.Single(method => method.Name == "get_IsMapTool")).Contains("ExpressionWindow::_isMapTool", StringComparison.Ordinal)
             && types["Core.Mark.MarkManager"].Methods.Any(method => method.Name == "get_IsActive" && !method.IsStatic && method.ReturnType.FullName == "System.Boolean"), "Fight PiP map tool reads the active mark mode");

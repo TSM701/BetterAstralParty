@@ -156,6 +156,8 @@ internal static partial class ModUi
     private static readonly Dictionary<IntPtr, (RuntimeObject Button, string Value, RuntimeObject Fill, bool Chosen)> Choices = new();
     private static bool _general;
     private static int _languageRevision = -1;
+    private static bool _aprilFools;
+    private static RuntimeObject? _aprilDoodle;
     private static int _updateRevision = -1, _automaticRevision = -1, _sessionRevision = -1;
     private static (bool Busy, string Status)? _diagnosticState;
     private static float _helpAt, _helpAlpha = 1;
@@ -171,6 +173,7 @@ internal static partial class ModUi
         GameUi.Stop, PingDetailsUi.Reset, BattleStatusUi.Clear, EncounterCounterUi.Clear, ShushuShieldUi.Clear,
         PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, FieldZoomUi.Clear, () => PlayerIndicatorUi.Clear("pvp-safety"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear,
         CharacterNameUi.RestoreAll, InputAttention.Stop, PingFocusGuard.Reset, AutoThanksUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, RoomCopyUi.Clear, RoomMemory.Clear, BattleMenuUi.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
+        UiMeasure.Clear,
         () => Plugin.Diagnostics.EndCombat(),
         () => { ClosePanel(true); GameUi.Dispose(_modal); _modal = null; }
     };
@@ -220,6 +223,7 @@ internal static partial class ModUi
         _lastFrame = Time.frameCount;
         // Runs before every gate below, so a tripped settings breaker cannot leave saving switched off.
         if (_sliderSave != null && !Input.GetMouseButton(0)) FlushSliderSave();
+        if (_scrollTouch != null && !Input.GetMouseButton(0)) ReleaseScroll();
         if (Time.realtimeSinceStartup >= StartupGuard.HealthySeconds) StartupGuard.Healthy();
         RuntimeObject.FlushLedger(due: true);
         try
@@ -307,6 +311,8 @@ internal static partial class ModUi
         {
             Plugin.PollCatalogs(DateTime.UtcNow);
             ModText.Select(Plugin.Language.Value);
+            AprilFools.Tick();
+            if (_aprilFools != AprilFools.Active) RefreshAprilFools();
             GameUi.Tick(); Mark(1);
             if (measure) coreEnd = System.Diagnostics.Stopwatch.GetTimestamp();
             BattleMenuUi.Tick(); Mark(2);
@@ -352,6 +358,7 @@ internal static partial class ModUi
             catch (Exception ex) { FailSettings(ex); }
             Mark(20);
             JitWarmup.Tick(); Mark(21);
+            UiMeasure.Tick(); // Development builds only; it contains its own failures.
         }
         catch (Exception ex)
         {
@@ -439,6 +446,15 @@ internal static partial class ModUi
         }
     }
 
+    // April Fools turned on or off: the home button and the settings window are built again, as for a language change.
+    private static void RefreshAprilFools()
+    {
+        _aprilFools = AprilFools.Active;
+        GameUi.RebuildHomeMenu();
+        try { RefreshSettingsLanguage(); }
+        catch (Exception ex) { FailSettings(ex); }
+    }
+
     private static readonly bool DevelopmentBuild = Plugin.Version.Contains("-dev.", StringComparison.Ordinal);
 
     private static void TickSettings()
@@ -493,7 +509,8 @@ internal static partial class ModUi
         PaintRows();
         UpdateScrollMarker();
         AnimateHelp();
-        var saved = Time.unscaledTime - _changedAt < 1.6f ? ModText.Text("✓ 저장됨") : $"BetterAstralParty v{Plugin.Version}";
+        AnimateRangeHelp();
+        var saved = Time.unscaledTime - _changedAt < 1.6f ? ModText.Text("✓ 저장됨") : $"{AprilFools.Name} v{Plugin.Version}";
         if (_savedText != saved) { _savedText = saved; Labels["Saved"].Set("text", saved); }
     }
 
@@ -546,6 +563,26 @@ internal static partial class ModUi
         SettingsBackup.MarkChanged(Environment.TickCount64);
     }
 
+    // A slider press holds the list still (user-reported 2026-12-13: the list panned up and down during a drag). The native
+    // grip stops its press from reaching the list (GSlider.__gripTouchBegin), but a press on the bar goes on to the list's
+    // ScrollPane (__barTouchBegin does not stop it), and the Delay Range hides its native grip, so every press there did.
+    // ScrollPane.__touchBegin and __touchMove return while _touchEffect is off; it comes back when the button is up.
+    private static bool? _scrollTouch;
+    private static void HoldScroll()
+    {
+        if (_scrollTouch != null || _settingsScroll == null) return;
+        _scrollTouch = _settingsScroll.Field<bool>("_touchEffect");
+        _settingsScroll.SetField("_touchEffect", false);
+    }
+
+    private static void ReleaseScroll()
+    {
+        var touch = _scrollTouch ?? true;
+        _scrollTouch = null;
+        try { _settingsScroll?.SetField("_touchEffect", touch); }
+        catch (Exception ex) { Plugin.Diagnostics.Error("SettingsScrollHold", ex); }
+    }
+
     private static void SetSliderValue(string action, int percent)
     {
         SliderEntry(action).Value = MenuLayout.SliderStored(action, percent);
@@ -582,8 +619,13 @@ internal static partial class ModUi
             // Then load the saved setting at once: the poll below reads the slider back into the setting, so a slider
             // still at -1 would save the minimum (1.5.3-dev.15 to dev.17 reset every slider that way).
             slider.Set("value", -1d);
-            slider.Set("value", (double)(SliderValue(action) - min));
-            AddDefaultMark(slider, action, min, max);
+            // The Delay Range keeps its bar whole and places the span and its two grips itself (ModUi.ThanksRange).
+            if (action == RangeAction) { slider.Set("value", (double)(max - min)); SetupRange(slider); }
+            else
+            {
+                slider.Set("value", (double)(SliderValue(action) - min));
+                AddDefaultMark(slider, action, min, max);
+            }
             Sliders[action] = slider;
             Controls[slider.Pointer] = (slider, action);
             Place(slider, action);
@@ -594,7 +636,13 @@ internal static partial class ModUi
                 Plugin.Diagnostics.State("settingsSliders.ms", FormattableString.Invariant($"total={_sliderMs:F1}; count={_sliderCount}"));
             return; // Read user input back only from the next frame, after Refresh has applied visibility and state.
         }
-        if (!slider.Get<bool>("visible")) { if (_dragSlider == slider.Pointer) _dragSlider = IntPtr.Zero; return; }
+        if (!slider.Get<bool>("visible"))
+        {
+            if (_dragSlider == slider.Pointer) _dragSlider = IntPtr.Zero;
+            if (action == RangeAction) _rangeCapsule?.Set("visible", false);
+            return;
+        }
+        if (action == RangeAction) { TickRange(slider); return; }
         DragSlider(slider, action, min, max - min);
         NudgeSlider(slider, max - min);
         var value = min + (int)Math.Round(Math.Clamp(slider.Get<double>("value"), 0, max - min)); // 1% steps
@@ -619,6 +667,7 @@ internal static partial class ModUi
             {
                 // FairyGUI handles the press in its LateUpdate, after this; read the start value next frame.
                 _dragSlider = slider.Pointer; _dragX = TouchX(); _dragStart = double.NaN;
+                HoldScroll();
             }
             return;
         }
@@ -672,6 +721,7 @@ internal static partial class ModUi
     {
         if (_modal != null && !_modal.Get<bool>("isDisposed")) return;
         Controls.Clear(); Labels.Clear(); ToggleBackgrounds.Clear(); SectionHeaders.Clear(); Trays.Clear(); SettingRows.Clear(); Titles.Clear(); Inline.Clear();
+        _issueFace = null;
         ResetSearchState();
         _savedText = ""; _layout = null;
         TraceSettingsOpen(DiagnosticPhase.SettingsModal);
@@ -689,16 +739,18 @@ internal static partial class ModUi
         frame.Set("touchable", false);
         GrowFrame(frame, MenuLayout.Height);
         var heading = frame.Call("GetChild", "title")!;
-        heading.Set("text", ModText.Text("모드 설정"));
+        heading.Set("text", ModText.Text(AprilFools.Active ? "WorseAstralParty 설정" : "모드 설정"));
         GameUi.StyleText(heading, 42);
         foreach (var name in new[] { "closeButton", "btn_Sure", "btn_Sure_Only", "btn_Cancel" })
             frame.Call("GetChild", name)?.Set("visible", false);
 
         TraceSettingsOpen(DiagnosticPhase.SettingsHelp);
         var helpArea = NativeUi.Component(_sheet, 360, MenuLayout.HelpHeight);
-        helpArea.Call("SetXY", 45f, MenuLayout.HelpY);
+        helpArea.Call("SetXY", MenuLayout.HelpX, MenuLayout.HelpY);
         helpArea.Set("touchable", false);
-        _ = new NativeUi.Surface(helpArea, 360, MenuLayout.HelpHeight, fixedOpacity: true);
+        // April Fools: the box and the title as drawn in Paint (AprilFools).
+        if (!AprilFools.DrawBox(helpArea, "HelpBox", AprilFoolsImage.HelpBox, 360, MenuLayout.HelpHeight)) _ = new NativeUi.Surface(helpArea, 360, MenuLayout.HelpHeight, fixedOpacity: true);
+        AprilFools.DrawTitle(frame, heading);
         Labels["HelpTitle"] = NativeUi.Label(helpArea, "", 18, 14, 324, 40, 27);
         Labels["HelpTitle"].Set("singleLine", true);
         Labels["HelpTitle"].Set("autoSize", 3);
@@ -729,12 +781,21 @@ internal static partial class ModUi
         Labels["HelpBody"].Set("UBBEnabled", false); // Verified native property; mod-owned GTextField, never rich text.
         Labels["HelpBody"].Set("autoSize", 2); // Fixed width, wrapped auto-height.
         GameUi.StyleText(Labels["HelpBody"], 22, align: 0);
+        try { CreateRangeHelp(helpArea); }
+        catch (Exception ex) { DropRangeHelp(ex); }
+        try { CreatePictureHelp(helpArea); }
+        catch (Exception ex) { DropPictureHelp(ex); }
+        _aprilDoodle = AprilFools.HelpDoodle(helpArea, 360, MenuLayout.HelpHeight);
         _helpAction = null;
         SetHelp("");
         TraceSettingsOpen(DiagnosticPhase.SettingsTabs);
-        var features = Button("Features", "Button_ReturnRounded", ModText.Text("모드 기능"), 55, MenuLayout.TabY, 340);
+        var features = Button("Features", "Button_ReturnRounded", ModText.Text("모드 기능"), MenuLayout.TabX, MenuLayout.TabY, 340);
         var generalY = MenuLayout.NextTabY(MenuLayout.TabY, features.Get<float>("height") * features.Get<float>("scaleY"));
-        Button("General", "Button_ReturnRounded", ModText.Text("일반 설정"), 55, generalY, 340);
+        var general = Button("General", "Button_ReturnRounded", ModText.Text("일반 설정"), MenuLayout.TabX, generalY, 340);
+        // The game's TMP atlases have no "&", so this title says "/" in English (the list row keeps its "&").
+        var issue = ModText.Korean ? "버그 제보 및 기능 요청" : "Bug Report / Feature Request";
+        StyleIssueButton(Button("IssueButton", "Button_ReturnRounded", issue, MenuLayout.TabX,
+            MenuLayout.NextTabY(generalY, general.Get<float>("height") * general.Get<float>("scaleY")), 340), issue);
         CreateSearch();
         // Reuse a private native scroll-list clone: wheel, clipping and hit testing
         // stay with FairyGUI. One content component preserves our existing two-tab layout.
@@ -762,6 +823,7 @@ internal static partial class ModUi
         _settingsView.Set("touchable", true);
         _settingsView.Set("opaque", true);
         _settingsScroll = _settingsView.Get("scrollPane")!;
+        _scrollTouch = null;
         _settingsScroll.Set("mouseWheelEnabled", true);
         _settingsScroll.Set("bouncebackEffect", false);
         _settingsScroll.Set("scrollStep", 48f);
@@ -808,85 +870,87 @@ internal static partial class ModUi
             Labels[action].Set("autoSize", 3);
             Labels[action].Call("SetSize", MenuLayout.SliderLabelWidth(action), 35f);
             // One line, shrinking instead of wrapping the % sign; "150%" is the widest value.
-            Labels[action + "Value"] = NativeUi.Label(_sheet!, "", MenuLayout.SettingsX + MenuLayout.SliderValueX(action), 0, MenuLayout.SliderValueWidth, 35, size);
+            Labels[action + "Value"] = NativeUi.Label(_sheet!, "", MenuLayout.SettingsX + MenuLayout.SliderValueX(action), 0, MenuLayout.SliderValueWidth(action), 35, size);
             Labels[action + "Value"].Set("singleLine", true);
             Labels[action + "Value"].Set("autoSize", 3);
             GameUi.StyleText(Labels[action + "Value"], size, align: 2);
             Plain(Labels[action + "Value"]);
             Labels[action + "Value"].Set("verticalAlign", 1);
-            AddToggle(action, 440, MenuLayout.ToggleY(6)); // Shown only while the slider is unavailable.
+            AddToggle(action, MenuLayout.ToggleY(6)); // Shown only while the slider is unavailable.
             SliderBlocked[action] = Controls.Values.Last(control => control.Action == action).Button;
         }
-        AddToggle("Language", 440, 125);
-        AddToggle("Diagnostics", 440, 190);
-        AddToggle("MuteUnfocused", 440, 255);
-        AddToggle("InputAttention", 440, 320);
-        AddToggle("MatchFocus", 440, MenuLayout.ToggleY(4));
-        AddToggle("UpdateChannel", 440, MenuLayout.ToggleY(7));
-        AddToggle("Update", 440, MenuLayout.ToggleY(8));
-        AddToggle("UpdateDownload", 440, MenuLayout.ToggleY(9));
-        AddToggle("AutoUpdate", 440, MenuLayout.ToggleY(10));
-        AddToggle("UpdateAuth", 440, MenuLayout.ToggleY(11));
-        AddToggle("UpdateSignOut", 440, MenuLayout.ToggleY(12));
-        AddToggle("DiagnosticsCollect", 440, MenuLayout.ToggleY(13));
-        AddToggle("SuppressNotices", 440, MenuLayout.ToggleY(14));
-        AddToggle("UpdateNotifications", 440, MenuLayout.ToggleY(15));
-        AddToggle("SettingsAutoKeep", 440, MenuLayout.ToggleY(16));
-        AddToggle("SettingsSave", 440, MenuLayout.ToggleY(17));
-        AddToggle("SettingsLoad", 440, MenuLayout.ToggleY(18));
-        AddToggle("SettingsReset", 440, MenuLayout.ToggleY(19));
-        AddToggle("InputAttentionSound", 440, MenuLayout.ToggleY(20));
-        AddToggle("WindowRatio", 440, MenuLayout.ToggleY(21));
-        AddToggle("WindowSize", 440, MenuLayout.ToggleY(22));
-        AddToggle("ActionAdvice", 440, MenuLayout.ToggleY(0));
-        AddToggle("AdviceDetails", 440, MenuLayout.ToggleY(1));
-        AddToggle("KoDiceTarget", 440, MenuLayout.ToggleY(2));
-        AddToggle("PingDetails", 440, MenuLayout.ToggleY(3));
-        AddToggle("BattleStatus", 440, MenuLayout.ToggleY(4));
-        AddToggle("ShushuShield", 440, MenuLayout.ToggleY(5));
-        AddToggle("PlayerIndicators", 440, MenuLayout.ToggleY(6));
-        AddToggle("NameStyle", 440, MenuLayout.ToggleY(7));
-        AddToggle("GroupHand", 440, MenuLayout.ToggleY(8));
-        AddToggle("FieldZoom", 440, MenuLayout.ToggleY(9));
-        AddToggle("ShushuDefendLock", 440, MenuLayout.ToggleY(10));
-        AddToggle("AutoThanks", 440, MenuLayout.ToggleY(11));
-        AddToggle("CharacterRoles", 440, MenuLayout.ToggleY(12));
-        AddToggle("PrepSkillInfo", 440, MenuLayout.ToggleY(13));
-        AddToggle("IndicatorFade", 440, MenuLayout.ToggleY(14));
-        AddToggle("IndicatorDisplay", 440, MenuLayout.ToggleY(15));
-        AddToggle("CounterSound", 440, MenuLayout.ToggleY(16));
-        AddToggle("CounterAnimation", 440, MenuLayout.ToggleY(17));
-        AddToggle("PingFocus", 440, MenuLayout.ToggleY(18));
-        AddToggle("FinalDamage", 440, MenuLayout.ToggleY(19));
-        AddToggle("DicePin", 440, MenuLayout.ToggleY(20));
-        AddToggle("EncounterAdvice", 440, MenuLayout.ToggleY(21));
-        AddToggle("DefenseAdvice", 440, MenuLayout.ToggleY(22));
-        AddToggle("CardAdvice", 440, MenuLayout.ToggleY(23));
-        AddToggle("ShootingStarShow", 440, MenuLayout.ToggleY(24));
-        AddToggle("KoCardHover", 440, MenuLayout.ToggleY(25));
-        AddToggle("KoSpectator", 440, MenuLayout.ToggleY(26));
-        AddToggle("StatusHand", 440, MenuLayout.ToggleY(27));
-        AddToggle("StatusEffects", 440, MenuLayout.ToggleY(28));
-        AddToggle("CounterIcons", 440, MenuLayout.ToggleY(29));
-        AddToggle("ShushuMaster", 440, MenuLayout.ToggleY(30));
-        AddToggle("PlayerTab", 440, MenuLayout.ToggleY(31));
-        AddToggle("PlayerTabHand", 440, MenuLayout.ToggleY(32));
-        AddToggle("PlayerTabRole", 440, MenuLayout.ToggleY(33));
-        AddToggle("PlayerTabSkill", 440, MenuLayout.ToggleY(34));
-        AddToggle("OldReplays", 440, MenuLayout.ToggleY(35));
-        AddToggle("WalkDirection", 440, MenuLayout.ToggleY(36));
-        AddToggle("SendAllLikes", 440, MenuLayout.ToggleY(37));
-        AddToggle("PickBuyAll", 440, MenuLayout.ToggleY(38));
-        AddToggle("ReceivedLikes", 440, MenuLayout.ToggleY(39));
-        AddToggle("FightPip", 440, MenuLayout.ToggleY(40));
-        AddToggle("FightPipStart", 440, MenuLayout.ToggleY(41));
-        AddToggle("ReplaySaveLimit", 440, MenuLayout.ToggleY(42));
-        AddToggle("AutoThanksDelay", 440, MenuLayout.ToggleY(43));
-        AddToggle("IndicatorDetails", 440, MenuLayout.ToggleY(44));
-        AddToggle("KoShownTarget", 440, MenuLayout.ToggleY(45));
-        AddToggle("BotMarker", 440, MenuLayout.ToggleY(46));
-        AddToggle("RoomCopy", 440, MenuLayout.ToggleY(47));
-        AddToggle("RememberRoom", 440, MenuLayout.ToggleY(48));
+        AddToggle("Language", 125);
+        AddToggle("Diagnostics", 190);
+        AddToggle("MuteUnfocused", 255);
+        AddToggle("InputAttention", 320);
+        AddToggle("MatchFocus", MenuLayout.ToggleY(4));
+        AddToggle("UpdateChannel", MenuLayout.ToggleY(7));
+        AddToggle("Update", MenuLayout.ToggleY(8));
+        AddToggle("UpdateDownload", MenuLayout.ToggleY(9));
+        AddToggle("AutoUpdate", MenuLayout.ToggleY(10));
+        AddToggle("UpdateAuth", MenuLayout.ToggleY(11));
+        AddToggle("UpdateSignOut", MenuLayout.ToggleY(12));
+        AddToggle("DiagnosticsCollect", MenuLayout.ToggleY(13));
+        AddToggle("SuppressNotices", MenuLayout.ToggleY(14));
+        AddToggle("UpdateNotifications", MenuLayout.ToggleY(15));
+        AddToggle("SettingsAutoKeep", MenuLayout.ToggleY(16));
+        AddToggle("SettingsSave", MenuLayout.ToggleY(17));
+        AddToggle("SettingsLoad", MenuLayout.ToggleY(18));
+        AddToggle("SettingsReset", MenuLayout.ToggleY(19));
+        AddToggle("InputAttentionSound", MenuLayout.ToggleY(20));
+        AddToggle("WindowRatio", MenuLayout.ToggleY(21));
+        AddToggle("WindowSize", MenuLayout.ToggleY(22));
+        AddToggle("ActionAdvice", MenuLayout.ToggleY(0));
+        AddToggle("AdviceDetails", MenuLayout.ToggleY(1));
+        AddToggle("KoDiceTarget", MenuLayout.ToggleY(2));
+        AddToggle("PingDetails", MenuLayout.ToggleY(3));
+        AddToggle("BattleStatus", MenuLayout.ToggleY(4));
+        AddToggle("ShushuShield", MenuLayout.ToggleY(5));
+        AddToggle("PlayerIndicators", MenuLayout.ToggleY(6));
+        AddToggle("NameStyle", MenuLayout.ToggleY(7));
+        AddToggle("GroupHand", MenuLayout.ToggleY(8));
+        AddToggle("FieldZoom", MenuLayout.ToggleY(9));
+        AddToggle("ShushuDefendLock", MenuLayout.ToggleY(10));
+        AddToggle("AutoThanks", MenuLayout.ToggleY(11));
+        AddToggle("CharacterRoles", MenuLayout.ToggleY(12));
+        AddToggle("PrepSkillInfo", MenuLayout.ToggleY(13));
+        AddToggle("IndicatorFade", MenuLayout.ToggleY(14));
+        AddToggle("IndicatorDisplay", MenuLayout.ToggleY(15));
+        AddToggle("CounterSound", MenuLayout.ToggleY(16));
+        AddToggle("CounterAnimation", MenuLayout.ToggleY(17));
+        AddToggle("PingFocus", MenuLayout.ToggleY(18));
+        AddToggle("FinalDamage", MenuLayout.ToggleY(19));
+        AddToggle("DicePin", MenuLayout.ToggleY(20));
+        AddToggle("EncounterAdvice", MenuLayout.ToggleY(21));
+        AddToggle("DefenseAdvice", MenuLayout.ToggleY(22));
+        AddToggle("CardAdvice", MenuLayout.ToggleY(23));
+        AddToggle("ShootingStarShow", MenuLayout.ToggleY(24));
+        AddToggle("KoCardHover", MenuLayout.ToggleY(25));
+        AddToggle("KoSpectator", MenuLayout.ToggleY(26));
+        AddToggle("StatusHand", MenuLayout.ToggleY(27));
+        AddToggle("StatusEffects", MenuLayout.ToggleY(28));
+        AddToggle("CounterIcons", MenuLayout.ToggleY(29));
+        AddToggle("ShushuMaster", MenuLayout.ToggleY(30));
+        AddToggle("PlayerTab", MenuLayout.ToggleY(31));
+        AddToggle("PlayerTabHand", MenuLayout.ToggleY(32));
+        AddToggle("PlayerTabRole", MenuLayout.ToggleY(33));
+        AddToggle("PlayerTabSkill", MenuLayout.ToggleY(34));
+        AddToggle("OldReplays", MenuLayout.ToggleY(35));
+        AddToggle("WalkDirection", MenuLayout.ToggleY(36));
+        AddToggle("SendAllLikes", MenuLayout.ToggleY(37));
+        AddToggle("PickBuyAll", MenuLayout.ToggleY(38));
+        AddToggle("ReceivedLikes", MenuLayout.ToggleY(39));
+        AddToggle("FightPip", MenuLayout.ToggleY(40));
+        AddToggle("FightPipStart", MenuLayout.ToggleY(41));
+        AddToggle("ReplaySaveLimit", MenuLayout.ToggleY(42));
+        AddToggle("AutoThanksDelay", MenuLayout.ToggleY(43));
+        AddToggle("IndicatorDetails", MenuLayout.ToggleY(44));
+        AddToggle("KoShownTarget", MenuLayout.ToggleY(45));
+        AddToggle("BotMarker", MenuLayout.ToggleY(46));
+        AddToggle("RoomCopy", MenuLayout.ToggleY(47));
+        AddToggle("RememberRoom", MenuLayout.ToggleY(48));
+        AddToggle("FightPipOwnStart", MenuLayout.ToggleY(49));
+        AddToggle("IssueReport", MenuLayout.ToggleY(50));
         TraceSettingsOpen(DiagnosticPhase.SettingsReparent);
         foreach (var (button, action) in Controls.Values)
             if (!MenuLayout.FixedControl(action)) MoveIntoSettings(button, MenuLayout.SettingY(action) + MenuLayout.ChildOffsetY(action));
@@ -956,8 +1020,8 @@ internal static partial class ModUi
         CreateSections();
         PlaceRows();
         TraceSettingsOpen(DiagnosticPhase.SettingsFooter);
-        Button("Close", "Button_ReturnRounded", ModText.Text("돌아가기"), 410, MenuLayout.FooterY, 235);
-        Labels["Saved"] = NativeUi.Label(_sheet, "", 675, MenuLayout.FooterY + 7, 315, 30, 18);
+        Button("Close", "Button_ReturnRounded", ModText.Text("돌아가기"), MenuLayout.CloseX, MenuLayout.FooterY, 235);
+        Labels["Saved"] = NativeUi.Label(_sheet, "", MenuLayout.FooterTextX, MenuLayout.FooterY + 7, 315, 30, 18);
         Labels["Saved"].Set("autoSize", 3);
         Labels["Saved"].Set("singleLine", true);
         TraceSettingsOpen(DiagnosticPhase.SettingsRefresh);
@@ -1194,12 +1258,14 @@ internal static partial class ModUi
         _scrollDragging = _scrollPending = false; _pressTick = -1;
     }
 
-    private static void AddToggle(string action, float x, float y)
+    private static void AddToggle(string action, float y)
     {
         TraceSettingsOpen(DiagnosticPhase.SettingsControls, action);
         var width = MenuLayout.ToggleWidth(action);
         var height = MenuLayout.ToggleHeightFor(action);
-        x += MenuLayout.Indent(action);
+        // Made on the sheet and moved into the list by MoveIntoSettings, which subtracts SettingsX, so the switch lands at
+        // RowX like its row shapes. A fixed 440 here left every label behind when the list moved (2026.12.4-dev.21).
+        var x = MenuLayout.SettingsX + MenuLayout.RowX + MenuLayout.Indent(action);
         var toggle = Button(action, "Button_Switch_1", "", x, y, width);
         // Common-mode buttons never remain in the selected/down scaling state.
         // Modify only these new mod-owned instances, not the game's controls.
@@ -1228,6 +1294,7 @@ internal static partial class ModUi
         if (MenuLayout.IsDropdown(action)) Labels["Arrow." + action] = Chevron(toggle, width - 38, height / 2);
         if (action == "Update") AddUpdateParts(row, width, height);
         foreach (var (owner, inline) in MenuLayout.InlineButtons) if (owner == action) AddInline(toggle, action, inline, width, height);
+        if (action == "IssueReport") AddGitHubMark(toggle, width, height);
     }
 
     // A round white button with a black ring and a folder, InlineGap left of the row's switch, inside the row so it moves,
@@ -1245,6 +1312,82 @@ internal static partial class ModUi
         SmoothShape.Create(button, left, top, w * .42f, body - top + 1f, Color.white, 1.5f, 1.5f, 0f, 0f, 2f, Color.black);
         SmoothShape.Create(button, left, body, w, top + h - body, Color.white, 2f, 2f, 2f, 2f, 2f, Color.black);
         Inline[button.Pointer] = (button, fill, action);
+    }
+
+    // The issue tracker the Issue Report row opens (user-requested 2026-12-13); issues live in the public repository only.
+    private static readonly string IssuePage = "https://github.com/" + BetterAstralParty.Updating.ReleaseFeedPolicy.StableRepository + "/issues";
+    // The GitHub mark (Octicons mark-github in its 16-unit box, flattened and simplified to 136 points with
+    // artifacts/cc/issue-link-drafts) where a switch would sit, over a white disc so the cat shows white (draft 가,
+    // user-chosen 2026-12-13). It takes no pointer: the whole row opens the page.
+    private const string GitHubMarkPoints = "8,0 5.87,0.29 3.96,1.09 2.34,2.34 1.09,3.96 0.29,5.87 0,8 0.18,9.72 0.71,11.31 1.54,12.73 2.64,13.94 3.96,14.91 5.47,15.59 5.65,15.60 5.79,15.57 5.89,15.51 5.97,15.42 6.01,15.32 6.02,15.21 6.01,13.72 5.12,13.81 4.45,13.74 3.97,13.56 3.64,13.31 3.44,13.03 3.14,12.43 2.84,11.98 2.67,11.78 2.22,11.45 2.14,11.33 2.13,11.23 2.24,11.15 2.49,11.12 2.79,11.16 3.06,11.27 3.29,11.44 3.47,11.62 4.11,12.42 4.54,12.70 4.98,12.80 5.40,12.79 5.77,12.71 6.05,12.60 6.10,12.35 6.16,12.14 6.25,11.95 6.34,11.78 6.56,11.53 5.67,11.38 4.83,11.10 4.07,10.63 3.47,9.92 3.07,8.92 2.92,7.58 2.95,7.16 3.02,6.76 3.14,6.39 3.30,6.04 3.50,5.72 3.74,5.43 3.63,5.04 3.58,4.71 3.59,4.30 3.66,3.84 3.82,3.31 4.05,3.29 4.35,3.33 4.77,3.46 5.33,3.71 6.02,4.13 6.34,4.05 7.01,3.93 7.34,3.89 8.02,3.86 8.70,3.89 9.03,3.93 9.70,4.05 10.02,4.13 10.71,3.71 11.27,3.46 11.69,3.33 11.99,3.29 12.22,3.31 12.38,3.84 12.45,4.30 12.46,4.71 12.41,5.04 12.30,5.43 12.54,5.72 12.74,6.04 12.90,6.38 13.02,6.76 13.09,7.15 13.12,7.58 12.97,8.92 12.57,9.92 11.96,10.63 11.21,11.10 10.36,11.38 9.47,11.53 9.61,11.67 9.74,11.86 9.85,12.08 9.93,12.35 9.99,12.66 10.01,13.01 10,15.21 10.01,15.32 10.05,15.42 10.12,15.51 10.23,15.57 10.37,15.60 10.55,15.59 11.07,15.39 11.57,15.16 12.06,14.90 12.53,14.60 12.97,14.27 13.39,13.91 13.79,13.52 14.16,13.11 14.50,12.67 14.80,12.21 15.08,11.73 15.32,11.23 15.52,10.72 15.69,10.19 15.83,9.65 15.92,9.10 15.98,8.55 16,8 15.71,5.87 14.91,3.96 13.66,2.34 12.04,1.09 10.13,0.29";
+    private static void AddGitHubMark(RuntimeObject row, float width, float height)
+    {
+        var mark = NativeUi.Component(row, InlineSize, InlineSize);
+        mark.Call("SetXY", width - MenuLayout.TrackInset("IssueReport") - InlineSize, (height - InlineSize) / 2);
+        mark.Set("touchable", false);
+        const float disc = InlineSize - 3f;
+        SmoothShape.Create(mark, 1.5f, 1.5f, disc, disc, Color.white, disc / 2, disc / 2, disc / 2, disc / 2);
+        GitHubMark(mark, InlineSize, Color.black);
+    }
+
+    // The mark's circle in the colour given; the cat is a hole that shows what lies under it. Null when Smooth Shapes failed.
+    private static RuntimeObject? GitHubMark(RuntimeObject parent, float size, Color color)
+    {
+        // 2 mask pixels of margin round the 60-pixel mark, so its antialiased edge stays inside the 64-pixel mask.
+        const int mask = 64;
+        var points = GitHubMarkPoints.Split(' ').Select(point => point.Split(','))
+            .Select(xy => (2f + float.Parse(xy[0], System.Globalization.CultureInfo.InvariantCulture) * 3.75f,
+                2f + float.Parse(xy[1], System.Globalization.CultureInfo.InvariantCulture) * 3.75f)).ToArray();
+        var image = SmoothShape.MaskImage("github.mark", mask, () => ShapeRaster.Polygon(mask, points, 0f));
+        if (image == null) return null;
+        parent.Call("AddChild", image);
+        image.Call("SetSize", size, size);
+        image.Set("color", color);
+        return image;
+    }
+
+    // 버그 제보 및 기능 요청 under the tabs (user-chosen 2026-12-14, draft r3-2 in artifacts/cc/issue-link-drafts): the tab
+    // button in black and yellow. The native art stays for its soft shadow, multiplied to black, since under the pointer
+    // the game swaps in its green art, whose edge showed olive round the face at 0.2 grey (dev.18); a mod face over the
+    // body, a yellow ring inside, the title in yellow and the yellow mark left of it.
+    private static readonly Color IssueFace = new(30f / 255, 30f / 255, 32f / 255), IssueFaceHover = new(62f / 255, 62f / 255, 66f / 255);
+    private static readonly Color IssueYellow = new(1f, 204f / 255, 0f);
+    private static RuntimeObject? _issueFace;
+
+    private static void StyleIssueButton(RuntimeObject button, string text)
+    {
+        for (var i = 0; i < button.Get<int>("numChildren"); i++)
+        {
+            var child = button.Call("GetChildAt", i)!;
+            if (child.TypeName == "GImage") child.Set("color", Color.black);
+        }
+        var title = button.Call("GetChild", "title")!;
+        // The face lies on the art's body, 7-283 x 8.5-84.5 of the 298 x 102 button with corner 23 (measured in game
+        // 2026-12-14 from the tabs' 137-pixel step; dev.18 and dev.19 put it 4 lower, so the black art showed above it and
+        // the face hung below). The art's shadow is neutral black at about 0.23, so multiplying the art to black keeps it.
+        const float faceY = 8.5f, faceHeight = 76f, glyphDrop = 1.3f;
+        var face = NativeUi.Component(button, button.Get<float>("width"), button.Get<float>("height"));
+        face.Set("touchable", false);
+        _issueFace = SmoothShape.Create(face, 7f, faceY, 276f, faceHeight, IssueFace, 23f, 23f, 23f, 23f);
+        SmoothShape.Create(face, 11.5f, faceY + 4.5f, 267f, faceHeight - 9f, Color.clear, 18.5f, 18.5f, 18.5f, 18.5f, 2.7f, IssueYellow);
+        button.Call("SetChildIndex", face, button.Call("GetChildIndex", title)!.Value<int>());
+        Title(button, text, 22);
+        title.Set("color", IssueYellow);
+        // The mark and the name are centred together on the body: the name's box gives up the mark's room on its left.
+        // In the button's own units, from its top-left: a title placed by its pivot (pivotAsAnchor) starts that much left and
+        // up. LocalToGlobal and GlobalToLocal measure from the pivot of such an object, which put both off in dev.18.
+        const float mark = 25f, gap = 6f;
+        var anchored = title.Get<bool>("pivotAsAnchor");
+        float Left() => title.Get<float>("x") - (anchored ? title.Get<float>("pivotX") * title.Get<float>("width") : 0f);
+        float Top() => title.Get<float>("y") - (anchored ? title.Get<float>("pivotY") * title.Get<float>("height") : 0f);
+        title.Call("SetSize", title.Get<float>("width") - mark - gap, title.Get<float>("height"));
+        var width = title.Get<float>("width");
+        // Both on the face's centre; the font's glyphs sit glyphDrop below the title box's centre (measured in game).
+        const float centreY = faceY + faceHeight / 2;
+        title.Set("x", title.Get<float>("x") + 145f + (mark + gap) / 2 - (Left() + width / 2));
+        title.Set("y", title.Get<float>("y") + centreY - glyphDrop - (Top() + title.Get<float>("height") / 2));
+        var drawn = Math.Min(width, title.Get<float>("textWidth"));
+        GitHubMark(face, mark, IssueYellow)?.Call("SetXY", Left() + (width - drawn) / 2 - gap - mark, centreY - mark / 2);
     }
 
     private static string ActionOf(IntPtr pointer) => Inline.TryGetValue(pointer, out var inline) ? inline.Action : Controls[pointer].Action;
@@ -1419,6 +1562,7 @@ internal static partial class ModUi
         {
             if (Controls.TryGetValue(_hovered, out var old)) NativeUi.Play(old.Button, "Switchout");
             if (hit != null && !Inline.ContainsKey(current)) NativeUi.Play(hit, "Switchin");
+            if (_issueFace != null) SmoothShape.Fill(_issueFace, hit != null && ActionOf(current) == "IssueButton" ? IssueFaceHover : IssueFace);
             foreach (var (pointer, inline) in Inline) SmoothShape.Fill(inline.Fill, pointer == current ? ChildOn : Color.white);
             _hovered = current;
             SetHelp(hit == null ? "" : ActionOf(current));
@@ -1577,7 +1721,7 @@ internal static partial class ModUi
         "WalkDirection" => MenuLayout.WalkDirectionMode(Plugin.WalkDirection.Value) != "Off",
         "FieldZoom" => Plugin.FieldZoom.Value,
         "NameStyle" => true, // Name or Title, an equal choice: never drawn as OFF.
-        "FightPipStart" or "KoShownTarget" => true, // Equal choices, never drawn as OFF.
+        "FightPipStart" or "FightPipOwnStart" or "KoShownTarget" => true, // Equal choices, never drawn as OFF.
         "Diagnostics" => Plugin.DiagnosticLogging.Value,
         "MuteUnfocused" => Plugin.MuteUnfocused.Value,
         "InputAttentionSound" => Plugin.InputAttentionSound.Value,
@@ -1595,12 +1739,14 @@ internal static partial class ModUi
         if (_helpAction == action && _helpOption == option) return;
         _helpAction = action;
         _helpOption = option;
+        _aprilDoodle?.Set("visible", action.Length == 0 && option == null); // Under the default text only, never over a description.
         var (title, body) = MenuLayout.Help(action);
         var mode = action switch
         {
             "Language" => ModText.Mode,
             "NameStyle" => NamesMode,
             "FightPipStart" => StartMode,
+            "FightPipOwnStart" => OwnStartMode,
             "WalkDirection" => MenuLayout.WalkDirectionMode(Plugin.WalkDirection.Value),
             "IndicatorDisplay" => MenuLayout.IndicatorDisplayMode(Plugin.IndicatorDisplay.Value),
             "InputAttention" => InputAttentionState.Normalize(Plugin.InputAttention.Value),
@@ -1625,6 +1771,8 @@ internal static partial class ModUi
         Labels["HelpBody"].Set("text", action is "UpdateAuth" or "UpdateSignOut" ? ModText.SessionDetails(Plugin.UpdateSession?.Status ?? ReleaseSessionStatus.NotConfigured) : action == "UpdateCheck"
             ? ModText.UpdateDetails(Plugin.Updates.Result, Plugin.Version) : action is "UpdateGet" or "UpdateApply" or "UpdateCancel" or "UpdateSwitch"
                 ? ModText.AutomaticDetails(Plugin.Automatic.Status, Plugin.Automatic.RecoveryStage, Plugin.Automatic.Fault, Plugin.Updates.Channel, Plugin.Automatic.TransitionWaiting) : ModText.Text(body));
+        ShowRangeHelp(action == RangeAction && option == null && Compatibility.Reason(action) == null);
+        ShowPictureHelp(action, option);
         var label = Labels["HelpBody"];
         ModFont.Track(label); // Resolve fallback before measuring scrolling bounds.
         // textHeight forces native line layout once, rather than measuring every frame.
@@ -1737,6 +1885,7 @@ internal static partial class ModUi
             "Language" => ModText.Mode,
             "NameStyle" => NamesMode,
             "FightPipStart" => StartMode,
+            "FightPipOwnStart" => OwnStartMode,
             "KoShownTarget" => TargetMode,
             "GroupHand" => Plugin.GroupHand.Value ? "Click" : "Native",
             "WalkDirection" => MenuLayout.WalkDirectionMode(Plugin.WalkDirection.Value),
@@ -1813,6 +1962,7 @@ internal static partial class ModUi
             case "Language": Plugin.Language.Value = value; ModText.Select(value); break;
             case "NameStyle": Plugin.UseRealNames.Value = value == "Real"; break;
             case "FightPipStart": Plugin.FightPipStartFull.Value = value == "Full"; break; // FightPip takes it on its next frame.
+            case "FightPipOwnStart": Plugin.FightPipOwnStartFull.Value = value == "Full"; break;
             case "KoShownTarget": Plugin.KoBestCase.Value = value == "Best"; CardDiceUi.Clear(); break;
             case "GroupHand":
                 // HandLayoutUi restores native layout itself when it sees the switch, inside its own breaker.
@@ -1837,6 +1987,7 @@ internal static partial class ModUi
     // The saved switch (캐릭터 본명 표시) read as the Name Style dropdown's choice.
     private static string NamesMode => Plugin.UseRealNames.Value ? "Real" : "Title";
     private static string StartMode => Plugin.FightPipStartFull.Value ? "Full" : "Small";
+    private static string OwnStartMode => Plugin.FightPipOwnStartFull.Value ? "Full" : "Small";
     private static string TargetMode => Plugin.KoBestCase.Value ? "Best" : "Sure";
 
     private static void ApplyCore(string action)
@@ -1847,6 +1998,10 @@ internal static partial class ModUi
         {
             case "DiagnosticsOpen": DiagnosticActions.OpenFolder(); Refresh(); _helpAction = null; SetHelp(action); return;
             case "DiagnosticsCollect": DiagnosticActions.CreateBundle(); Refresh(); _helpAction = null; SetHelp(action); return;
+            case "IssueReport" or "IssueButton":
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(IssuePage) { UseShellExecute = true }); }
+                catch (Exception ex) { Plugin.Diagnostics.Write("issueReport open failed: " + ex.GetType().Name); }
+                return;
             case "Close": ClosePanel(); return;
             case "Features": _general = false; EndSearch(); _settingsScroll!.Call("ScrollTop", false); Refresh(); return;
             case "General": _general = true; EndSearch(); _settingsScroll!.Call("ScrollTop", false); Refresh(); return;
@@ -1984,7 +2139,7 @@ internal static partial class ModUi
                 try
                 {
                     slider.Set("visible", working);
-                    if (working && Math.Abs(slider.Get<double>("value") - (SliderValue(action) - min)) >= 0.5) slider.Set("value", (double)(SliderValue(action) - min));
+                    if (working && action != RangeAction && Math.Abs(slider.Get<double>("value") - (SliderValue(action) - min)) >= 0.5) slider.Set("value", (double)(SliderValue(action) - min));
                     slider.Set("grayed", !active);
                     slider.Set("touchable", active);
                 }
@@ -1999,7 +2154,7 @@ internal static partial class ModUi
                 Labels[key].Set("visible", working);
                 Labels[key].Set("alpha", active ? 1f : 0.5f);
             }
-            Labels[action + "Value"].Set("text", MenuLayout.Percent(SliderValue(action)));
+            Labels[action + "Value"].Set("text", action == RangeAction ? ModText.ThanksRangeValue(RangeTenths().Lo, RangeTenths().Hi) : MenuLayout.Percent(SliderValue(action)));
         }
         foreach (var (parts, action) in SliderBacks)
             foreach (var part in parts)
@@ -2025,9 +2180,9 @@ internal static partial class ModUi
             row.Layout = layout;
             float width = button.Get<float>("width"), height = button.Get<float>("height"), text = MenuLayout.TextX(action);
             var right = Labels.ContainsKey("Arrow." + action) ? 46f : 14f;
-            var value = layout.Item1 || layout.Item2 ? 0 : (width - text - right) * 0.5f;
+            var value = layout.Item1 || layout.Item2 || action == "IssueReport" ? 0 : (width - text - right) * 0.5f;
             var reserve = layout.Item1 ? MenuLayout.TrackSize(action).Width + MenuLayout.TrackInset(action) + 8 : layout.Item2 ? CapsuleWidth + 20 : right + value + 8;
-            if (MenuLayout.InlineButtons.Any(inline => inline.Row == action)) reserve += InlineSize + InlineGap;
+            if (MenuLayout.InlineButtons.Any(inline => inline.Row == action) || action == "IssueReport") reserve += InlineSize + InlineGap;
             var label = button.Call("GetChild", "title")!;
             label.Call("SetXY", text, pills != null ? 5f : 0f);
             label.Call("SetSize", width - text - reserve, pills != null ? 32f : height);
@@ -2233,6 +2388,11 @@ internal static partial class ModUi
                 RowText(button, action, ModText.Text(MenuLayout.Help(action).Title), state);
                 continue;
             }
+            if (action is "IssueReport")
+            {
+                RowText(button, action, ModText.Text(MenuLayout.Help(action).Title), "");
+                continue;
+            }
             if (action is "DiagnosticsCollect")
             {
                 var busy = action == "DiagnosticsCollect" && DiagnosticActions.Busy;
@@ -2306,6 +2466,7 @@ internal static partial class ModUi
                 if (action == "IndicatorDisplay") state = MenuLayout.OptionLabel(action, Plugin.IndicatorDisplay.Value);
                 if (action == "AutoUpdate") state = MenuLayout.OptionLabel(action, AutoUpdateMode());
                 if (action == "FightPipStart") state = MenuLayout.OptionLabel(action, StartMode);
+                if (action == "FightPipOwnStart") state = MenuLayout.OptionLabel(action, OwnStartMode);
                 if (action == "KoShownTarget") state = MenuLayout.OptionLabel(action, TargetMode);
                 if (blocked) state = "사용 불가";
                 // Gray only the switch and bar: OFF remains fully clickable and hoverable.

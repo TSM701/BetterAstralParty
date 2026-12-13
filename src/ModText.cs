@@ -185,7 +185,9 @@ internal static class ModText
         ["클릭한 묶음을 가로로 펼치고\n다른 곳을 클릭하면 접습니다."] = "Clicked groups expand sideways\nand fold when you click elsewhere.",
         ["슈슈 쉴드가 있는 전투 캐릭터에\n쉴드 효과를 그립니다."] = "Draws the shield effect on combat\ncharacters with a Shiyu-Shiyu Shield.",
         ["쉴드 효과를 그리지 않습니다."] = "Draws no shield effect.",
-        ["내가 쉴드를 가진 방어자이면\n방어 버튼과 방어 카드를 잠급니다."] = "Locks Defend and defense cards\nwhen you defend with a shield.",
+        ["내가 쉴드를 가진 방어자이면\n방어 버튼과 방어 카드를 잠급니다.\n누르면 그 전투만 풀립니다."] = "Locks Defend and defense cards\nwhen you defend with a shield.\nA click unlocks them for that fight.",
+        ["누르면 잠금 해제"] = "Click to unlock",
+        ["이번 전투만 잠금 해제"] = "Unlocked for this fight",
         ["방어 버튼과 카드를 잠그지 않습니다."] = "Leaves Defend and cards unlocked.",
         ["자동으로 보내지 않습니다."] = "Sends nothing automatically.",
         ["추천이 뜨면 바로 보냅니다."] = "Sends the suggestion\nas soon as it appears.",
@@ -241,7 +243,11 @@ internal static class ModText
         ["자동 업데이트 확인"] = "Automatic Update Checks",
         ["업데이트 알림 팝업"] = "Update Notification Popups",
         ["게임 기본 감사합니다 추천을\n추천마다 한 번 보냅니다."] = "Sends the game's Thanks suggestion\nonce each time it appears.",
-        ["자동 전송을 0.3~1.5초 사이에서\n무작위로 늦춥니다."] = "Delays each automatic send\nby a random 0.3-1.5 s.",
+        ["자동 전송을 지연 범위 안에서\n무작위로 늦춥니다."] = "Delays each automatic send\nby a random time\nin the Delay Range.",
+        ["지연 범위"] = "Delay Range",
+        ["감사 핑이 뜬 뒤 자동 전송까지\n기다리는 시간의 범위입니다."] = "How long the automatic send\nwaits after the Thanks ping.",
+        ["감사 핑 범위"] = "Thanks Ping",
+        ["자동 전송 범위"] = "Auto Send",
         ["좋아요 일괄 전송"] = "Send All Likes",
         ["게임 결과 화면"] = "Match results screen",
         ["확인 버튼 위의 버튼을 누르면\n다른 플레이어 모두에게 좋아요를 보냅니다."] = "Press the button above Confirm\nto send likes to every other player.",
@@ -300,6 +306,8 @@ internal static class ModText
         ["내 입력을 기다리면\nWindows 알림을 보냅니다."] = "Sends a Windows notification\nwhen your input is needed.",
         ["내 입력을 기다리면\n작업 표시줄 아이콘을 깜빡입니다."] = "Flashes the taskbar icon\nwhen your input is needed.",
         ["모드 설정"] = "Mod Settings",
+        ["WorseAstralParty 설정"] = "WorseAstralParty Settings",
+        ["만우절!"] = "April Fools!",
         ["피해량"] = "Damage",
         ["BetterAstralParty · 모드 설정 (F8)"] = "BetterAstralParty · Mod Settings (F8)",
         ["드래그해서 배경 위치 및 모드 설정 위치 조정"] = "Drag to move the background and Mod Settings",
@@ -358,11 +366,12 @@ internal static class ModText
         ["사용자 지정"] = "Custom",
         ["끄기"] = "Off",
         ["지금 할 수 있는 업데이트 작업을 실행합니다."] = "Runs the update action available now.",
-        ["새 버전을 자동으로 확인하거나 받지 않습니다."] = "Does not check for or download new versions automatically.",
-        ["새 버전을 주기적으로 확인합니다.\n받기와 적용은 자동으로 하지 않습니다."] = "Checks for new versions regularly.\nDoes not download or apply them automatically.",
-        ["새 버전을 확인하고 자동으로 받습니다.\n적용은 업데이트 버튼으로 합니다."] = "Checks for and downloads new versions.\nApply them with the Update button.",
+        ["새 버전을 자동으로\n확인하지 않습니다."] = "Never checks for\nnew versions by itself.",
+        ["새 버전을 주기적으로\n확인만 합니다."] = "Only checks for\nnew versions regularly.",
+        ["새 버전을 확인하고\n자동으로 받습니다."] = "Checks for new versions\nand downloads them.",
+        ["새 버전을 받아서\n바로 적용합니다."] = "Downloads new versions\nand applies them at once.",
         ["새 버전을 확인하고 받아서 바로 적용합니다.\n다음 실행부터 새 버전을 사용합니다."] = "Checks, downloads and applies new versions.\nThe new version runs from the next launch.",
-        ["단계에 없는 조합으로 저장되어 있습니다.\n단계를 고르면 그 단계로 바뀝니다."] = "Saved as a combination outside these steps.\nChoosing a step switches to it.",
+        ["단계에 없는 조합입니다.\n단계를 고르면 그 단계로 바뀝니다."] = "Not one of the steps.\nPick a step to switch to it.",
         ["전투·인카운트 선택 버튼"] = "Combat and encounter choice buttons",
         ["추천 아이콘에 마우스"] = "Hovering an advice icon",
         ["전투 화면 가운데"] = "Center of the combat screen",
@@ -401,16 +410,22 @@ internal static class ModText
         ["버전이 다른 리플레이는\n게임 기본처럼 재생하지 않습니다."] = "Replays from other versions stay\nunplayable, as in the base game.",
         ["전적 리플레이"] = "Match record replays",
         ["전투 PIP"] = "Fight PiP",
-        ["내가 구경만 하는 전투를\n작은 창으로 보여줍니다.\n끌어서 옮기고 모서리로 크기를 바꾸며\n누르면 전체 화면이 됩니다.\n전체 화면에서 Esc를 누르면\n작은 창으로 돌아갑니다."] = "Shows fights you only watch\nin a small window.\nDrag it to move it, drag a corner\nto size it, click it for full screen.\nIn full screen, Esc brings back\nthe small window.",
-        ["시작 화면"] = "Start View",
+        ["전투를 작은 창으로 보여줍니다.\n끌어서 옮기고 모서리로 크기를 바꾸며\n누르면 전체 화면이 됩니다.\n전체 화면에서 Esc를 누르면\n작은 창으로 돌아갑니다."] = "Shows fights in a small window.\nDrag it to move it, drag a corner\nto size it, click it for full screen.\nIn full screen, Esc brings back\nthe small window.",
+        ["관전 전투 시작 화면"] = "Watched Fight Start View",
+        ["내 전투 시작 화면"] = "My Fight Start View",
+        ["경기를 시작할 때 관전 전투를\n보여줄 화면입니다.\n경기 중 Esc나 클릭으로 바꾸면\n그 경기 동안 이어집니다."] = "The view each match starts\nshowing watched fights in.\nEsc or a click during a match\nchanges it for the rest of it.",
+        ["경기를 시작할 때 내가 공격하거나\n방어하는 전투를 보여줄 화면입니다.\n경기 중 Esc나 클릭으로 바꾸면\n그 경기 동안 이어집니다."] = "The view each match starts showing\nfights you attack or defend in.\nEsc or a click during a match\nchanges it for the rest of it.",
+        ["경기를 시작하면 내 전투를\n작은 창으로 보여줍니다."] = "Each match starts showing\nyour own fights in the small window.",
+        ["경기를 시작하면 내 전투를\n전체 화면으로 보여줍니다."] = "Each match starts showing\nyour own fights full screen.",
+        ["전투를 게임 기본처럼\n전체 화면으로 보여줍니다."] = "Shows fights full screen,\nas in the base game.",
+        ["전투 화면"] = "Fight screen",
+        ["내 전투"] = "Your fights",
         ["PIP 불투명도"] = "PiP Opacity",
         ["작은 창 안 전투 장면의 불투명도입니다.\n100%는 원래대로 보입니다."] = "Opacity of the fight inside\nthe small window.\n100% shows it as it is.",
         ["작은 창"] = "Small Window",
         ["전체 화면"] = "Full Screen",
         ["경기를 시작하면 관전 전투를\n작은 창으로 보여줍니다."] = "Each match starts showing\nwatched fights in the small window.",
         ["경기를 시작하면 관전 전투를\n전체 화면으로 보여줍니다."] = "Each match starts showing\nwatched fights full screen.",
-        ["경기를 시작할 때 관전 전투를\n보여줄 화면입니다."] = "The view each match starts\nshowing watched fights in.",
-        ["관전 전투를 게임 기본처럼\n전체 화면으로 보여줍니다."] = "Shows fights you watch full screen,\nas in the base game.",
         ["관전 전투"] = "Watched fights",
         ["전투 중계"] = "Live Fight",
         ["PIP 모드"] = "PiP Mode",
@@ -454,12 +469,14 @@ internal static class ModText
         ["진단 로그"] = "Diagnostic Log",
         ["진단 폴더 열기"] = "Open Diagnostics Folder",
         ["진단 ZIP 만들기"] = "Create Diagnostics ZIP",
+        ["버그 제보 및 기능 요청"] = "Bug Report & Feature Request",
         ["진단 ZIP 만드는 중"] = "Creating ZIP",
         ["진단 ZIP 생성됨"] = "ZIP Created",
         ["진단 ZIP 생성 실패"] = "ZIP Failed",
         ["진단 폴더 열기 실패"] = "Could Not Open Folder",
         ["진단 ZIP이 저장된 폴더를 엽니다."] = "Opens the folder containing diagnostics ZIPs.",
         ["진단 로그를 ZIP으로 모읍니다."] = "Collects diagnostic logs into a ZIP.",
+        ["버그 제보와 기능 요청을 받는\nGitHub 이슈 페이지를 엽니다."] = "Opens the GitHub Issues page\nfor bug reports and feature requests.",
         ["백그라운드 음소거"] = "Mute in Background",
         ["입력 대기 알림"] = "Input Alert",
         ["알림음"] = "Alert Sound",
@@ -525,7 +542,7 @@ internal static class ModText
         ["다른 사람 전투에서도\n조건을 보여줍니다."] = "Also shows the target\nin battles you spectate.",
         ["내 전투에서만 보여줍니다."] = "Shown only in your own battles.",
         ["표시할 조건"] = "Shown Target",
-        ["확정: 카드 보너스와 상관없이\nKO·생존하는 조건입니다.\n최선: 카드 보너스도\n잘 나와야 하는 조건입니다."] = "Guaranteed: works whatever the\ncard bonuses are.\nBest Case: also needs good\ncard bonuses.",
+        ["확정은 보너스와 상관없이 되고,\n최선은 보너스가 잘 나와야 됩니다."] = "Guaranteed: at any bonus.\nBest Case: with a good bonus.",
         ["확정 우선"] = "Guaranteed First",
         ["최선"] = "Best Case",
         ["항상 최선 조건을 보여줍니다."] = "Always shows the\nbest-case target.",
@@ -622,9 +639,33 @@ internal static class ModText
         "no field" => Korean ? "프레임 측정은 필드에서만 할 수 있습니다" : "The frame test runs on the field only",
         _ => (Korean ? "프레임 측정 중단: " : "Frame test stopped: ") + FrameTestReason(reason),
     };
+    // The development-only click measure's capsule (UiMeasure, Ctrl+Shift+F12).
+    internal static string UiMeasureMode(bool on) => on
+        ? Korean ? "UI 측정 모드 켜짐 · 클릭마다 화면도 저장합니다" : "UI measure mode on · each click also saves a screenshot"
+        : Korean ? "UI 측정 모드 꺼짐 · 클릭 수치만 저장합니다" : "UI measure mode off · clicks save numbers only";
     private static string FrameTestReason(string reason) => Korean
         ? reason switch { "fight" => "전투", "settings" => "모드 설정", "game settings" => "게임 설정", "unfocused" => "창 전환", "cancelled" => "다시 누름", "scene changed" => "장면 전환", "pvp" => "PvP", _ => reason }
         : reason switch { "fight" => "fight", "settings" => "mod settings", "game settings" => "game settings", "unfocused" => "window switched", "cancelled" => "pressed again", "scene changed" => "scene changed", "pvp" => "PvP", _ => reason };
+    // The Delay Range in tenths of a second: the row's value and the help box's body, which follow the grips.
+    internal static string ThanksRangeValue(int lo, int hi) => lo == hi ? Korean ? $"{Tenths(lo)}초" : $"{Tenths(lo)} s"
+        : Korean ? $"{Tenths(lo)}~{Tenths(hi)}초" : $"{Tenths(lo)}-{Tenths(hi)} s";
+    // Two lines that fit the help box's 324 at the game's size 22 (round 7, user-chosen 2026-12-13), above its time line.
+    internal static string ThanksRangeHelp(int lo, int hi) => hi == 0 ? Korean ? "감사 핑이 뜨면 바로 보냅니다." : "Sends as soon as\nthe Thanks ping appears."
+        : lo == hi ? Korean ? $"감사 핑이 뜬 뒤 {Tenths(lo)}초\n기다렸다가 보냅니다." : $"Sends {Tenths(lo)} s after\nthe Thanks ping."
+        : Korean ? $"감사 핑이 뜬 뒤 {Tenths(lo)}~{Tenths(hi)}초 사이\n무작위로 기다렸다 보냅니다." : $"Sends at a random {Tenths(lo)}-{Tenths(hi)} s\nafter the Thanks ping.";
+    // The time line's ends and the word between them; spelled here, not in the English table, which also replaces phrases.
+    internal static string ThanksRangeEnd(bool deadline) => deadline ? Korean ? "전송 마감" : "Deadline" : Korean ? "전송 가능" : "Can send";
+    internal static string ThanksRangeTime => Korean ? "시간" : "Time";
+    // The help pictures of Automatic Updates and Shown Target (round 8, 2026-12-13); short words stay out of the dictionary,
+    // whose phrases would also replace them inside other texts.
+    internal static string UpdateStep(int step) => step switch { 0 => Korean ? "확인" : "Check", 1 => Korean ? "받기" : "Download", _ => Korean ? "적용" : "Apply" };
+    internal static string UpdateStepBy(bool automatic) => automatic ? Korean ? "자동" : "Auto" : Korean ? "업데이트 버튼" : "Update button";
+    internal static string UpdateNextLaunch => Korean ? "다음 실행부터" : "From next launch";
+    internal static string KoExample => Korean ? "예: 방어 주사위 2 이하, 카드 보너스 +1~3" : "e.g. defense die 2 or less, bonus +1~3";
+    internal static string KoDieGroup(int group) => group switch { 0 => Korean ? "KO 안 됨" : "No KO", 1 => Korean ? "보너스 따라" : "By bonus", _ => Korean ? "항상 KO" : "Always KO" };
+    internal static string KoKindNote(bool best) => best ? Korean ? "보너스 +3이면 KO" : "KO at +3" : Korean ? "보너스 +1이어도 KO" : "KO even at +1";
+    internal static string ThanksRangeSecond(int second) => second is 0 or 5 ? Korean ? $"{second}초" : $"{second} s" : second.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static string Tenths(int tenths) => (tenths / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
     internal static string SearchEmpty(string query) => Korean ? $"‘{query}’에 맞는 설정이 없습니다" : $"No settings match ‘{query}’";
 
     internal static string Text(string text)
@@ -723,12 +764,13 @@ internal static class ModText
                 Korean ? "업데이트 설정에서 실패 또는 복구 상태를 확인하세요." : "Check Update Settings for failure or recovery status.",
             _ => Korean ? "업데이트 설정에서 자세한 내용을 확인하세요." : "Open Update Settings for details."
         };
-        // Display release text literally, never through translation or markup parsing.
+        // Release text is never translated or parsed as markup; only its Markdown marks are dropped.
+        var notes = ReleaseUpdates.DisplayNotes(ReleaseUpdates.PlainText(release.Notes, ReleaseUpdates.MaxNotes), Korean);
         return Text("현재 버전") + ": " + current + "\n" + Text("새 버전") + ": " + release.Version
             + "\n\n" + Text("현재 업데이트 상태") + ": " + status
             + (check == ReleaseUpdateStatus.Available ? "" : "\n" + UpdateStatus(check)) + "\n\n" + guidance
             + "\n\n" + Text("변경 사항") + ":\n"
-            + (release.Notes.Length == 0 ? Text("변경 사항 없음") : ReleaseUpdates.PlainText(release.Notes, ReleaseUpdates.MaxNotes));
+            + (notes.Length == 0 ? Text("변경 사항 없음") : notes);
     }
 
     // A lower or equal release on another channel is a switch target, not a new version.

@@ -6,7 +6,8 @@ namespace BetterAstralParty;
 internal static class AutoThanksUi
 {
     private const string Feature = "AutoThanks";
-    internal const float MinDelay = 0.3f, MaxDelay = 1.5f;
+    // The native recommendation lasts 5 s (UniTask.Delay(5000)); 0.2 s of it is left for the frame it is first seen and the send's frame.
+    internal const float MaxWait = 4.8f;
     private static (IntPtr Window, IntPtr Cts, int Id)? _episode, _pending;
     private static float _sendAt;
 
@@ -31,6 +32,15 @@ internal static class AutoThanksUi
                 || cts.Get<bool>("IsCancellationRequested")) return;
             var episode = (window.Pointer, cts.Pointer, cts.Field<int>("id"));
             if (_episode == episode) return;
+            // Random Delay (issue #20, a range since 2026-12-13): one wait per recommendation, drawn from the player's Delay Range
+            // and counted from the frame it is first seen, as the settings' time line shows; every check below runs again when
+            // it is up, and one answered, expired or replaced meanwhile is not sent.
+            if (_pending != episode)
+            {
+                _pending = episode;
+                var (lo, hi) = Range(Plugin.AutoThanksMinDelay.Value, Plugin.AutoThanksMaxDelay.Value);
+                _sendAt = Time.unscaledTime + Wait(System.Random.Shared, lo, hi);
+            }
             // Temporary UI locks must not reset the recommendation's once-only latch.
             // Native recommendations may coexist with other popups/modals; their own button/CTS/listener owns availability.
             if (ModUi.IsOpen || root.Get<bool>("modalWaiting")) return;
@@ -62,14 +72,7 @@ internal static class AutoThanksUi
             if (callback?.Field("<>4__this")?.Pointer != window.Pointer) return;
             // shortcut: native gratitude IDs are 50000..50002; re-audit if its recommendation producer changes.
             if (callback.Field<int>("chatId") is not (50000 or 50001 or 50002)) return;
-            // Random Delay (issue #20): one wait drawn per recommendation, then every check above again when it is up. The
-            // native recommendation lasts 5 s, so even the longest wait sends inside it.
-            if (Plugin.AutoThanksDelay.Value)
-            {
-                var now = Time.unscaledTime;
-                if (_pending != episode) { _pending = episode; _sendAt = now + HumanDelay(System.Random.Shared); }
-                if (now < _sendAt) return;
-            }
+            if (Plugin.AutoThanksDelay.Value && Time.unscaledTime < _sendAt) return;
             // Native Call's bool is not a send acknowledgement; never retry an uncertain dispatch.
             _episode = episode; _pending = null;
             click.Call("Call");
@@ -78,18 +81,17 @@ internal static class AutoThanksUi
         catch (Exception ex) { Compatibility.Block(Feature, ex); }
     }
 
-    // A person's reaction to a popup: log-normal around 0.75 s, nine in ten between about 0.42 and 1.33 s, drawn again
-    // outside 0.3-1.5 s so neither end piles up.
-    internal static float HumanDelay(System.Random random)
+    // The saved Delay Range in order, each end inside 0-4.8 s in 0.1 s steps, so a hand-edited file still sends inside the
+    // recommendation's 5 s; a value that is not a number falls back to its default.
+    internal static (float Lo, float Hi) Range(float min, float max)
     {
-        for (var i = 0; i < 8; i++)
-        {
-            var normal = Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
-            var delay = (float)(0.75 * Math.Exp(0.35 * normal));
-            if (delay is >= MinDelay and <= MaxDelay) return delay;
-        }
-        return 0.75f;
+        static float Fit(float value, float fallback) => MathF.Round(Math.Clamp(float.IsFinite(value) ? value : fallback, 0f, MaxWait) * 10f) / 10f;
+        float lo = Fit(min, 0.8f), hi = Fit(max, 3f);
+        return lo <= hi ? (lo, hi) : (hi, lo);
     }
+
+    // Anywhere in the range alike, as the settings show it: a span, not a curve (proposed with the range on 2026-12-13).
+    internal static float Wait(System.Random random, float lo, float hi) => lo + (float)random.NextDouble() * (hi - lo);
 
     internal static void Clear() => _episode = _pending = null;
 }

@@ -69,6 +69,22 @@ static class FightPipCheck
         hand = new FightPipLayout.Held(true);
         Check(!hand.Next(true, false, false) && !hand.Next(false, false, false) && hand.Next(false, null, false), "a held button gets its own value back");
 
+        // Growing back to full screen (user-required 2026-12-13): no input in the fight while it grows, for 0.3 s after and
+        // until the mouse button is up; a fight that opened full screen and a shrinking one are not held.
+        Check(FightPipLayout.Guard(false, true, .5f, 0f, false), "a growing fight takes no input");
+        Check(FightPipLayout.Guard(true, true, 1f, .1f, false) && FightPipLayout.Guard(true, true, 1f, 2f, true)
+            && !FightPipLayout.Guard(true, true, 1f, .31f, false), "held 0.3 s after growing and while the button is down");
+        Check(!FightPipLayout.Guard(false, true, 1f, 9f, true) && !FightPipLayout.Guard(true, false, .5f, 0f, true),
+            "a fight already full screen, or shrinking, is not held");
+
+        // The role waits for the window to be set up for its fight (2026.12.4-dev.12 read a watched fight's default playerState
+        // 0 as own for 50 ms): step 0 is unknown whatever playerState holds, and an unknown role ends no session.
+        Check(FightPipLayout.Role(0, 0, false) == -1 && FightPipLayout.Role(0, 2, false) == -1 && FightPipLayout.Role(2, -1, false) == -1,
+            "no role before the fight is set up");
+        Check(FightPipLayout.Role(1, 0, false) == 1 && FightPipLayout.Role(2, 1, false) == 1 && FightPipLayout.Role(3, 2, true) == 1
+            && FightPipLayout.Role(2, 2, false) == 0, "attacker, defender and the local chain attacker own the fight");
+        Check(!FightPipLayout.RoleEnds(1, -1) && !FightPipLayout.RoleEnds(0, 0) && FightPipLayout.RoleEnds(1, 0), "only a known other role ends a session");
+
         var pip = (1094f, 87f, 738f, 457f);
         Check(FightPipLayout.Overlaps((1600f, 300f, 220f, 70f), pip), "a bubble over it fades");
         Check(!FightPipLayout.Overlaps((1600f, 600f, 220f, 70f), pip), "a bubble under it stays");

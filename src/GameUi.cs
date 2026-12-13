@@ -200,6 +200,19 @@ internal static class GameUi
         return DragState.Live(drag?.Pointer ?? IntPtr.Zero, held) ? drag : null;
     }
 
+    private static IntPtr _windowsClass;
+    // A fight on screen: FightLogic.fightStatus while the game's cached fight window shows. ActiveBattlePlatform sets the
+    // status and CloseBattlePlatform clears it, so a match that ends with a fight's stage open (a KO or a surrender during
+    // the fight) leaves it set into the next match, where it kept the field indicators, Move Direction Highlight and the
+    // player tab off until that match's first fight (user-reported 2026-12-13 on 2026.12.4-dev.12: field.gate=fight-active
+    // from the match start). The fight window is hidden by then and shows for as long as a live fight's stage is open.
+    internal static bool FightOn(RuntimeObject? logic)
+    {
+        if (logic?.Get("fight")?.Field("fightStatus")?.Value<bool>() != true) return false;
+        if (_windowsClass == IntPtr.Zero) _windowsClass = RuntimeObject.FindClass("UI", "UIManager");
+        return Visible(RuntimeObject.StaticField(_windowsClass, "_inst")?.Field("_cachedFightWindow"));
+    }
+
     internal static bool Visible(RuntimeObject? obj)
     {
         if (obj == null || obj.Get<bool>("isDisposed") || !obj.Get<bool>("onStage")) return false;
@@ -382,8 +395,10 @@ internal static class GameUi
             art.Call("GetChildAt", 1)!.Call("SetXY", 6f, 10f);
             AddRoundedRect(art, 343, 166, 0, HomePortrait.Plate());
             art.Call("GetChildAt", 2)!.Call("SetXY", 2f, 6f);
-            // The portrait inherits the plate's hover transform; its clip is baked once the art loads.
-            HomePortrait.Build(art);
+            // The portrait inherits the plate's hover transform; its clip is baked once the art loads. On April Fools' day a
+            // drawing with the title drawn in takes its place.
+            var drawn = AprilFools.DrawHome(art);
+            if (!drawn) HomePortrait.Build(art);
             // The click area turns with the drawn plate (user-requested 2026-11-14, after a click on the hovered button's
             // tilted lower edge missed it): the plate takes hits through the tilting artwork, as the native button's image
             // does, and the button's own rectangle keeps the hover steady while the plate tilts away from it.
@@ -395,6 +410,7 @@ internal static class GameUi
             title.Set("text", ModText.Text("모드 설정"));
             title.Set("autoSize", 3);
             title.Set("singleLine", true);
+            title.Set("visible", !drawn);
             NativeUi.OutlineText(title);
             // Keep the native title's font, size and spacing.
             NativeUi.Position(nativeButton, 0f, 0f, 1f);
@@ -627,6 +643,13 @@ internal static class GameUi
 
     private static void FailHomeMenu(Exception error) => Compatibility.Block("HomeMenu", error, ClearHomeMenu);
 
+    // April Fools turned on or off (AprilFools): the next scan builds the button again.
+    internal static void RebuildHomeMenu()
+    {
+        try { ClearHomeMenu(); }
+        catch (Exception ex) { FailHomeMenu(ex); }
+    }
+
     private static void ClearHomeMenu()
     {
         _menuState = null; _pressed = null;
@@ -652,6 +675,7 @@ internal static class GameUi
         if (!visible)
         {
             if (HomeMenuPlacement.Active) HomeMenuPlacement.Clear();
+            AprilFools.EndDodge("hidden");
             if (_menuState != null) _menu.Set("visible", false);
             _menuState = null; _pressed = null;
             return;
@@ -664,8 +688,11 @@ internal static class GameUi
         // The game's background-adjust mode also moves the button (issue #18); there it stays opaque and draggable.
         var placing = HomeMenuPlacement.Tick(_home!, _menu, _menuButton!, x, y);
         var (dx, dy) = HomeMenuPlacement.Offset;
-        var state = (X: x + dx, Y: y + dy, Alpha: placing ? 1f : anchor.Get<float>("alpha"), Visible: visible,
-            Touchable: placing || anchor.Get<bool>("touchable"));
+        // April Fools' hops ride on the button's place, never on the saved one, and the button takes no clicks while they run.
+        var dodge = AprilFools.Dodge(_home!, _menu, _menuButton!, _menuPlate!, x + dx, y + dy, HatHeight, BottomBar, Edge,
+            AprilFools.Active && !placing && !Visible(_progressCap) && !Visible(_toastView));
+        var state = (X: x + dx + dodge.X, Y: y + dy + dodge.Y, Alpha: placing ? 1f : anchor.Get<float>("alpha"), Visible: visible,
+            Touchable: !dodge.Running && (placing || anchor.Get<bool>("touchable")));
         if (_menuState == state) return;
         _menuState = state;
         _menu.Call("SetXY", state.X, state.Y);

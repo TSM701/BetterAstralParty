@@ -107,8 +107,8 @@ internal static class SetupHost
     }
 
     public static void ValidateWholeInputs(string root,string package,string version) {InstallProof.ValidateInputs(root,package,version);}
-    public static string PrepareWholeReceipt(string root,string package,string version,string loaderBefore) {return InstallProof.PrepareReceipt(root,package,version,loaderBefore);}
-    public static byte[]? PrepareHighWater(string root,string package,string version) {return InstallProof.HighWater(root,package,version);}
+    public static string PrepareWholeReceipt(string root,string package,string version,string loaderBefore,bool downgrade=false) {return InstallProof.PrepareReceipt(root,package,version,loaderBefore,downgrade);}
+    public static byte[]? PrepareHighWater(string root,string package,string version,bool downgrade=false) {return InstallProof.HighWater(root,package,version,downgrade);}
     // Ordinary install/removal recovery runs under the update lock so no in-game update can overlap.
     public static IDisposable GuardOrdinaryRecovery(string root) {
         try {return new UpdateLaunchGate.Lease(root);}

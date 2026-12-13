@@ -31,10 +31,11 @@ internal static class UpdateNotificationUi
     private sealed record Switching(string Version, DiagnosticOperation Operation, bool Transition = true) { internal bool Committed; }
     // One continuous progress bar with its percentage above the buttons, shared with the home progress capsule.
     private static RuntimeObject? _barTrack, _barFill, _barText;
-    // The window is as tall as the settings (MenuLayout.Height, 2026-11-03), 190 over the native frame, all of it text.
-    private const float BarX = 110, BarY = 616, BarWidth = 560, BarHeight = 18, ButtonY = 674;
+    // The window is as tall as the settings (MenuLayout.Height, 2026-11-03), 328 over the native frame since 2026-12-14,
+    // all of it text.
+    private const float BarX = 110, BarY = 754, BarWidth = 560, BarHeight = 18, ButtonY = 812;
     // The text uses the bar's space when no progress is shown; the buttons start at ButtonY.
-    private const float ViewY = 110, ViewHeight = 490, WideViewHeight = 550, TrackX = 958;
+    private const float ViewY = 110, ViewHeight = 628, WideViewHeight = 688, TrackX = 958;
     private static float _viewHeight;
     private static int _progressRevision = -1;
     private static Switching? _switching;
@@ -459,8 +460,13 @@ internal static class UpdateNotificationUi
     private static void StartPreview()
     {
         Clear();
+        // Shaped like a public body, so the window shows what DisplayNotes leaves of one.
+        var zip = "`BetterAstralParty-" + Plugin.Version + "-install.zip`";
         var target = new UpdateNotificationTarget(new ReleaseUpdate(Plugin.Version, "Preview",
-            "미리보기 / Preview: Ctrl+Shift+F9 (개발 빌드 전용 / development builds only)", Plugin.Updates.RepositoryPage), "preview");
+            "## 한국어\n\n- feat: 미리보기 Ctrl+Shift+F9 (개발 빌드 전용)\n- fix: `코드`와 [링크](https://github.com/TSM701/BetterAstralParty)를 글자만 표시\n\n"
+            + "설치할 때는 " + zip + "만 받으세요.\n\n## English\n\n- feat: Preview Ctrl+Shift+F9 (development builds only)\n"
+            + "- fix: Shows `code` and [links](https://github.com/TSM701/BetterAstralParty) as plain words\n\nTo install, download only " + zip + ".",
+            Plugin.Updates.RepositoryPage), "preview");
         _preview = true; PreviewMark = Plugin.Version;
         if (GameUi.ToastAvailable) StartToast(target); else Create(GameUi.Root!, target);
     }

@@ -23,6 +23,8 @@ CustomFrameRateCheck.Run();
 GameWindowCheck.Run();
 BotMarkerCheck.Run();
 RoomMemoryCheck.Run();
+AprilFoolsCheck.Run();
+ThanksRangeCheck.Run();
 
 if (Array.IndexOf(args, "--compare-assembly") is var comparison && comparison >= 0)
 {
@@ -252,14 +254,22 @@ foreach (var action in new[] { "ActionAdvice", "AdviceDetails", "PingDetails", "
     // Top rows are 480 wide; option rows in a parent's tray are ChildWidth (settings remake, 2026-11-01).
     if (MenuLayout.ToggleWidth(action) != (MenuLayout.Parent(action) == null ? 480 : MenuLayout.ChildWidth) || MenuLayout.ToggleHeight != 60)
         throw new Exception("토글 고정 크기 규칙 변경");
-    var x = 440;
+    var x = MenuLayout.SettingsX + MenuLayout.RowX;
     if (x + MenuLayout.ToggleWidth(action) > MenuLayout.Width - 24)
         throw new Exception("토글 폭이 설정창을 벗어남");
 }
 for (var row = 0; row < 7; row++)
     if (MenuLayout.ToggleY(row) + MenuLayout.ToggleHeight > MenuLayout.ToggleY(row + 1))
         throw new Exception("기능 토글 간격 침범");
-if (MenuLayout.Height != 810 || MenuLayout.SettingsY + MenuLayout.SettingsHeight >= MenuLayout.FooterY
+// Half-pixel x positions blur every label sideways at scale 1 (2026.12.4-dev.21 and dev.22).
+foreach (var x in new[] { MenuLayout.HelpX, MenuLayout.TabX, MenuLayout.SettingsX, MenuLayout.CloseX, MenuLayout.FooterTextX })
+    if (x != Math.Round(x))
+        throw new Exception("Settings window x positions must be whole pixels");
+// The tabs' faces (7 in of 298, at 340 wide) start at the help box's left edge, and Back's face (centre 145 of 298, at 235
+// wide) sits on the window's centre, 529.5 (user-requested 2026-12-14).
+if (Math.Abs(MenuLayout.TabX + 7 * 340f / 298 - MenuLayout.HelpX) > 0.05f || Math.Abs(MenuLayout.CloseX + 145 * 235f / 298 - 529.5f) > 0.5f)
+    throw new Exception("Tabs must start at the help box's left edge and Back must sit on the window's centre");
+if (MenuLayout.Height != 948 || MenuLayout.SettingsY + MenuLayout.SettingsHeight >= MenuLayout.FooterY
     || MenuLayout.SearchY + MenuLayout.SearchHeight + 8 > MenuLayout.SettingsY || MenuLayout.SearchY < MenuLayout.HelpY - 5
     || MenuLayout.FooterY + 80 > MenuLayout.Height - 20 || MenuLayout.ContentHeight(0) != MenuLayout.SettingsHeight)
     throw new Exception("Settings viewport/footer must fit the native frame");
@@ -280,18 +290,20 @@ foreach (var rows in new[] { 0, 1, 7, 20 })
 if (!MenuLayout.InSettings(0, 0) || !MenuLayout.InSettings(200, 389)
     || MenuLayout.InSettings(-1, 20) || MenuLayout.InSettings(20, -1)
     || MenuLayout.InSettings(MenuLayout.SettingsWidth, 20) || MenuLayout.InSettings(20, MenuLayout.SettingsHeight)
-    || !MenuLayout.FixedControl("Close") || MenuLayout.FixedControl("GroupHand"))
+    || !MenuLayout.FixedControl("Close") || !MenuLayout.FixedControl("IssueButton") || MenuLayout.FixedControl("GroupHand"))
     throw new Exception("Settings clipping must exclude offscreen controls, not fixed footer/tab controls");
 foreach (var renderedHeight in new[] { 60f, 85f, 100f, 120f })
 {
+    // Three buttons: 모드 기능, 일반 설정 and 버그 제보 및 기능 요청 (2026-12-14).
     var next = MenuLayout.NextTabY(MenuLayout.TabY, renderedHeight);
-    if (next - (MenuLayout.TabY + renderedHeight) < 16 || next + renderedHeight > MenuLayout.Height - 24)
+    var third = MenuLayout.NextTabY(next, renderedHeight);
+    if (next - (MenuLayout.TabY + renderedHeight) < 16 || third + renderedHeight > MenuLayout.Height - 24)
         throw new Exception("Native tab button height must leave a gap and stay inside the sheet");
 }
 if (MenuLayout.HelpY + MenuLayout.HelpHeight > MenuLayout.TabY || 255 + MenuLayout.ToggleHeight > 320 || 320 + MenuLayout.ToggleHeight > 390 || 455 + 60 > 520)
     throw new Exception("왼쪽 표시 설정·진단 로그 겹침/설정창 경계 침범");
 foreach (var action in new[] { "ActionAdvice", "AdviceDetails", "PingDetails", "BattleStatus", "PlayerIndicators", "NameStyle", "Diagnostics", "MuteUnfocused", "InputAttention",
-    "WalkDirection", "Scale", "Opacity", "IndicatorFadeStrength", "FoldedHandOpacity", "FightPipOpacity", "MiniSlimeOpacity", "Close" })
+    "WalkDirection", "Scale", "Opacity", "IndicatorFadeStrength", "FoldedHandOpacity", "FightPipOpacity", "MiniSlimeOpacity", "Close", "IssueButton" })
 {
     var help = MenuLayout.Help(action);
     if (help == MenuLayout.Help("") || help.Title.Length == 0 || help.Body.Length == 0 || help.Body.Length > 80)

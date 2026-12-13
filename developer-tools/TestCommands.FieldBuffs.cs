@@ -84,7 +84,10 @@ internal static partial class TestCommands
         RunEmbedded(context, stage, "player-tab-skill", skillHarness, "PlayerTabSkillTest.Check.Run()", pin);
         var spam = skillHarness.Replace("if (ask.Reply == null && (round", "if ((round", StringComparison.Ordinal); Check(spam != skillHarness, "One request at a time anchor exists");
         RunEmbedded(context, stage, "player-tab-skill-spam-mutant", spam.Replace("PlayerTabSkillTest", "PlayerTabSkillSpam", StringComparison.Ordinal), "PlayerTabSkillSpam.Check.Run()", pin, expectedFailure: "no second request while one is pending");
-        Contains(tabSource, new[] { "Field(\"roomStateType\")?.Value<int>() == 4", "Get(\"fight\")?.Field(\"fightStatus\")?.Value<bool>() != true" }, "Player list tab asks only a running room outside fights");
+        Contains(tabSource, new[] { "Field(\"roomStateType\")?.Value<int>() == 4", "&& !GameUi.FightOn(logic);" }, "Player list tab asks only a running room outside fights");
+        // A fight status a match left set (its stage open when it ended) is no fight once the fight window is gone (2026-12-13).
+        Contains(ReadSource(context, "src/GameUi.cs"), new[] { "internal static bool FightOn(RuntimeObject? logic)", "Field(\"fightStatus\")?.Value<bool>() != true) return false;",
+            "Visible(RuntimeObject.StaticField(_windowsClass, \"_inst\")?.Field(\"_cachedFightWindow\"))" }, "A fight on screen needs the fight window");
         // GameFinishS2C waits in the push queue behind the final fight's presentation (2026-11-16, 11001 on dev.10): a push
         // leaves the queue only after its handler, and the handler switches the room to SETTLEMENT first.
         Pattern(Body(NativeAsyncMoveNext(native, "Core.Net.RPCMsgManager", "ProcessNextPushRPCMsg")), @"RPCMsgManager::_OnPushRPCMsg[\s\S]*::get_Item\([\s\S]*RPCMsgManager::DealServerCallback[\s\S]*RPCMsgManager::_OnPushRPCMsg[\s\S]*::RemoveAt\(", "A push leaves the queue only after its handler");
@@ -203,6 +206,10 @@ internal static partial class TestCommands
         Contains(markSource, new[] { "slider.SetField(\"canDrag\", false);", "var step = range / pixels;", "var next = _dragStart + (TouchX() - _dragX) * step;", "Math.Abs(next - fallback) <= DefaultSnapPixels * step ? fallback : Math.Round(next)" }, "Slider drags keep the grip under the pointer and snap to the default");
         Contains(markSource, new[] { "NudgeSlider(slider, max - min);", "Input.GetKeyDown(left ? KeyCode.LeftArrow : KeyCode.RightArrow)", "GameUi.PointerPath(hitTest: true).All(item => item.Pointer != slider.Pointer && item.Pointer != area)", "SliderAreas[action] = area;" }, "Arrow keys move the hovered slider one step, anywhere on its row");
         Pattern(Il("FairyGUI.GSlider", "__barTouchBegin", 1), @"::_gripObject[\s\S]*::GlobalToLocal[\s\S]*::_barMaxWidth", "Native bar press measures from the grip over the bar width");
+        // A slider press holds the settings list still by turning its ScrollPane's touch effect off until the button is up.
+        Pattern(Il("FairyGUI.ScrollPane", "__touchBegin", 1), @"^IL_[0-9a-f]+: ldarg.0\nIL_[0-9a-f]+: ldfld System.Boolean FairyGUI.ScrollPane::_touchEffect\nIL_[0-9a-f]+: brtrue", "Native list press ignores touches while its touch effect is off");
+        Pattern(Il("FairyGUI.ScrollPane", "__touchMove", 1), @"^IL_[0-9a-f]+: ldarg.0\nIL_[0-9a-f]+: ldfld System.Boolean FairyGUI.ScrollPane::_touchEffect\nIL_[0-9a-f]+: brfalse", "Native list drag ignores moves while its touch effect is off");
+        Contains(markSource, new[] { "_settingsScroll.SetField(\"_touchEffect\", false);", "if (_scrollTouch != null && !Input.GetMouseButton(0)) ReleaseScroll();" }, "Slider presses hold the settings list still");
         // A new slider must hold the saved value before anything reads it back, or the setting is overwritten with the minimum.
         var sliderSource = ReadSource(context, "src/ModUi.cs");
         var reset = sliderSource.IndexOf("slider.Set(\"value\", -1d);", StringComparison.Ordinal);
@@ -235,7 +242,7 @@ internal static partial class TestCommands
         Contains(source, new[] {
             "!Plugin.PlayerIndicators.Value",
             "VisibleCombatAdvisor.IsPve",
-            "Field(\"fightStatus\")",
+            "GameUi.FightOn(logic) && !FightPip.ShowsField",
             "Get<int>(\"characterType\") != 1",
             "Field(\"CharacterInst\")",
             "Field(\"com_AttrInfos\")",

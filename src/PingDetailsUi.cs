@@ -326,7 +326,13 @@ internal static class PingDetailsUi
         title.Set("text", Local(config, "NameID", "Relic"));
         description.Set("text", Local(config, "DescID", "Relic"));
         NativeUi.InheritText(title, dark: true);
-        NativeUi.InheritText(description, dark: true); // Native light text; retain inline emphasis colours.
+        // The description keeps its native format, as the game's chip windows show it: light text, inline colours and the
+        // dynamic locale font, which has the 【】 and × that the TMP template's atlas lacks (those sent it to Malgun Gothic).
+        // Only the template's black outline is added, for the board showing through a lowered background opacity.
+        var format = description.Get("textFormat")!;
+        format.SetField("outline", 1f);
+        format.SetField("outlineColor", Color.black);
+        description.Set("textFormat", format);
         _card.Field("loader_Icon")!.Set("url", config.Get("Icon")!.String());
         _card.Field("loader_Frame")!.Field("qualityType")!.Set("selectedIndex", config.Get<int>("RelicQualityType"));
         _card.Field("status")!.Set("selectedIndex", 0);

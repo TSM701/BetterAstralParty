@@ -16,11 +16,11 @@ internal static class FixtureEntry
     private static void Reject(Action action,string reason) { try{action();}catch{checks++;return;}throw new InvalidOperationException(reason); }
     private static bool Before(string first,string second) { return FixtureControl.Events.IndexOf(first)>=0&&FixtureControl.Events.IndexOf(first)<FixtureControl.Events.IndexOf(second); }
     private static void Write(string rootPath,string relative,byte[] bytes) { var path=Path.Combine(rootPath,relative.Replace('/', '\\'));Directory.CreateDirectory(Path.GetDirectoryName(path)!);File.WriteAllBytes(path,bytes); }
-    private static NativeMaintenanceBundle Case(bool existing=false,bool legacy=false) {
+    private static NativeMaintenanceBundle Case(bool existing=false,bool legacy=false,string installed="1.4.0") {
         FixtureControl.Reset();var bundle=new NativeMaintenanceBundle(Path.Combine(root,(sequence++).ToString()));
         if(existing||legacy) {
             var owned=NativeMaintenanceBundle.OwnedSources.Keys.Concat(legacy?new[]{OrdinaryInstallRecovery.LegacyLauncher}:new string[0]).ToArray();
-            foreach(var path in owned)Write(bundle.GameRoot,path,path==UpdateTrust.PluginPath?Encoding.UTF8.GetBytes(legacy?"1.3.2":"1.4.0"):Encoding.UTF8.GetBytes("prior:"+path));
+            foreach(var path in owned)Write(bundle.GameRoot,path,path==UpdateTrust.PluginPath?Encoding.UTF8.GetBytes(legacy?"1.3.2":installed):Encoding.UTF8.GetBytes("prior:"+path));
             Write(bundle.GameRoot,"doorstop_config.ini",Encoding.UTF8.GetBytes("[General]\r\nenabled=false\r\ncustom=preserved\r\n"));
             Write(bundle.GameRoot,"BepInEx/config/BepInEx.cfg",Encoding.UTF8.GetBytes("[Logging]\r\nUnityLogListening = false\r\ncustom=preserved\r\n"));
             var files=owned.Select(path=>new {path,sha256=bundle.TargetHash(path)}).ToArray();
@@ -69,6 +69,11 @@ internal static class FixtureEntry
         Reject(()=>NativeInstall.TransitionMode("1.4.1","1.4.0","1.5.0",old,expected,observed),"retained global high-water blocks downgrade");
         Reject(()=>NativeInstall.TransitionMode("1.4.0","1.4.0",null,old,expected,observed),"different same-version build rejected");
         Reject(()=>NativeInstall.TransitionMode("1.4.1","1.4.0",null,old,expected,new Dictionary<string,string?>{{"owned","CUSTOM"},{InstallReceipt.Path,"R"}}),"unverified modified installation preserved");
+        // -AllowDowngrade (InstallPolicy rule 4): a lower package is a Downgrade; between installed and high-water it stays an Upgrade.
+        Check(NativeInstall.TransitionMode("1.4.0","1.4.1","1.5.0",old,expected,observed,true)=="Downgrade","AllowDowngrade marks a package below the installed version");
+        Check(NativeInstall.TransitionMode("1.4.1","1.4.0","1.5.0",old,expected,observed,true)=="Upgrade","AllowDowngrade passes the high-water without lowering an upgrade");
+        Reject(()=>NativeInstall.TransitionMode("1.4.0","1.4.0","1.5.0",old,expected,observed,true),"AllowDowngrade still refuses a different build at the same version");
+        Reject(()=>NativeInstall.TransitionMode("1.4.0","1.4.1",null,old,expected,new Dictionary<string,string?>{{"owned","CUSTOM"},{InstallReceipt.Path,"R"}},true),"AllowDowngrade keeps an unverified modified installation");
     }
     private static void Flow() {
         var fresh=Case();FixtureControl.NeedsShortcut=true;var freshNotes=new List<string>();NativeInstall.Run(fresh,false,Path.Combine(root,"Steam"),11,prompt=>"y",freshNotes.Add);
@@ -89,6 +94,12 @@ internal static class FixtureEntry
         var hidden=Case(true);var hiddenBefore=Encoding.UTF8.GetString(hidden.ReadTarget("BepInEx/config/BepInEx.cfg")!);var hiddenNotes=new List<string>();
         NativeInstall.Run(hidden,false,null,0,prompt=>"y",hiddenNotes.Add,hideConsole:true);
         Check(Encoding.UTF8.GetString(hidden.ReadTarget("BepInEx/config/BepInEx.cfg")!)==hiddenBefore+"[Logging.Console]\r\nEnabled = false\r\n"&&hidden.ReadTarget("doorstop_config.ini")!.SequenceEqual(shown.ReadTarget("doorstop_config.ini")!)&&hiddenNotes.Any(note=>note.Contains("BepInEx 로그 창을 껐습니다"))&&hiddenNotes.Last().StartsWith("적용 완료",StringComparison.Ordinal),"LoaderConsole Off changes only the existing configuration's log window line");
+        Reject(()=>NativeInstall.Run(Case(true,installed:"9.9.9"),false,null,0,prompt=>"y",message=>{}),"a lower package without AllowDowngrade is refused");
+        var downNotes=new List<string>();var down=Case(true,installed:"9.9.9");NativeInstall.Run(down,false,null,0,prompt=>"y",downNotes.Add,allowDowngrade:true);
+        Check(down.Mode=="Downgrade"&&FixtureControl.Events.Contains("receipt-prepare-downgrade")&&FixtureControl.Events.Contains("water-prepare-downgrade")
+            &&down.Expected.All(row=>down.TargetHash(row.Key)==row.Value)&&downNotes.Any(note=>note.Contains("-AllowDowngrade")),"AllowDowngrade installs the lower package with a lowered receipt and high-water");
+        var upNotes=new List<string>();var up=Case(true);NativeInstall.Run(up,false,null,0,prompt=>"y",upNotes.Add,allowDowngrade:true);
+        Check(up.Mode!="Downgrade"&&FixtureControl.Events.Contains("receipt-prepare")&&!FixtureControl.Events.Contains("water-prepare-downgrade"),"AllowDowngrade leaves an ordinary upgrade's records as before");
         var previewNotes=new List<string>();var previewed=Case(true);NativeInstall.Run(previewed,false,null,0,prompt=>"y",previewNotes.Add,checkOnly:true);
         Check(previewNotes.Any(note=>note.Contains("loaderConsole=on"))&&previewNotes.All(note=>!note.Contains("loaderConsole=fresh")),"CheckOnly names the existing log window state for the install window");
         // An incomplete loader (a 2026-11-12 report: BepInEx removed, its settings left) gets the package's missing files.

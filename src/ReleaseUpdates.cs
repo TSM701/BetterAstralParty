@@ -515,6 +515,24 @@ internal sealed class ReleaseUpdates : IDisposable
         if (text.Length != 0 && char.IsHighSurrogate(text[^1])) text.Length--;
         return text.ToString();
     }
+    // The notes window stays literal (UBB off); this only drops the Markdown marks release bodies use and keeps the
+    // section in the mod's language, since every public body has "## 한국어" and "## English" sections. The closing
+    // sentence on which ZIP to download (user-decided 2026-12-12) means nothing to an in-game update, so it goes too.
+    internal static string DisplayNotes(string notes, bool korean)
+    {
+        var lines = notes.Split('\n');
+        var start = Array.FindIndex(lines, line => line.Trim() == (korean ? "## 한국어" : "## English"));
+        if (start >= 0)
+        {
+            var end = Array.FindIndex(lines, start + 1, line => line.StartsWith("## ", StringComparison.Ordinal));
+            lines = lines[(start + 1)..(end < 0 ? lines.Length : end)];
+        }
+        var text = string.Join("\n", lines.Where(line => !line.StartsWith("설치할 때는 `", StringComparison.Ordinal)
+            && !line.StartsWith("To install, download only `", StringComparison.Ordinal)).Select(line => NoteHeading.Replace(line, "")));
+        return NoteLink.Replace(text.Replace("`", ""), "$1").Trim();
+    }
+    private static readonly Regex NoteHeading = new(@"^#{1,6} ", RegexOptions.CultureInvariant),
+        NoteLink = new(@"!?\[([^\]\n]*)\]\([^)\s]*\)", RegexOptions.CultureInvariant);
     internal static bool TryReleasePage(string value, string repository, out Uri? uri, string? tag = null)
     {
         uri = null;

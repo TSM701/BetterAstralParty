@@ -229,7 +229,7 @@ namespace BetterAstralParty
         internal sealed class Surface {
             internal readonly RuntimeObject Graph;
             internal Surface(RuntimeObject parent,float width,float height,bool fixedOpacity=false,UnityEngine.Color? fill=null) {
-                if(!fixedOpacity||fill==null||!(width==12&&height is 24 or 490||height==18&&width==560||height==14&&width==14)) throw new InvalidOperationException("Unexpected scroll or progress surface");
+                if(!fixedOpacity||fill==null||!(width==12&&height is 24 or 628||height==18&&width==560||height==14&&width==14)) throw new InvalidOperationException("Unexpected scroll or progress surface");
                 Graph=new RuntimeObject("GGraph");Graph.Values["fill"]=fill.Value;
                 Graph.Set("touchable",false);Graph.Call("SetSize",width,height);parent.Call("AddChild",Graph);
             }
@@ -285,7 +285,7 @@ namespace BetterAstralParty
     }
     internal static class MenuLayout
     {
-        internal const float Width = 1060, Height = 810;
+        internal const float Width = 1060, Height = 948;
         internal static (float Height,float Y) ScrollMarker(float viewHeight,float contentHeight,float position) {
             if(contentHeight<=viewHeight)return(viewHeight,0);
             var height=Math.Clamp(viewHeight*viewHeight/contentHeight,24,viewHeight);

@@ -105,7 +105,7 @@ internal static class LanguageCheck
         Check(ModText.Text("보장 조건 없음") == "No guaranteed roll", "No guaranteed threshold label");
         foreach (var action in new[] { "", "ActionAdvice", "AdviceDetails", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "PlayerIndicators",
             "NameStyle", "Diagnostics", "MuteUnfocused", "InputAttentionSound", "WindowRatio", "WindowSize", "FieldZoom", "MatchFocus", "Scale", "Opacity", "IndicatorFadeStrength", "IndicatorFadeDistance", "FoldedHandOpacity", "FightPipOpacity", "MiniSlimeOpacity", "FreeCameraSpeed", "Close", "Language", "General", "Features",
-            "UpdateChannel", "UpdateCheck", "UpdateDownload" })
+            "UpdateChannel", "UpdateCheck", "UpdateDownload", "FightPip", "FightPipStart", "FightPipOwnStart", "ShushuDefendLock" })
         {
             var (title, body) = MenuLayout.Help(action);
             var localized = ModText.Text(title + "\n" + body);
@@ -218,11 +218,11 @@ internal static class LanguageCheck
                 : title != section.Title && !title.Any(c => c is >= '가' and <= '힣')), "Category title translation: " + language + "/" + section.Title);
         }
         ModText.Select("English");
-        foreach (var action in new[] { "Language", "InputAttention", "GroupHand", "UpdateChannel", "WalkDirection", "NameStyle", "FightPipStart", "IndicatorDisplay", "KoShownTarget" })
+        foreach (var action in new[] { "Language", "InputAttention", "GroupHand", "UpdateChannel", "WalkDirection", "NameStyle", "FightPipStart", "FightPipOwnStart", "IndicatorDisplay", "KoShownTarget" })
         {
             var modes = action == "Language" ? new[] { "Auto", "한국어", "English" }
                 : action == "NameStyle" ? new[] { "Real", "Title" }
-                : action == "FightPipStart" ? new[] { "Small", "Full" }
+                : action is "FightPipStart" or "FightPipOwnStart" ? new[] { "Small", "Full" }
                 : action == "KoShownTarget" ? new[] { "Sure", "Best" }
                 : action == "InputAttention" ? new[] { "Off", "Windows", "Taskbar" }
                 : action == "WalkDirection" ? new[] { "Off", "Arrows", "Circles" }
@@ -234,10 +234,10 @@ internal static class LanguageCheck
                 Check(!string.IsNullOrWhiteSpace(body) && !ModText.Text(body).Any(c => c is >= '가' and <= '힣')
                     && !padding.Any(phrase => ModText.Text(body).Contains(phrase, StringComparison.OrdinalIgnoreCase)), "Specific translated mode help: " + action);
         }
-        foreach (var action in new[] { "Language", "GroupHand", "InputAttention", "WalkDirection", "NameStyle", "FightPipStart", "IndicatorDisplay", "KoShownTarget" })
+        foreach (var action in new[] { "Language", "GroupHand", "InputAttention", "WalkDirection", "NameStyle", "FightPipStart", "FightPipOwnStart", "IndicatorDisplay", "KoShownTarget" })
         {
             var options = MenuLayout.Options(action);
-            var count = action is "GroupHand" or "NameStyle" or "FightPipStart" or "IndicatorDisplay" or "KoShownTarget" ? 2 : 3; // Hover expansion removed and Name Style a dropdown, 2026-11-15.
+            var count = action is "GroupHand" or "NameStyle" or "FightPipStart" or "FightPipOwnStart" or "IndicatorDisplay" or "KoShownTarget" ? 2 : 3; // Hover expansion removed and Name Style a dropdown, 2026-11-15.
             Check(options.Length == count && options.Distinct().Count() == count, "Explicit choices: " + action);
             foreach (var option in options)
                 Check(action == "Language" && option == "한국어"
@@ -250,9 +250,9 @@ internal static class LanguageCheck
             && !MenuLayout.IsDropdown("ActionAdvice"), "Every row with choices opens its dropdown");
         Check(MenuLayout.Options("GroupHand").SequenceEqual(new[] { "Native", "Click" }), "Hand dropdown order");
         Check(MenuLayout.DropdownY(125, 60, 180) == 189, "Dropdown below");
-        Check(MenuLayout.DropdownY(510, 60, 180) == 326, "Dropdown above footer");
+        Check(MenuLayout.DropdownY(648, 60, 180) == 464, "Dropdown above footer");
         Check(MenuLayout.DropdownY(220, 60, 180, 450) == 36, "Dropdown follows actual footer boundary");
-        foreach (var action in new[] { "Language", "NameStyle", "GroupHand", "InputAttention", "WalkDirection", "FightPipStart", "IndicatorDisplay", "KoShownTarget" })
+        foreach (var action in new[] { "Language", "NameStyle", "GroupHand", "InputAttention", "WalkDirection", "FightPipStart", "FightPipOwnStart", "IndicatorDisplay", "KoShownTarget" })
         foreach (var option in MenuLayout.Options(action))
         {
             Check(MenuLayout.OptionHelp(action, option) == MenuLayout.StateHelp(action,
@@ -285,13 +285,19 @@ internal static class LanguageCheck
         // The KO dice target's shown condition (issue #21, 2026-12-05): in its tray; the row's help says what the two kinds are.
         Check(MenuLayout.Options("KoShownTarget").SequenceEqual(new[] { "Sure", "Best" }) && MenuLayout.IsDropdown("KoShownTarget") && MenuLayout.Parent("KoShownTarget") == "KoDiceTarget"
             && MenuLayout.OptionLabel("KoShownTarget", "Sure") == "확정 우선" && MenuLayout.OptionLabel("KoShownTarget", "Best") == "최선"
-            && MenuLayout.StateHelp("KoShownTarget", true, "").Contains("확정: ") && MenuLayout.StateHelp("KoShownTarget", true, "").Contains("최선: "), "KO shown target choices, place and help");
+            && MenuLayout.StateHelp("KoShownTarget", true, "").Contains("확정은 ") && MenuLayout.StateHelp("KoShownTarget", true, "").Contains("최선은 "), "KO shown target choices, place and help");
         // Fight PiP's start view (2026-11-17; full screen by default since 2026-11-18): in the PiP's tray, and its help names
         // only its own view.
         Check(MenuLayout.Options("FightPipStart").SequenceEqual(new[] { "Small", "Full" }) && MenuLayout.Parent("FightPipStart") == "FightPip"
             && MenuLayout.OptionLabel("FightPipStart", "Small") == "작은 창" && MenuLayout.OptionLabel("FightPipStart", "Full") == "전체 화면"
             && !MenuLayout.OptionHelp("FightPipStart", "Small").Contains("전체") && !MenuLayout.OptionHelp("FightPipStart", "Full").Contains("작은"),
             "Fight PiP start view choices, place and help");
+        // Watched and own fights each have a start view (user-decided 2026-12-13), named as the view a match starts them in,
+        // since a click or Esc changes it for the rest of the match.
+        Check(MenuLayout.Options("FightPipOwnStart").SequenceEqual(new[] { "Small", "Full" }) && MenuLayout.Parent("FightPipOwnStart") == "FightPip"
+            && MenuLayout.Help("FightPipStart").Title == "관전 전투 시작 화면" && MenuLayout.Help("FightPipOwnStart").Title == "내 전투 시작 화면"
+            && MenuLayout.OptionHelp("FightPipOwnStart", "Small").Contains("내 전투") && !MenuLayout.OptionHelp("FightPipOwnStart", "Full").Contains("작은"),
+            "Own-fight start view choices, place and help");
         Check(!MenuLayout.Help("AdviceDetails").Body.Contains("KO·생존")
             && MenuLayout.StateHelp("KoDiceTarget", true, "").Contains("KO")
             && MenuLayout.StateHelp("KoDiceTarget", true, "").Contains("생존")

@@ -5,13 +5,24 @@ internal static class MenuLayout
     internal const float Width = 1060;
     // The settings window grows the native Common/Com_PopUpWindow_Bottom (620 high) so the list shows more rows;
     // the update notice keeps the native frame height. The search row (2026-11-02) sits above the list, so the window
-    // grew by its 50 and the list keeps its 530.
-    internal const float Height = 810;
-    internal const float SettingsX = 430, SettingsY = 170, SettingsWidth = 530, SettingsHeight = 530;
+    // grew by its 50 and the list kept its 530. A third left button (버그 제보 및 기능 요청, 2026-12-14) grew it again by one
+    // tab step, 138, rather than shortening the help box its pictures fill; the list and the footer took the 138.
+    internal const float Height = 948;
+    // Everything under the title bar sits 31 right of where it first was, so the margins left of the help box and right
+    // of the scroll track are equal, 67 pixels each at 1920 x 1080 (user-chosen 2026-12-14, draft r4-a in
+    // artifacts/cc/issue-link-drafts; they were 36 and 98). Keep it whole: 31.5 (dev.21, dev.22) put every label on a
+    // half pixel and blurred it.
+    internal const float HelpX = 45 + 31, FooterTextX = 675 + 31;
+    // The three left buttons keep their size and move so their faces start at the help box's left edge, and Back's face is
+    // centred on the window (user-requested 2026-12-14). Button_ReturnRounded's face starts 7 in, its centre at 145 of
+    // 298: 68 + 7 * 340 / 298 = 75.99, and the frame measured 439 to 1480 on screen, 9 to 1050 here, so its centre is
+    // 529.5 and 415 + 145 * 235 / 298 = 529.35.
+    internal const float TabX = 68, CloseX = 415;
+    internal const float SettingsX = 430 + 31, SettingsY = 170, SettingsWidth = 530, SettingsHeight = 668;
     internal const float SearchY = 120, SearchHeight = 42;
-    internal const float FooterY = 710;
+    internal const float FooterY = 848;
     // Left column: help box, then the two tab buttons, grown with the window in proportion (help box +25, the gap to the
-    // tabs +3, between the tabs +5, the rest under them).
+    // tabs +3, between the tabs +5, the rest under them), and the dark 버그 제보 및 기능 요청 button one tab step below.
     internal const float HelpY = 125, HelpHeight = 355, TabY = 498;
     internal const float SectionHeight = 36;
     // Category band spanning the switch column.
@@ -23,18 +34,18 @@ internal static class MenuLayout
     internal static readonly (string Title, bool General, string[] Actions)[] Sections =
     {
         ("전투 추천", false, new[] { "ActionAdvice", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "AdviceDetails", "ShootingStarShow", "KoDiceTarget", "KoCardHover", "KoSpectator", "KoShownTarget", "FinalDamage" }),
-        ("전투 표시", false, new[] { "BattleStatus", "StatusHand", "StatusEffects", "CounterIcons", "CounterAnimation", "CounterSound", "ShushuMaster", "ShushuShield", "ShushuDefendLock", "FightPip", "FightPipStart", "FightPipOpacity" }),
+        ("전투 표시", false, new[] { "BattleStatus", "StatusHand", "StatusEffects", "CounterIcons", "CounterAnimation", "CounterSound", "ShushuMaster", "ShushuShield", "ShushuDefendLock", "FightPip", "FightPipStart", "FightPipOwnStart", "FightPipOpacity" }),
         // 필드·카메라 split in two (user-decided 2026-11-20, plan 나): what the field draws, and the camera.
         ("필드 표시", false, new[] { "PlayerIndicators", "IndicatorHeight", "IndicatorDisplay", "IndicatorHideDistance", "IndicatorFade", "IndicatorFadeStrength", "IndicatorFadeDistance", "IndicatorDetails", "WalkDirection", "MiniSlimeOpacity" }),
         ("카메라", false, new[] { "FieldZoom", "ZoomSensitivity", "ZoomOutLimit", "FreeCameraSpeed", "DicePin" }),
         ("손패·카드", false, new[] { "GroupHand", "FoldedHandOpacity", "PingDetails" }),
         ("캐릭터", false, new[] { "NameStyle", "CharacterRoles", "PrepSkillInfo", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "BotMarker" }),
-        ("편의 기능", false, new[] { "AutoThanks", "AutoThanksDelay", "SendAllLikes", "ReceivedLikes", "PickBuyAll", "RoomCopy", "RememberRoom", "ReplaySaveLimit", "PingFocus" }),
+        ("편의 기능", false, new[] { "AutoThanks", "AutoThanksDelay", "AutoThanksRange", "SendAllLikes", "ReceivedLikes", "PickBuyAll", "RoomCopy", "RememberRoom", "ReplaySaveLimit", "PingFocus" }),
         ("실험 기능", false, new[] { "OldReplays" }),
         ("언어", true, new[] { "Language" }),
         ("화면", true, new[] { "Scale", "Opacity", "WindowRatio", "WindowSize" }),
         ("알림·소리", true, new[] { "MuteUnfocused", "InputAttention", "InputAttentionSound", "MatchFocus", "SuppressNotices" }),
-        ("진단", true, new[] { "Diagnostics", "DiagnosticsCollect" }),
+        ("진단", true, new[] { "Diagnostics", "DiagnosticsCollect", "IssueReport" }),
         ("설정 보관", true, new[] { "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset" }),
         // Last on its tab: the Beta sign-in rows under the channel show only for the Beta channel, leaving no gap.
         ("업데이트", true, new[] { "Update", "AutoUpdate", "UpdateNotifications", "UpdateDownload", "UpdateChannel", "UpdateAuth", "UpdateSignOut" })
@@ -125,7 +136,7 @@ internal static class MenuLayout
         x >= SettingsX + TrackX - TrackPad && x <= SettingsX + TrackX + TrackWidth + TrackPad && y >= SettingsY && y <= SettingsY + viewHeight;
     internal static float ScrollFromMarker(float thumbTop, float viewHeight, float contentHeight, float thumbHeight, float trackTop = SettingsY) =>
         contentHeight <= viewHeight ? 0 : Math.Clamp((thumbTop - trackTop) / Math.Max(1f, viewHeight - thumbHeight), 0f, 1f) * (contentHeight - viewHeight);
-    internal static bool FixedControl(string action) => action is "Close" or "Features" or "General" or "Search" or "SearchClear";
+    internal static bool FixedControl(string action) => action is "Close" or "Features" or "General" or "IssueButton" or "Search" or "SearchClear";
     internal static bool InSettings(float x, float y) => x >= 0 && y >= 0 && x < SettingsWidth && y < SettingsHeight;
     internal static float ContentHeight(float bottom) => Math.Max(SettingsHeight, bottom + 5);
 
@@ -158,8 +169,8 @@ internal static class MenuLayout
         "ZoomSensitivity" or "ZoomOutLimit" or "FreeCameraSpeed" or "DicePin" => "FieldZoom",
         "FoldedHandOpacity" => "GroupHand",
         "PlayerTabHand" or "PlayerTabRole" or "PlayerTabSkill" => "PlayerTab",
-        "FightPipStart" or "FightPipOpacity" => "FightPip",
-        "AutoThanksDelay" => "AutoThanks",
+        "FightPipStart" or "FightPipOwnStart" or "FightPipOpacity" => "FightPip",
+        "AutoThanksDelay" or "AutoThanksRange" => "AutoThanks",
         "InputAttentionSound" => "InputAttention",
         "UpdateAuth" or "UpdateSignOut" => "UpdateChannel",
         _ => null
@@ -169,6 +180,7 @@ internal static class MenuLayout
     {
         "IndicatorFadeStrength" or "IndicatorFadeDistance" => "IndicatorFade",
         "CounterAnimation" or "CounterSound" => "CounterIcons", // Both only shape the counter icon (2026-10-23).
+        "AutoThanksRange" => "AutoThanksDelay", // The range Random Delay draws from (2026-12-13).
         _ => null
     };
     // Settings rows (draft B, 2026-11-01): one grid. Top rows span the column at 48 high; their options sit 40 high in a
@@ -295,14 +307,16 @@ internal static class MenuLayout
         "CharacterRoles" => "준비 화면 초상화",
         "PrepSkillInfo" => "준비 화면 초상화에 마우스",
         "PlayerTab" or "PlayerTabHand" or "PlayerTabRole" or "PlayerTabSkill" or "BotMarker" => "필드 플레이어 목록",
-        "AutoThanks" or "AutoThanksDelay" => "PvE 퀵 채팅",
+        "AutoThanks" or "AutoThanksDelay" or "AutoThanksRange" => "PvE 퀵 채팅",
         "SendAllLikes" or "ReceivedLikes" => "게임 결과 화면",
         "PickBuyAll" => "스타 코인 상점",
         "RoomCopy" => "방 대기 화면",
         "RememberRoom" => "방 만들기 화면",
         "PingFocus" => "핑 선택 모드",
         "OldReplays" or "ReplaySaveLimit" or "ReplayCopiesFolder" => "전적 리플레이",
-        "FightPip" or "FightPipStart" or "FightPipOpacity" => "관전 전투",
+        "FightPip" or "FightPipOpacity" => "전투 화면",
+        "FightPipStart" => "관전 전투",
+        "FightPipOwnStart" => "내 전투",
         "Language" => "모드 글자 전체",
         "Scale" => "모드 전투 패널",
         "IndicatorFadeStrength" or "IndicatorFadeDistance" or "IndicatorHideDistance" => "필드 인디케이터",
@@ -334,19 +348,20 @@ internal static class MenuLayout
     // shortens to no less than 100 instead of the name shrinking (user-reported 2026-11-22: English "Start Distance").
     internal static readonly Dictionary<string, float> MeasuredSliderLabels = new();
     internal static float SliderLabelWidth(string action) => Math.Max(action == "MiniSlimeOpacity" ? 200 : 98,
-        Math.Min(MeasuredSliderLabels.GetValueOrDefault(action), RowBox(action).Width - 216));
+        Math.Min(MeasuredSliderLabels.GetValueOrDefault(action), RowBox(action).Width - 158 - SliderValueWidth(action)));
     internal static float SliderBarX(string action) => RowBox(action).X + 30 + SliderLabelWidth(action);
-    internal static float SliderValueX(string action) => RowBox(action).X + RowBox(action).Width - 18 - SliderValueWidth;
-    internal const float SliderValueWidth = 58;
+    internal static float SliderValueX(string action) => RowBox(action).X + RowBox(action).Width - 18 - SliderValueWidth(action);
+    // "150%" is the widest percent; the Delay Range's "0.8~3.0초" takes a wider box from its bar.
+    internal static float SliderValueWidth(string action) => action == "AutoThanksRange" ? 84 : 58;
     // Every slider uses the top-level scale, so bar thickness and grip size match; narrower rows get a shorter bar
     // (the native GSlider recomputes its bar from its width). The grip overhangs the bar end, so leave room before the value.
     internal const float SliderScale = 250f / 1010f;
-    internal static float SliderBarWidth(string action) => RowBox(action).Width - 116 - SliderLabelWidth(action);
-    internal static readonly string[] Sliders = { "IndicatorHeight", "ZoomSensitivity", "ZoomOutLimit", "FreeCameraSpeed", "IndicatorFadeStrength", "IndicatorFadeDistance", "IndicatorHideDistance", "FoldedHandOpacity", "FightPipOpacity", "MiniSlimeOpacity", "Scale", "Opacity" };
+    internal static float SliderBarWidth(string action) => RowBox(action).Width - 58 - SliderValueWidth(action) - SliderLabelWidth(action);
+    internal static readonly string[] Sliders = { "IndicatorHeight", "ZoomSensitivity", "ZoomOutLimit", "FreeCameraSpeed", "IndicatorFadeStrength", "IndicatorFadeDistance", "IndicatorHideDistance", "FoldedHandOpacity", "FightPipOpacity", "MiniSlimeOpacity", "AutoThanksRange", "Scale", "Opacity" };
     internal static bool IsSlider(string action) => Array.IndexOf(Sliders, action) >= 0;
     internal static (int Min, int Max) SliderRange(string action) => action switch
     {
-        "Scale" => (75, 150), "ZoomSensitivity" or "FreeCameraSpeed" => (10, 300), "ZoomOutLimit" => (0, 100), "IndicatorHideDistance" => (0, 100), "FightPipOpacity" or "MiniSlimeOpacity" => (20, 100), _ => (0, 100)
+        "Scale" => (75, 150), "ZoomSensitivity" or "FreeCameraSpeed" => (10, 300), "ZoomOutLimit" => (0, 100), "IndicatorHideDistance" => (0, 100), "FightPipOpacity" or "MiniSlimeOpacity" => (20, 100), "AutoThanksRange" => (0, ThanksRangePlan.Steps), _ => (0, 100)
     };
     // The zoomed-out slider shows the indicators' opacity at the farthest zoom-out. The file keeps the fade strength it always
     // stored (0 = no fade, 1 = down to 30 %, 100/70 down to 0 %), so saved values and backups keep their value.
@@ -358,7 +373,7 @@ internal static class MenuLayout
     {
         "IndicatorHeight" => "위치 조정", "IndicatorFadeStrength" or "FoldedHandOpacity" or "FightPipOpacity" => "불투명도",
         "ZoomSensitivity" => "줌 감도", "ZoomOutLimit" => "최대 줌 아웃", "FreeCameraSpeed" => "WASD 속도", "IndicatorHideDistance" => "숨김 거리", "IndicatorFadeDistance" => "적용 거리",
-        "Scale" => "표시 크기", "MiniSlimeOpacity" => "미니 슬라임 불투명도", _ => "배경 불투명도"
+        "Scale" => "표시 크기", "MiniSlimeOpacity" => "미니 슬라임 불투명도", "AutoThanksRange" => "지연 범위", _ => "배경 불투명도"
     };
     // Culture P0 can insert a space ("50 %") that wraps the sign; always "50%".
     internal static string Percent(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "%";
@@ -372,7 +387,8 @@ internal static class MenuLayout
         "InputAttention" => new[] { "Taskbar", "Windows", "Off" },
         "UpdateChannel" => new[] { "Stable", "PreRelease", "Beta" },
         "AutoUpdate" => new[] { "Off", "Check", "Download", "Apply" },
-        "FightPipStart" => new[] { "Small", "Full" }, // The view each match starts in; both choices look ON.
+        // The view each match starts the role's fights in (watched, own); both choices look ON.
+        "FightPipStart" or "FightPipOwnStart" => new[] { "Small", "Full" },
         "KoShownTarget" => new[] { "Sure", "Best" }, // An equal choice too (issue #21).
         _ => Array.Empty<string>()
     };
@@ -394,7 +410,7 @@ internal static class MenuLayout
         "InputAttention" => InputAttentionState.Label(value),
         "UpdateChannel" => value switch { "PreRelease" => "프리 릴리즈", "Beta" => "비공개 베타", _ => "릴리즈" },
         "AutoUpdate" => value switch { "Off" => "끄기", "Check" => "확인만", "Download" => "자동 받기", "Apply" => "자동 적용", _ => "사용자 지정" },
-        "FightPipStart" => value == "Full" ? "전체 화면" : "작은 창",
+        "FightPipStart" or "FightPipOwnStart" => value == "Full" ? "전체 화면" : "작은 창",
         "KoShownTarget" => value == "Best" ? "최선" : "확정 우선",
         _ => value
     };
@@ -414,7 +430,7 @@ internal static class MenuLayout
         top + buttonHeight + height + 4 <= bottom ? top + buttonHeight + 4 : Math.Max(8, top - height - 4);
     internal static string OptionHelp(string action, string value) =>
         StateHelp(action, value is not ("Native" or "Off"), value);
-    internal static bool GeneralControl(string action) => action is "Language" or "Diagnostics" or "DiagnosticsOpen" or "DiagnosticsCollect" or "MuteUnfocused" or "InputAttention" or "InputAttentionSound" or "MatchFocus"
+    internal static bool GeneralControl(string action) => action is "Language" or "Diagnostics" or "DiagnosticsOpen" or "DiagnosticsCollect" or "IssueReport" or "MuteUnfocused" or "InputAttention" or "InputAttentionSound" or "MatchFocus"
         or "WindowRatio" or "WindowSize"
         or "UpdateAuth" or "UpdateSignOut"
         or "Update" or "AutoUpdate" or "UpdateChannel" or "UpdateSwitch" or "UpdateCheck" or "UpdateDownload" or "UpdateGet" or "UpdateCancel"
@@ -427,6 +443,7 @@ internal static class MenuLayout
         "NameStyle" => mode == "Title" ? "이명으로 표시합니다." : "본명으로 표시합니다.",
         "KoShownTarget" when mode != "" => mode == "Best" ? "항상 최선 조건을 보여줍니다." : "확정 조건을 보여주고, 없으면\n최선 조건을 보여줍니다.", // The row itself (no mode) explains both kinds.
         "FightPipStart" => mode == "Full" ? "경기를 시작하면 관전 전투를\n전체 화면으로 보여줍니다." : "경기를 시작하면 관전 전투를\n작은 창으로 보여줍니다.",
+        "FightPipOwnStart" => mode == "Full" ? "경기를 시작하면 내 전투를\n전체 화면으로 보여줍니다." : "경기를 시작하면 내 전투를\n작은 창으로 보여줍니다.",
         "GroupHand" => !enabled ? "게임 기본 배치로 보여줍니다." : "클릭한 묶음을 가로로 펼치고\n다른 곳을 클릭하면 접습니다.",
         "WalkDirection" => mode switch
         {
@@ -463,18 +480,18 @@ internal static class MenuLayout
         "PingFocus" when !enabled => "핑 선택 모드를 그대로 둡니다.",
         "ReplaySaveLimit" when !enabled => "게임 기본 개수까지만 저장하고\n사본을 만들지 않습니다.",
         "OldReplays" when !enabled => "버전이 다른 리플레이는\n게임 기본처럼 재생하지 않습니다.",
-        "FightPip" when !enabled => "관전 전투를 게임 기본처럼\n전체 화면으로 보여줍니다.",
+        "FightPip" when !enabled => "전투를 게임 기본처럼\n전체 화면으로 보여줍니다.",
         "FinalDamage" when !enabled => "피해 숫자를 보여주지 않습니다.",
         "SuppressNotices" when !enabled => "공지가 자동으로 열립니다.",
         "UpdateNotifications" when !enabled => "알림을 띄우지 않고\n모드 설정 버튼에만 표시합니다.",
         "InputAttention" => mode switch { "Off" => "알리지 않습니다.", "Windows" => "내 입력을 기다리면\nWindows 알림을 보냅니다.", _ => "내 입력을 기다리면\n작업 표시줄 아이콘을 깜빡입니다." },
         "AutoUpdate" => mode switch
         {
-            "Off" => "새 버전을 자동으로 확인하거나 받지 않습니다.",
-            "Check" => "새 버전을 주기적으로 확인합니다.\n받기와 적용은 자동으로 하지 않습니다.",
-            "Download" => "새 버전을 확인하고 자동으로 받습니다.\n적용은 업데이트 버튼으로 합니다.",
-            "Apply" => "새 버전을 확인하고 받아서 바로 적용합니다.\n다음 실행부터 새 버전을 사용합니다.",
-            _ => "단계에 없는 조합으로 저장되어 있습니다.\n단계를 고르면 그 단계로 바뀝니다."
+            "Off" => "새 버전을 자동으로\n확인하지 않습니다.",
+            "Check" => "새 버전을 주기적으로\n확인만 합니다.",
+            "Download" => "새 버전을 확인하고\n자동으로 받습니다.",
+            "Apply" => "새 버전을 받아서\n바로 적용합니다.",
+            _ => "단계에 없는 조합입니다.\n단계를 고르면 그 단계로 바뀝니다."
         },
         "UpdateChannel" => mode switch { "PreRelease" => "프리 릴리즈와\n더 새로운 정식 릴리즈를 받습니다.", "Beta" => "비공개 베타 버전을 받습니다.\n토큰 인증이 필요합니다.", _ => "정식 릴리즈만 받습니다." },
         "ActionAdvice" when !enabled => "추천 아이콘을 표시하지 않습니다.",
@@ -516,9 +533,11 @@ internal static class MenuLayout
         "GroupHand" => ("손패 묶기", "손패를 기능별로 모아\n클릭하면 펼칩니다."),
         "BattleStatus" => ("전투 상태", "양쪽의 손패 장수·공개 효과와\n반격 가능 여부를 보여줍니다.\n아이콘에 마우스를 올리면 설명이 나옵니다."),
         "ShushuShield" => ("슈슈 쉴드 효과", "슈슈 쉴드가 있는 전투 캐릭터에\n쉴드 효과를 그립니다."),
-        "ShushuDefendLock" => ("슈슈 쉴드 방어 잠금", "내가 쉴드를 가진 방어자이면\n방어 버튼과 방어 카드를 잠급니다."),
+        "ShushuDefendLock" => ("슈슈 쉴드 방어 잠금", "내가 쉴드를 가진 방어자이면\n방어 버튼과 방어 카드를 잠급니다.\n누르면 그 전투만 풀립니다."),
         "AutoThanks" => ("감사합니다 자동 전송", "게임 기본 감사합니다 추천을\n추천마다 한 번 보냅니다."),
-        "AutoThanksDelay" => ("무작위 지연", "자동 전송을 0.3~1.5초 사이에서\n무작위로 늦춥니다."),
+        "AutoThanksDelay" => ("무작위 지연", "자동 전송을 지연 범위 안에서\n무작위로 늦춥니다."),
+        // The help box shows the saved range instead (ModText.ThanksRangeHelp); this text is what a search finds.
+        "AutoThanksRange" => ("지연 범위", "감사 핑이 뜬 뒤 자동 전송까지\n기다리는 시간의 범위입니다."),
         "SendAllLikes" => ("좋아요 일괄 전송", "확인 버튼 위의 버튼을 누르면\n다른 플레이어 모두에게 좋아요를 보냅니다."),
         "ReceivedLikes" => ("받은 좋아요 표시", "결과 화면 카드마다 받은 좋아요를\n보낸 사람의 캐릭터 아이콘으로 보여줍니다."),
         "PickBuyAll" => ("골라서 일괄 구매", "상점 오른쪽 아래 골라서 구매 버튼으로 고른\n상품을 한 번에 사고, 무료 일괄 수령으로 무료 상품을 받습니다."),
@@ -538,8 +557,11 @@ internal static class MenuLayout
         "CounterSound" => ("소리", "반격 아이콘이 나타날 때\n알림음을 냅니다."),
         "CounterAnimation" => ("애니메이션", "인카운트·전투 반격 아이콘을\n움직여 보여줍니다."),
         "OldReplays" => ("구버전 리플레이 재생", "버전이 다른 리플레이도 재생합니다.\n지금 게임과 규칙이 달라 도중에\n멈추거나 화면이 틀릴 수 있습니다."),
-        "FightPip" => ("전투 PIP", "내가 구경만 하는 전투를\n작은 창으로 보여줍니다.\n끌어서 옮기고 모서리로 크기를 바꾸며\n누르면 전체 화면이 됩니다.\n전체 화면에서 Esc를 누르면\n작은 창으로 돌아갑니다."),
-        "FightPipStart" => ("시작 화면", "경기를 시작할 때 관전 전투를\n보여줄 화면입니다."),
+        "FightPip" => ("전투 PIP", "전투를 작은 창으로 보여줍니다.\n끌어서 옮기고 모서리로 크기를 바꾸며\n누르면 전체 화면이 됩니다.\n전체 화면에서 Esc를 누르면\n작은 창으로 돌아갑니다."),
+        // Each row is only the view a match starts that role's fights in: Esc or a click changes it for the rest of the match
+        // (user-asked 2026-12-13, so the role name alone did not read as a fixed view).
+        "FightPipStart" => ("관전 전투 시작 화면", "경기를 시작할 때 관전 전투를\n보여줄 화면입니다.\n경기 중 Esc나 클릭으로 바꾸면\n그 경기 동안 이어집니다."),
+        "FightPipOwnStart" => ("내 전투 시작 화면", "경기를 시작할 때 내가 공격하거나\n방어하는 전투를 보여줄 화면입니다.\n경기 중 Esc나 클릭으로 바꾸면\n그 경기 동안 이어집니다."),
         "FightPipOpacity" => ("PIP 불투명도", "작은 창 안 전투 장면의 불투명도입니다.\n100%는 원래대로 보입니다."),
         "MiniSlimeOpacity" => ("미니 슬라임 불투명도", "루루의 잠재력으로 칸 위에 생기는\n미니 슬라임의 불투명도입니다.\n100%는 원래대로 보입니다."),
         "ReplaySaveLimit" => ("리플레이 저장 한도 해제", "리플레이를 개수 제한 없이 저장하고\n사본을 따로 보관합니다.\n캐시 정리로 지워진 리플레이는\n다음 실행 때 되살립니다.\n사본 위치:\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"),
@@ -562,6 +584,7 @@ internal static class MenuLayout
         "SettingsFolder" => ("보관 폴더 열기", "보관 파일이 있는 폴더를 엽니다.\n다른 PC로 옮길 때 쓰세요."),
         "DiagnosticsOpen" => ("진단 폴더 열기", "진단 ZIP이 저장된 폴더를 엽니다."),
         "DiagnosticsCollect" => ("진단 ZIP 만들기", "진단 로그를 ZIP으로 모읍니다."),
+        "IssueReport" or "IssueButton" => ("버그 제보 및 기능 요청", "버그 제보와 기능 요청을 받는\nGitHub 이슈 페이지를 엽니다."),
         "MuteUnfocused" => ("백그라운드 음소거", "게임 소리를 끄고\n돌아오면 다시 켭니다."),
         "InputAttentionSound" => ("알림음", "입력 대기를 알릴 때\nWindows 알림음을 한 번 냅니다."),
         "WindowRatio" => ("창 비율 16:9 고정", "창 테두리를 끌어도\n16:9 비율을 유지합니다."),
@@ -592,7 +615,7 @@ internal static class MenuLayout
         "ShootingStarShow" => ("슈팅 스타 표시", "놓아줄 때 몬스터에게 주는 피해와\n얻는 스타라이트를 보여줍니다."),
         "KoCardHover" => ("카드 호버 조건", "카드에 마우스를 올리면\n카드 사용 후 조건으로 보여줍니다."),
         "KoSpectator" => ("관전 전투 표시", "다른 사람 전투에서도\n조건을 보여줍니다."),
-        "KoShownTarget" => ("표시할 조건", "확정: 카드 보너스와 상관없이\nKO·생존하는 조건입니다.\n최선: 카드 보너스도\n잘 나와야 하는 조건입니다."),
+        "KoShownTarget" => ("표시할 조건", "확정은 보너스와 상관없이 되고,\n최선은 보너스가 잘 나와야 됩니다."),
         "StatusHand" => ("손패 장수", "양쪽의 공개 손패 장수를\n보여줍니다."),
         "StatusEffects" => ("공개 효과 아이콘", "양쪽의 공개 효과를 아이콘으로 보여줍니다.\n아이콘에 마우스를 올리면 설명이 나옵니다."),
         "CounterIcons" => ("반격 아이콘", "인카운트·전투에서 반격 가능 여부를\n아이콘으로 보여줍니다."),

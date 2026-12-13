@@ -95,7 +95,7 @@ namespace BetterAstralParty.Updating
                 preRelease ? descriptor.RepositoryId : 0, preRelease ? descriptor.Version : null, preRelease ? descriptor.DescriptorSha256 : "-");
             return new InstallReceipt(loader, hashes, channels).Updated(descriptor, channels);
         }
-        internal byte[] InitializeChannel(string root, VerifiedUpdateDescriptor descriptor)
+        internal byte[] InitializeChannel(string root, VerifiedUpdateDescriptor descriptor, bool downgrade = false)
         {
             if (!Regex.IsMatch(root, @"\A[0-9A-F]{8}:[0-9A-F]{16}\z") || descriptor.Protocol != UpdateTrust.Protocol || descriptor.RepositoryId <= 0 || descriptor.Files.Count != Owned.Length) throw Bad();
             foreach (var file in descriptor.Files) if (!Files.ContainsKey(file.Path) || Files[file.Path] != file.Sha256) throw Bad();
@@ -105,7 +105,7 @@ namespace BetterAstralParty.Updating
                 var currentDigest = Channels.DescriptorFor(descriptor.Channel);
                 if (Channels.ActiveChannel == descriptor.Channel && Channels.ActiveVersion == UpdateVersion.Parse(descriptor.Version).Tag && currentDigest == descriptor.DescriptorSha256)
                     return Updated(descriptor, Channels);
-                channels = Channels.Applied(root, descriptor, Guid.NewGuid().ToString("N"), reinstall: true);
+                channels = Channels.Applied(root, descriptor, Guid.NewGuid().ToString("N"), reinstall: true, downgrade: downgrade);
             } else throw Bad();
             return Updated(descriptor, channels);
         }

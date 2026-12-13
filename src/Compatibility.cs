@@ -24,6 +24,7 @@ internal static class Compatibility
         if (feature is "StatusHand" or "StatusEffects") return Reason("BattleStatus");
         if (feature is "PlayerTabHand" or "PlayerTabRole" or "PlayerTabSkill") return Reason("PlayerTab");
         if (feature is "AutoThanksDelay") return Reason("AutoThanks");
+        if (feature is "AutoThanksRange") return Reason("AutoThanks");
         if (feature is "InputAttentionSound") return Reason("InputAttention");
         if (feature is "WindowRatio" or "WindowSize") return Reason("GameWindow"); // GameWindow.Feature: both ride one window hook.
         if (feature is not ("MuteUnfocused" or "MatchFocus" or "Diagnostics" or "Notices")

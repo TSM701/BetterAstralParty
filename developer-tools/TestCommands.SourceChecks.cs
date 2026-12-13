@@ -236,6 +236,12 @@ internal static partial class TestCommands
         Contains(unityLog, new[] { "if (!Plugin.Version.Contains(\"-dev.\", StringComparison.Ordinal)) return;", "typeof(Il2CppReferenceArray<Il2CppSystem.Object>))]",
             "if (text == null || !Plugin.Diagnostics.IsRecording) return;", "if (_lines >= MaxLines || text == _last) return;", "catch { }" }, "Unity log tap runs only in development builds while diagnostics record, bounded and failure-silent");
         NoPattern(unityLog, @"logMessageReceived|ClassInjector|DelegateSupport|ILogHandler", "Unity log tap never registers a managed delegate or injected class");
+        // Click measure (2026-12-13): development builds only, contained, and reading the shared hit path without rebuilding it.
+        var measure = ReadSource(context, "src/UiMeasure.cs");
+        Contains(measure, new[] { "private static readonly bool DevelopmentBuild = Plugin.Version.Contains(\"-dev.\", StringComparison.Ordinal);",
+            "if (!DevelopmentBuild || _off) return;", "_off = true;", "GameUi.PointerPath().ToArray();", "Prune(\"click-*.png\", ShotsKept - 1);" }, "Click measure runs only in development builds and turns itself off on a failure");
+        NoPattern(measure, @"PointerPath\((true|refresh|hitTest)", "Click measure never rebuilds the shared hit path");
+        Contains(source, new[] { "UiMeasure.Tick(); // Development builds only; it contains its own failures.", "UiMeasure.Clear," }, "Click measure ticks last and clears with PvP");
         Contains(ReadSource(context, "src/Plugin.cs"), new[] { "UnityLogTap.Register();" }, "Unity log tap registers with the startup patches");
         Contains(source, new[] { "OldReplaysUi.Tick();","case \"UpdateChannel\": Plugin.UpdateChannel.Value = value; Plugin.Updates.CheckTransition(DateTimeOffset.UtcNow); break;",
             "(Plugin.AutomaticChecks.Value || Plugin.Updates.TransitionCheckPending)" }, "Explicit channel selection remains manual when periodic discovery is OFF");
@@ -250,8 +256,8 @@ internal static partial class TestCommands
         var trace = Regex.Match(source, @"(?s)private static void TraceInput\(.*?(?=    private static bool ToggleEnabled)");
         Check(trace.Success && trace.Value.Contains("Plugin.Diagnostics.Write(", StringComparison.Ordinal) && !Regex.IsMatch(trace.Value, @"(?:\.Call\(|\.Get<|\.Get\(|\.Field\()"), "Sampled trace reads no extra native objects");
         var features = new[] { "ActionAdvice", "AdviceDetails", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "PlayerIndicators", "NameStyle", "GroupHand", "FieldZoom",
-            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget", "BotMarker", "RoomCopy", "RememberRoom" };
-        for (var row = 0; row < features.Length; row++) Check(source.Contains($"AddToggle(\"{features[row]}\", 440, MenuLayout.ToggleY({row}));", StringComparison.Ordinal), "Feature right column: " + features[row]);
+            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget", "BotMarker", "RoomCopy", "RememberRoom", "FightPipOwnStart" };
+        for (var row = 0; row < features.Length; row++) Check(source.Contains($"AddToggle(\"{features[row]}\", MenuLayout.ToggleY({row}));", StringComparison.Ordinal), "Feature right column: " + features[row]);
         var general = new[] { "UpdateChannel", "Update", "UpdateDownload", "AutoUpdate", "UpdateAuth", "UpdateSignOut", "DiagnosticsCollect",
             "SuppressNotices", "UpdateNotifications", "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset", "InputAttentionSound", "WindowRatio", "WindowSize" };
         // The folder rows became round buttons inside their switch rows (2026-11-18).
@@ -259,13 +265,13 @@ internal static partial class TestCommands
             && source.Contains("Inline.ContainsKey(item.Pointer) || Controls.ContainsKey(item.Pointer)", StringComparison.Ordinal)
             && !source.Contains("AddToggle(\"SettingsFolder\"", StringComparison.Ordinal) && !source.Contains("AddToggle(\"DiagnosticsOpen\"", StringComparison.Ordinal),
             "Folder buttons sit inside their rows and take the pointer first");
-        for (var row = 0; row < general.Length; row++) Check(source.Contains($"AddToggle(\"{general[row]}\", 440, MenuLayout.ToggleY({row + 7}));", StringComparison.Ordinal), "General setting row: " + general[row]);
-        Contains(source, new[] { "AddToggle(\"MatchFocus\", 440, MenuLayout.ToggleY(4));", "foreach (var action in MenuLayout.Sliders)", "AddToggle(\"Diagnostics\", 440, 190);", "AddToggle(\"MuteUnfocused\", 440, 255);",
-            "AddToggle(\"InputAttention\", 440, 320);", "MoveIntoSettings(button, MenuLayout.SettingY(action)", "toggle.Call(\"SetSize\", width, height);",
-            "if (!MenuLayout.FixedControl(action)) MoveIntoSettings(button, MenuLayout.SettingY(action)", "MoveIntoSettings(Labels[action], MenuLayout.SettingY(action) + MenuLayout.SliderLabelOffsetY(action));", "Labels[\"Saved\"] = NativeUi.Label(_sheet, \"\", 675, MenuLayout.FooterY + 7, 315, 30, 18);",
+        for (var row = 0; row < general.Length; row++) Check(source.Contains($"AddToggle(\"{general[row]}\", MenuLayout.ToggleY({row + 7}));", StringComparison.Ordinal), "General setting row: " + general[row]);
+        Contains(source, new[] { "AddToggle(\"MatchFocus\", MenuLayout.ToggleY(4));", "foreach (var action in MenuLayout.Sliders)", "AddToggle(\"Diagnostics\", 190);", "AddToggle(\"MuteUnfocused\", 255);",
+            "AddToggle(\"InputAttention\", 320);", "var x = MenuLayout.SettingsX + MenuLayout.RowX + MenuLayout.Indent(action);", "MoveIntoSettings(button, MenuLayout.SettingY(action)", "toggle.Call(\"SetSize\", width, height);",
+            "if (!MenuLayout.FixedControl(action)) MoveIntoSettings(button, MenuLayout.SettingY(action)", "MoveIntoSettings(Labels[action], MenuLayout.SettingY(action) + MenuLayout.SliderLabelOffsetY(action));", "Labels[\"Saved\"] = NativeUi.Label(_sheet, \"\", MenuLayout.FooterTextX, MenuLayout.FooterY + 7, 315, 30, 18);",
             "Labels[\"HelpTitle\"] = NativeUi.Label(helpArea, \"\", 18, 14, 324, 40, 27);", "Labels[\"HelpTitle\"].Set(\"singleLine\", true);", "Labels[\"HelpTitle\"].Set(\"autoSize\", 3);",
             "Labels[\"Saved\"].Set(\"singleLine\", true);", "Labels[\"Saved\"].Set(\"autoSize\", 3);",
-            "var saved = Time.unscaledTime - _changedAt < 1.6f ? ModText.Text(\"✓ 저장됨\") : $\"BetterAstralParty v{Plugin.Version}\";",
+            "var saved = Time.unscaledTime - _changedAt < 1.6f ? ModText.Text(\"✓ 저장됨\") : $\"{AprilFools.Name} v{Plugin.Version}\";",
             "if (_savedText != saved) { _savedText = saved; Labels[\"Saved\"].Set(\"text\", saved); }" }, "Settings geometry and footer");
         foreach (var label in new[] { "Saved", "HelpTitle" }) Check(Regex.Matches(source, "Labels\\[\"" + label + "\"\\]\\.Set\\(\"(?:singleLine|autoSize)\"").Count == 2, label + " fitting initialized once");
         Contains(ReadSource(context, "src/MenuLayout.cs"), new[] { "ToggleY(int row) => 125 + 65 * row;", "ToggleHeight = 60;", "Math.Min((width - 48f) / Width, (height - 48f) / windowHeight)" }, "Menu screen fit");
@@ -329,9 +335,11 @@ internal static partial class TestCommands
             // 2026.12.2 (2026-12-08).
             ("화면", "BOT 표시"),
             // 2026.12.3 (2026-12-12).
-            ("편의", "방 ID·비밀번호 복사"), ("편의", "방 설정 기억"), ("편의", "기억한 방 설정")
+            ("편의", "방 ID·비밀번호 복사"), ("편의", "방 설정 기억"), ("편의", "기억한 방 설정"),
+            // 2026.12.4 (2026-12-14).
+            ("편의", "자동 감사합니다 최소 지연"), ("편의", "자동 감사합니다 최대 지연"), ("화면", "전투 PIP 내 전투 전체 화면으로 시작")
         };
-        Check(released.Length == 85, "Released settings-file key list");
+        Check(released.Length == 88, "Released settings-file key list");
         foreach (var (section, key) in released)
             Check(plugin.Contains("Config.Bind(\"" + section + "\", \"" + key + "\"", StringComparison.Ordinal), "Released settings-file key still bound: " + section + "/" + key);
         var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom" };

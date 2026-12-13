@@ -140,6 +140,16 @@ internal static partial class NativeMaintenanceDiagnosticsFixture
         Check(unverifiable!=null&&unverifiable.Contains("Force-Uninstall.cmd")&&unverifiable.Contains("자동 업데이트 기록")&&unverifiable.Contains("could not be verified"),"unverifiable update records name the clean-up path in both languages");
         var drive=NativeMaintenanceEntry.RecoveryAction(new ApplySafetyException(ApplyFailure.Unsupported));
         Check(drive!=null&&drive.Contains("NTFS 드라이브")&&drive.Contains("needs an NTFS drive"),"a game on an exFAT drive is told to move it");
+        // DC 12755 (2026-12-11): the ZIP extracted to a FAT32 stick stopped with the text for the game; the folder and its format
+        // now choose the text (user-chosen 2026-12-13).
+        var stick=NativeMaintenanceEntry.UnsupportedAction(@"F:\BAP","FAT32",@"F:\BAP",@"C:\Games\Astral Party\INT");
+        Check(stick.Contains("설치 ZIP을 푼 폴더")&&stick.Contains("FAT32")&&stick.Contains("Install.cmd")&&stick.Contains("Extract the ZIP")&&!stick.Contains("Steam"),"a package on a FAT32 stick is told to extract it elsewhere");
+        var gameFolder=NativeMaintenanceEntry.UnsupportedAction(@"E:\Games\Astral Party\INT","exFAT",@"C:\Users\a\Downloads\BAP",@"E:\Games\Astral Party\INT");
+        Check(gameFolder.Contains("게임 폴더")&&gameFolder.Contains("exFAT")&&gameFolder.Contains("Move the game"),"a game on an exFAT drive is told to move it, with its format");
+        var blocked=NativeMaintenanceEntry.UnsupportedAction(@"C:\Users\a\Downloads\BAP\sub","NTFS",@"C:\Users\a\Downloads\BAP",@"E:\Games\INT");
+        Check(blocked.Contains("설치 ZIP을 푼 폴더")&&blocked.Contains("security software")&&!blocked.Contains("Move the game"),"an NTFS folder Windows would not describe is not told to move");
+        Check(NativeMaintenanceEntry.UnsupportedAction(@"C:\BAPX","FAT32",@"C:\BAP",@"E:\INT").Contains("needs an NTFS drive")
+            &&NativeMaintenanceEntry.UnsupportedAction(@"F:\BAP","",@"F:\BAP",@"E:\INT").Contains("needs an NTFS drive"),"an unknown folder or format keeps the general text");
         var staged=new InvalidOperationException("inert");staged.Data["BapInstallStage"]="Loader / mod copy";staged.Data["BapRecoveryReason"]="RemovalPluginBackupRequired";raw=Save(staged);
         Check(raw.Contains("BapInstallStage: Loader / mod copy")&&raw.Contains("BapRecoveryReason: RemovalPluginBackupRequired"),"current stage and reason names reach the failure log");
         Check(NativeMaintenanceEntry.RecoveryAction(new ApplySafetyException(ApplyFailure.FileBusy))==null,"other update-safety failures add no recovery action");

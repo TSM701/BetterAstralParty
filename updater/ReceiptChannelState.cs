@@ -37,7 +37,8 @@ namespace BetterAstralParty.Updating
         internal long ActiveRepositoryId { get { return RepositoryIdFor(ActiveChannel); } }
         internal string ActiveRepository { get { return ReleaseFeedPolicy.For(ActiveChannel).Repository; } }
         // reinstall: a signed whole package may return to its channel row only with the exact package recorded there.
-        internal ReceiptChannelState Applied(string root, VerifiedUpdateDescriptor descriptor, string operation, ChannelTransitionIntent? intent = null, bool reinstall = false)
+        // downgrade: a whole install with Setup's -AllowDowngrade (InstallPolicy rule 4).
+        internal ReceiptChannelState Applied(string root, VerifiedUpdateDescriptor descriptor, string operation, ChannelTransitionIntent? intent = null, bool reinstall = false, bool downgrade = false)
         {
             if (Root != root || descriptor.Protocol != UpdateTrust.Protocol) throw new ApplySafetyException(ApplyFailure.RecoveryRequired);
             var stable = descriptor.Channel == "Stable"; var beta = descriptor.Channel == "Beta"; var preRelease = descriptor.Channel == "PreRelease";
@@ -45,7 +46,8 @@ namespace BetterAstralParty.Updating
             // InstallPolicy rule 1: the exact recorded package returns only as an approved replay or a whole reinstall.
             var exactAllowed = reinstall || intent != null && intent.TargetChannel == descriptor.Channel && intent.SourceChannel == ActiveChannel
                 && intent.DescriptorHash == descriptor.DescriptorSha256;
-            if (id != 0 && id != descriptor.RepositoryId || !InstallPolicy.AboveRecord(this, descriptor.Channel, descriptor.Version, descriptor.DescriptorSha256, exactAllowed))
+            var lower = reinstall && downgrade && InstallPolicy.Downgrade(this, descriptor.Channel, descriptor.Version);
+            if (id != 0 && id != descriptor.RepositoryId || !lower && !InstallPolicy.AboveRecord(this, descriptor.Channel, descriptor.Version, descriptor.DescriptorSha256, exactAllowed))
                 throw new UpdateValidationException(UpdateFailure.NotNewer);
             return new ReceiptChannelState(root, descriptor.Channel, operation,
                 stable ? descriptor.RepositoryId : StableRepositoryId, stable ? UpdateVersion.Parse(descriptor.Version).Tag : StableVersion, stable ? descriptor.DescriptorSha256 : StableDescriptor,
@@ -103,9 +105,16 @@ namespace BetterAstralParty.Updating
     //    than the installed version and not below the highest version ever applied (equal only with that package).
     // 3. An in-game update stays in the active channel and must be newer than installed. Leaving the channel needs an
     //    approved transition, which may lower the installed version but never the target channel's record.
+    // 4. Setup's -AllowDowngrade (made 2026-12-11 for the archived game-update pipeline; brought back 2026-12-13 so the
+    //    development PC can return below a release it updated to) lets a console whole install place a lower signed
+    //    package of the active channel; that channel's record and the high-water then hold that package. It never lowers
+    //    across channels, and in-game updates never use it.
     internal static class InstallPolicy
     {
         internal enum Refusal { None, SwitchNotNewer, BelowHighest, BelowChannelRecord }
+
+        internal static bool Downgrade(ReceiptChannelState state, string channel, string version)
+        { return channel == state.ActiveChannel && UpdateVersion.Parse(version).CompareTo(UpdateVersion.Parse(state.ActiveVersion)) < 0; }
 
         internal static bool AboveRecord(ReceiptChannelState state, string channel, string version, string digest, bool exactAllowed)
         {
@@ -115,8 +124,9 @@ namespace BetterAstralParty.Updating
             return comparison > 0 || comparison == 0 && exactAllowed && state.DescriptorFor(channel) == digest;
         }
 
-        internal static Refusal Whole(ReceiptChannelState state, string installed, VerifiedUpdateDescriptor incoming, string? high, string? highDigest)
+        internal static Refusal Whole(ReceiptChannelState state, string installed, VerifiedUpdateDescriptor incoming, string? high, string? highDigest, bool downgrade = false)
         {
+            if (downgrade && Downgrade(state, incoming.Channel, incoming.Version)) return Refusal.None;
             var next = UpdateVersion.Parse(incoming.Version);
             var current = next.CompareTo(UpdateVersion.Parse(installed));
             var repair = current == 0 && incoming.DescriptorSha256 == state.DescriptorFor(state.ActiveChannel);

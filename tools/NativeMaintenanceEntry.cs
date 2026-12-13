@@ -105,7 +105,7 @@ namespace BetterAstralParty.Installation
                         if (steamObservation != null) Observe(steamObservation);
                         var console = Get(values, "loaderconsole");
                         NativeInstall.Run(bundle, updateOnly, steam, account, ask, say, restartSteam: values.ContainsKey("restartsteam"), checkOnly: _preview, observation: Observe,
-                            hideConsole: console == null ? (bool?)null : console.Equals("Off", StringComparison.OrdinalIgnoreCase));
+                            hideConsole: console == null ? (bool?)null : console.Equals("Off", StringComparison.OrdinalIgnoreCase), allowDowngrade: values.ContainsKey("allowdowngrade"));
                     }
                     else if (emergency) NativeEmergencyUninstall.Run(bundle, steam, account, _preview, ask, say);
                     else NativeUninstall.Run(bundle, steam, account, Get(values, "restoreloader") ?? "Keep", _preview, ask, say, value => {
@@ -125,7 +125,7 @@ namespace BetterAstralParty.Installation
         internal static Dictionary<string, string?> Options(string[] args)
         {
             var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-            var flags = new HashSet<string>(new[] { "install", "uninstall", "force-uninstall", "development", "updateonly", "restartsteam", "whatif", "checkonly", "window" }, StringComparer.OrdinalIgnoreCase);
+            var flags = new HashSet<string>(new[] { "install", "uninstall", "force-uninstall", "development", "updateonly", "restartsteam", "whatif", "checkonly", "window", "allowdowngrade" }, StringComparer.OrdinalIgnoreCase);
             var fields = new HashSet<string>(new[] { "gameroot", "accountid", "recoveryplan", "restoreloader", "loaderconsole" }, StringComparer.OrdinalIgnoreCase);
             for (var at = 0; at < args.Length; at++) {
                 var name = args[at].TrimStart('-');
@@ -137,6 +137,7 @@ namespace BetterAstralParty.Installation
             var console = Get(result, "loaderconsole");
             if (console != null && (!result.ContainsKey("install") || result.ContainsKey("updateonly") || !console.Equals("Off", StringComparison.OrdinalIgnoreCase) && !console.Equals("Keep", StringComparison.OrdinalIgnoreCase)))
                 throw new ArgumentException("LoaderConsole must be Off or Keep and belongs to a normal installation.");
+            if (result.ContainsKey("allowdowngrade") && (!result.ContainsKey("install") || result.ContainsKey("window"))) throw new ArgumentException("AllowDowngrade belongs to a console installation.");
             if (result.ContainsKey("install") && result.ContainsKey("restoreloader") || result.ContainsKey("uninstall") && (result.ContainsKey("updateonly") || result.ContainsKey("restartsteam") || result.ContainsKey("recoveryplan"))) throw new ArgumentException("Unsupported argument for this maintenance operation.");
             if (result.ContainsKey("force-uninstall") && (result.ContainsKey("updateonly") || result.ContainsKey("restartsteam") || result.ContainsKey("recoveryplan") || result.ContainsKey("restoreloader"))) throw new ArgumentException("Emergency removal preserves loader settings and cannot install or adopt a recovery plan.");
             var accountText = Get(result, "accountid"); uint account;
@@ -243,13 +244,32 @@ namespace BetterAstralParty.Installation
             while (at != null && depth++ < 8) {
                 if (at.Data["BapRecoveryReason"] as string == "LegacyFlatWorkPending")
                     return "이전 설치 패키지로 복구 또는 제거를 완료한 뒤 다시 시도하세요. 남은 작업 자료를 임의로 이동하거나 삭제하지 마세요. / Complete recovery or removal with the matching previous package, then retry. Do not manually move or delete retained work.";
-                if (at is ApplySafetyException { Failure: ApplyFailure.Unsupported })
-                    return "BetterAstralParty에는 NTFS 드라이브와 Windows 10 이상이 필요합니다. 게임이 다른 형식의 드라이브에 있으면 Steam에서 NTFS 드라이브로 옮긴 뒤 다시 시도하세요. / BetterAstralParty needs an NTFS drive and Windows 10 or newer. If the game is on another kind of drive, move it to an NTFS drive in Steam, then try again.";
+                if (at is ApplySafetyException { Failure: ApplyFailure.Unsupported } unsupported)
+                    return UnsupportedAction(unsupported.Data["BapFenceRoot"] as string, unsupported.Data["BapFileSystem"] as string ?? "", _package, _game);
                 updateRecords |= at is ApplySafetyException { Failure: ApplyFailure.RecoveryRequired or ApplyFailure.InvalidState };
                 at = at.InnerException;
             }
             // Unverifiable update records (an empty record after a power cut, say) stop every run until they are cleared.
             return updateRecords ? "자동 업데이트 기록을 확인할 수 없어 멈췄습니다. 게임을 닫고 다시 실행해도 같으면 Force-Uninstall.cmd로 정리한 뒤 다시 설치하세요. 남은 업데이트 파일을 직접 옮기거나 지우지 마세요. / Automatic update records could not be verified. If it stops again with the game closed, run Force-Uninstall.cmd, then install again. Do not move or delete leftover update files by hand." : null;
+        }
+        // The folder that stopped and its drive (user-chosen 2026-12-13, option 1 after DC 12755): the package folder goes through
+        // the same NTFS fence first, so a ZIP extracted to a USB stick was told to move the game. WindowsFileFence names the
+        // folder and its drive's format; without them (a 32-bit or non-Windows process, an unreadable format) the old text.
+        internal static string UnsupportedAction(string? root, string format, string package, string game)
+        {
+            const string old = "BetterAstralParty에는 NTFS 드라이브와 Windows 10 이상이 필요합니다. 게임이 다른 형식의 드라이브에 있으면 Steam에서 NTFS 드라이브로 옮긴 뒤 다시 시도하세요. / BetterAstralParty needs an NTFS drive and Windows 10 or newer. If the game is on another kind of drive, move it to an NTFS drive in Steam, then try again.";
+            if (root == null || format.Length == 0 || format.IndexOfAny(new[] { '\r', '\n', '/' }) >= 0 || format.Length > 16) return old;
+            static bool Under(string path, string folder) => folder.Length > 0
+                && (path.Equals(folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || path.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+            var inPackage = Under(root, package); var inGame = !inPackage && Under(root, game);
+            if (format != "NTFS")
+                return inPackage ? "설치 ZIP을 푼 폴더가 NTFS가 아닌 " + format + " 드라이브에 있습니다. ZIP을 C: 같은 NTFS 드라이브에 풀고 그 폴더의 Install.cmd를 다시 실행하세요. / The folder the install ZIP was extracted to is on a " + format + " drive, not NTFS. Extract the ZIP to an NTFS drive such as C: and run Install.cmd from there."
+                    : inGame ? "게임 폴더가 NTFS가 아닌 " + format + " 드라이브에 있습니다. Steam에서 게임을 NTFS 드라이브로 옮긴 뒤 다시 시도하세요. / The game folder is on a " + format + " drive, not NTFS. Move the game to an NTFS drive in Steam, then try again."
+                    : old;
+            var (folder, english) = inPackage ? ("설치 ZIP을 푼 폴더", "The folder the install ZIP was extracted to") : inGame ? ("게임 폴더", "The game folder")
+                : ("BetterAstralParty가 쓰는 폴더", "A folder BetterAstralParty uses");
+            return folder + "가 NTFS 드라이브에 있는데도 Windows가 폴더 정보를 알려 주지 않았습니다. 보안 프로그램이 막고 있다면 예외로 등록한 뒤 다시 시도하고, 계속되면 진단 ZIP을 만들어 제보해 주세요. / "
+                + english + " is on an NTFS drive, but Windows did not report its details. If security software blocks it, add an exception and try again; if it persists, create a diagnostics ZIP and report it.";
         }
         private static string? Record(Exception error, bool waiting)
         {

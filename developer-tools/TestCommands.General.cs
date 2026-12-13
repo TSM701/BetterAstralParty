@@ -312,8 +312,10 @@ internal static partial class TestCommands
         var end = source.IndexOf("    internal static void OutlineText", start, StringComparison.Ordinal);
         Check(start >= 0 && end > start, "Production Surface extraction");
         RunGeneralFixture(context, stage, GeneralRelicBackground0 + source[start..end] + GeneralRelicBackground1, "RelicBackgroundTest.RelicBackgroundCheck.Run()", pin);
-        Contains(ReadSource(context, "src/PingDetailsUi.cs"), new[] { "fill: new Color(0f, 0f, 0f, 0.88f)", "NativeUi.InheritText(title, dark: true)",
-            "NativeUi.InheritText(description, dark: true)", "_relicBackground?.Refresh();" }, "Relic-only styling and live refresh");
+        var ping = ReadSource(context, "src/PingDetailsUi.cs");
+        Contains(ping, new[] { "fill: new Color(0f, 0f, 0f, 0.88f)", "NativeUi.InheritText(title, dark: true)", "_relicBackground?.Refresh();" }, "Relic-only styling and live refresh");
+        // The TMP template's atlas lacks 【】 and ×, so an inherited description fell back to Malgun Gothic (2026-12-13).
+        Check(!ping.Contains("InheritText(description", StringComparison.Ordinal), "Chip description keeps the game's dynamic font");
     }
 
     private static void CharacterNames(DevContext context, string stage, Action<string> pin)

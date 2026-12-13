@@ -235,11 +235,12 @@ namespace BetterAstralParty.Updating
         private static byte[] WaterBytes(WindowsFileFence fence, VerifiedUpdateDescriptor descriptor, WindowsFileFence.FileLease? original)
         { return NextWater(fence.RootIdentity.Text, Water(original, fence), descriptor) ?? Read(original!, 2048); }
         // The one high-water rule for in-game updates and whole installs: the record after applying this descriptor,
-        // or null while it already holds this version or a higher one.
-        internal static byte[]? NextWater(string root, string? previous, VerifiedUpdateDescriptor descriptor)
+        // or null while it already holds this version or a higher one. A downgrade (InstallPolicy rule 4) lowers it to this
+        // package, so it stays bound to the channel row the downgrade wrote.
+        internal static byte[]? NextWater(string root, string? previous, VerifiedUpdateDescriptor descriptor, bool downgrade = false)
         {
             var version = UpdateVersion.Parse(descriptor.Version);
-            if (previous != null && version.CompareTo(UpdateVersion.Parse(previous)) <= 0) return null;
+            if (previous != null && version.CompareTo(UpdateVersion.Parse(previous)) <= 0 && !(downgrade && version.CompareTo(UpdateVersion.Parse(previous)) < 0)) return null;
             return Encoding.ASCII.GetBytes("BetterAstralParty.HighWater/v1\nroot=" + root + "\nversion=" + version.Tag + "\ndescriptor=" + descriptor.DescriptorSha256 + "\n");
         }
         // An in-game update stays in the active channel unless an approved transition leaves it.

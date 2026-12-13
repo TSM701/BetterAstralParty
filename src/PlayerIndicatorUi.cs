@@ -194,7 +194,7 @@ internal static class PlayerIndicatorUi
         var logic = RuntimeObject.StaticField(_logicClass, "_inst");
         var room = logic?.Get("room")?.Get("curRoomInfo");
         if (!VisibleCombatAdvisor.IsPve(room?.Field("info")?.Get<int>("MapType") ?? 0)) { Clear("not-pve"); return; }
-        if (logic?.Get("fight")?.Field("fightStatus")?.Value<bool>() == true && !FightPip.ShowsField) { Clear("fight-active"); return; }
+        if (GameUi.FightOn(logic) && !FightPip.ShowsField) { Clear("fight-active"); return; }
         UpdateBuffPopup();
         var battle = logic?.Get("battle");
         var info = battle?.Field("battleInfo");

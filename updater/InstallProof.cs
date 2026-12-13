@@ -108,18 +108,19 @@ namespace BetterAstralParty.Updating {
                 WindowsFileFence.ValidatePlannedPath(System.IO.Path.Combine(journalRoot,path.Replace('/','\\')));
         }
         // Structural identity checks, then the version decision of InstallPolicy.Whole.
-        internal static void ValidateChannel(ReceiptChannelState? state,string root,string currentVersion,int currentProtocol,int currentSettings,VerifiedUpdateDescriptor incoming,string? high,string? highDescriptor=null) {
+        internal static void ValidateChannel(ReceiptChannelState? state,string root,string currentVersion,int currentProtocol,int currentSettings,VerifiedUpdateDescriptor incoming,string? high,string? highDescriptor=null,bool downgrade=false) {
             if(state==null)throw Bad("ChannelStateMissing");
             if(state.Root!=root || state.ActiveVersion!=currentVersion || state.ActiveRepositoryId!=ReleaseFeedPolicy.For(state.ActiveChannel).RepositoryId)throw Bad("ChannelStateMismatch");
             var feed=ReleaseFeedPolicy.For(incoming.Channel);
             if(currentProtocol!=UpdateTrust.Protocol || currentSettings!=1 || incoming.Protocol!=UpdateTrust.Protocol || incoming.SettingsSchema!=1 || incoming.Files.Count!=InstallReceipt.Owned.Length
                 || incoming.Repository!=feed.Repository || incoming.RepositoryId!=feed.RepositoryId
                 || !(incoming.ReleaseId>0 && incoming.AssetId>0 || incoming.ReleaseId==0 && incoming.AssetId==0))throw Bad("ChannelProofMismatch");
-            var refusal=InstallPolicy.Whole(state,currentVersion,incoming,high,highDescriptor);
+            var refusal=InstallPolicy.Whole(state,currentVersion,incoming,high,highDescriptor,downgrade);
             if(refusal!=InstallPolicy.Refusal.None)throw new UpdateValidationException(UpdateFailure.NotNewer,InstallPolicy.Explain(refusal,state,currentVersion,incoming,high));
         }
-        // Receipt bytes for the package: preserve existing protocol-5 channel history, or start a new one.
-        internal static string PrepareReceipt(string root,string package,string version,string loaderBefore) {
+        // Receipt bytes for the package: preserve existing protocol-5 channel history, or start a new one. downgrade: Setup's
+        // -AllowDowngrade found the package below the installed version (InstallPolicy rule 4).
+        internal static string PrepareReceipt(string root,string package,string version,string loaderBefore,bool downgrade=false) {
             using(var input=new Inputs(root,package,version))using(var f=new WindowsFileFence(root)) {
                 using(var file=Maybe(f,InstallReceipt.Path)) {
                     byte[]? bytes=file==null?null:UpdateTicket.Read(file,16384);
@@ -129,10 +130,10 @@ namespace BetterAstralParty.Updating {
                         using(var plugin=Maybe(f,UpdateTrust.PluginPath)) {
                             if(plugin==null)throw Bad("InstalledPluginMissing");
                             var current=InstalledPluginMetadata.Read(UpdateTicket.Read(plugin,UpdateTrust.MaxFileBytes));
-                            ValidateChannel(old.Channels,f.RootIdentity.Text,current.Version,current.UpdateProtocol,current.SettingsSchema,input.Update,UpdateTransaction.ReadHighWater(f),UpdateTransaction.HighWaterDescriptor(f));
+                            ValidateChannel(old.Channels,f.RootIdentity.Text,current.Version,current.UpdateProtocol,current.SettingsSchema,input.Update,UpdateTransaction.ReadHighWater(f),UpdateTransaction.HighWaterDescriptor(f),downgrade);
                         }
                         var target=InstallReceipt.Parse(old.Updated(input.Update));
-                        return Encoding.ASCII.GetString(target.InitializeChannel(f.RootIdentity.Text,input.Update));
+                        return Encoding.ASCII.GetString(target.InitializeChannel(f.RootIdentity.Text,input.Update,downgrade));
                     }
                     if(loaderBefore!="true" && loaderBefore!="false" && loaderBefore!="null")throw Bad();
                     return Encoding.ASCII.GetString(InstallReceipt.Create(f.RootIdentity.Text,input.Update,loaderBefore=="null"?(bool?)null:loaderBefore=="true"));
@@ -140,9 +141,9 @@ namespace BetterAstralParty.Updating {
             }
         }
         // High-water after installing this package; null keeps a higher existing record unchanged.
-        internal static byte[]? HighWater(string root,string package,string version) {
+        internal static byte[]? HighWater(string root,string package,string version,bool downgrade=false) {
             using(var input=new Inputs(root,package,version))using(var f=new WindowsFileFence(root))
-                return UpdateTransaction.NextWater(f.RootIdentity.Text,UpdateTransaction.ReadHighWater(f),input.Update);
+                return UpdateTransaction.NextWater(f.RootIdentity.Text,UpdateTransaction.ReadHighWater(f),input.Update,downgrade);
         }
     }
 }

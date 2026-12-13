@@ -22,14 +22,25 @@ internal static class ShushuShieldUi
     private static IntPtr _gobject;
     private static float _findAt;
     private static readonly Action[] DisplayCleanup = { Attacker.Clear, Defender.Clear };
-    private static readonly Action[] RestrictionCleanup = { ClearCards, ClearDefense };
+    private static readonly Action[] RestrictionCleanup = { ClearCards, ClearDefense, ClearMarks };
+    // One click lifts the lock for this fight (user-chosen 2026-12-13, 나 of round 2 in artifacts/cc/shushu-unlock-drafts):
+    // a click on the dimmed Defend button or a dimmed defense card lifts it for the button and the cards together until the
+    // fight's stage closes, and the next click is the game's own. It is kept while the game is unfocused or the settings
+    // are open, which clear the restriction's changes, and only a closed stage (or no PvE match) ends it.
+    private static bool _unlocked, _pressed;
+    // Refused unlock presses logged this fight (diagnostics, a few at most).
+    private static int _refusals;
+    // The capsules under Defend and the buff's icon badges, in a holder above the fight window's content (_marksIn).
+    private static RuntimeObject? _marks, _closedCapsule, _openCapsule, _buttonBadge;
+    private static IntPtr _marksIn;
+    // The buff's icon url from its table row, read once.
+    private static string? _iconUrl;
+    private static readonly List<RuntimeObject> CardBadges = new();
 
     private sealed class ActorShield
     {
         internal RuntimeObject? Actor, Player, Buff, Effect, Awaiter;
-        internal GameObject? Container;
-        internal Transform? Body;
-        internal Vector3 Rest;
+        internal GameObject? Container, Mouse;
         internal long BuffKey;
         internal float ScanAt;
         internal bool Retired;
@@ -38,20 +49,46 @@ internal static class ShushuShieldUi
         {
             var container = Container;
             var effect = Effect;
+            var mouse = Mouse;
             var loading = Awaiter != null;
             Retired = true;
-            Effect = Awaiter = null; Container = null; Body = null;
+            Effect = Awaiter = null; Container = Mouse = null;
             Actor = Player = Buff = null; BuffKey = 0; ScanAt = 0;
-            try
-            {
-                if (container != null) container.SetActive(false);
-                ReleaseOwned(effect, container);
-            }
+            // The mouse is back before the instance can return to the pool the field's own shield draws from.
+            try { ShowMouse(mouse); }
             finally
             {
-                if (!loading && container != null) UnityEngine.Object.Destroy(container);
+                try
+                {
+                    if (container != null) container.SetActive(false);
+                    ReleaseOwned(effect, container);
+                }
+                finally
+                {
+                    if (!loading && container != null) UnityEngine.Object.Destroy(container);
+                }
             }
         }
+    }
+
+    // Both shield prefabs, 107_A_Buff and the 107_05 skin's, draw the Shiyu-Shiyu mouse on this child, in front of the
+    // character; the other children are the barrier (user-decided 2026-12-13: keep only the barrier). A renamed child
+    // leaves the whole effect shown and is logged.
+    private const string MousePath = "Rot/ShuShu";
+
+    private static void HideMouse(ActorShield slot)
+    {
+        var root = slot.Effect?.Get("transform");
+        var mouse = root == null ? null : new Transform(root.Pointer).Find(MousePath)?.gameObject;
+        if (mouse == null) { Plugin.Diagnostics.State("shushuShield.mouse", "absent"); return; }
+        if (!mouse.activeSelf) return; // Not ours to turn back on.
+        mouse.SetActive(false);
+        slot.Mouse = mouse;
+    }
+
+    private static void ShowMouse(GameObject? mouse)
+    {
+        if (mouse != null && !mouse.activeSelf) mouse.SetActive(true);
     }
 
     // Async results can also refer to an instance already recycled by the native pool.
@@ -95,7 +132,7 @@ internal static class ShushuShieldUi
                     ReleaseOwned(effect, pending.Container);
                     if (pending.Container != null) UnityEngine.Object.Destroy(pending.Container);
                 }
-                else { slot.Effect = effect; slot.Awaiter = null; }
+                else { slot.Effect = effect; slot.Awaiter = null; HideMouse(slot); }
             }
             catch (Exception ex)
             {
@@ -121,8 +158,8 @@ internal static class ShushuShieldUi
             if (_logicClass == IntPtr.Zero || _battleClass == IntPtr.Zero) return;
             var logic = RuntimeObject.StaticField(_logicClass, "_inst");
             var map = logic?.Get("room")?.Get("curRoomInfo")?.Field("info")?.Get<int>("MapType") ?? 0;
-            if (!VisibleCombatAdvisor.IsPve(map) || logic?.Get("fight")?.Field("fightStatus")?.Value<bool>() != true)
-            { Clear(); return; }
+            if (!VisibleCombatAdvisor.IsPve(map) || !GameUi.FightOn(logic))
+            { _unlocked = false; _refusals = 0; Clear(); return; }
             Tick(logic!, RuntimeObject.StaticField(_battleClass, "inst")?.Field("directorManager"));
         }
         catch (Exception ex)
@@ -160,8 +197,167 @@ internal static class ShushuShieldUi
         var deciding = Deciding(ui);
         // Read only the public local defender buff; the display/effect branch is independent.
         var shielded = (deciding || ChoosingCards(ui)) && ActiveBuff(Player(director?.Get("victim"), false)) != null;
-        Defense.Update(ui?.Field("btn_Defend"), shielded && deciding, deciding);
-        UpdateCards(ui, shielded);
+        Unlock(shielded);
+        Defense.Update(ui?.Field("btn_Defend"), shielded && !_unlocked && deciding, deciding);
+        UpdateCards(ui, shielded && !_unlocked);
+        UpdateMarks(ui, shielded && deciding ? ui!.Field("btn_Defend") : null, shielded);
+    }
+
+    // A press and release on the dimmed Defend button or a dimmed defense card, read from the mouse: both take no input
+    // while dimmed, so nothing of the game sees the click. Only when the click falls into the fight window or below it
+    // (OverFight), so a window over it, or the small Fight PiP (whose frame takes the click), keeps its own clicks.
+    private static void Unlock(bool shielded)
+    {
+        if (!shielded || _unlocked) { _pressed = false; return; }
+        var down = UnityEngine.Input.GetMouseButtonDown(0);
+        var up = UnityEngine.Input.GetMouseButtonUp(0);
+        if (!down && !up) return;
+        var target = LockedUnderPointer();
+        if (down) { _pressed = target != null; return; }
+        if (_pressed && target != null)
+        {
+            _unlocked = true;
+            Plugin.Diagnostics.State("shushuShield.unlock", target);
+        }
+        _pressed = false;
+    }
+
+    private static string? LockedUnderPointer()
+    {
+        if (_window == null) return null;
+        var point = NativeUi.Pointer();
+        var target = Defense.Button is { } button && NativeUi.Contains(button, point) ? "button" : null;
+        if (target == null) foreach (var entry in Cards.Values) if (NativeUi.Contains(entry.Card, point)) { target = "card"; break; }
+        if (target == null) return null;
+        var refused = OverFight(_window);
+        if (refused == null) return target;
+        if (_refusals++ < 3) Plugin.Diagnostics.State("shushuShield.unlock", "refused " + target + "; " + refused);
+        return null;
+    }
+
+    // Null when the pointer's hit is the fight window's or lies under it, else why not. A dimmed part takes no hit, so the
+    // click falls to what is under it: the window's own content under a card, but nothing of the window under Defend, where
+    // it went below the window (2026.12.4-dev.12 asked for a hit inside the window, and Defend never unlocked; user-reported
+    // 2026-12-13). A window above the fight or the small Fight PiP's frame keeps the click, and so does a fight Fight PiP
+    // holds untouchable (shrunk, or growing back).
+    private static string? OverFight(RuntimeObject window)
+    {
+        if (!window.Get<bool>("touchable")) return "fight untouchable";
+        var path = GameUi.PointerPath(refresh: true);
+        if (path.Count < 2) return null;
+        RuntimeObject top = path[path.Count - 2], stage = path[path.Count - 1];
+        if (top.Pointer == window.Pointer) return null;
+        int at = stage.IndexOfChild(top), fight = stage.IndexOfChild(window);
+        return fight >= 0 && at >= 0 && at < fight ? null : "over " + top.TypeName + " at " + at + "/" + fight;
+    }
+
+    // While a shielded choice lasts: under Defend a cream capsule with a closed lock and 누르면 잠금 해제, or once lifted an
+    // open lock and 이번 전투만 잠금 해제, and on its top-left rim the buff's own icon (UT_Buff_Shield, the Combat Status
+    // row's) at full opacity on a black plate, saying why it is locked; a smaller badge marks each dimmed defense card.
+    // Placed every frame from the native objects' rectangles, in the fight window's content, so they follow its motion and
+    // shrink with the small Fight PiP.
+    private static void UpdateMarks(RuntimeObject? ui, RuntimeObject? button, bool shielded)
+    {
+        if (ui == null || !shielded || button == null && Cards.Count == 0) { ClearMarks(); return; }
+        if (_marks == null || _marks.Get<bool>("isDisposed") || _marksIn != ui.Pointer) BuildMarks(ui);
+        var marks = _marks!;
+        if (marks.Get("parent")?.Pointer == ui.Pointer && ui.IndexOfChild(marks) != ui.Get<int>("numChildren") - 1)
+        { ui.Call("RemoveChild", marks); ui.Call("AddChild", marks); }
+        var shown = button != null && GameUi.Visible(button);
+        _closedCapsule!.Set("visible", shown && !_unlocked);
+        _openCapsule!.Set("visible", shown && _unlocked);
+        _buttonBadge!.Set("visible", shown);
+        if (shown)
+        {
+            var (x, y, w, h) = RectIn(marks, button!);
+            var capsule = _unlocked ? _openCapsule : _closedCapsule;
+            capsule.Call("SetXY", x + w / 2 - capsule.Get<float>("width") / 2, y + h + 4f);
+            _buttonBadge.Call("SetXY", x + w / 6 - ButtonBadge / 2, y + h / 6 - ButtonBadge / 2);
+        }
+        var i = 0;
+        foreach (var entry in Cards.Values)
+        {
+            if (!GameUi.Visible(entry.Card)) continue;
+            if (i == CardBadges.Count) CardBadges.Add(Badge(marks, CardBadge));
+            var (x, y, _, _) = RectIn(marks, entry.Card);
+            CardBadges[i].Set("visible", true);
+            CardBadges[i++].Call("SetXY", x - 6f, y - 6f);
+        }
+        for (; i < CardBadges.Count; i++) CardBadges[i].Set("visible", false);
+    }
+
+    private const float ButtonBadge = 46f, CardBadge = 34f;
+
+    private static (float X, float Y, float W, float H) RectIn(RuntimeObject space, RuntimeObject item)
+    {
+        var from = item.Call("TransformPoint", Vector2.zero, space)!.Value<Vector2>();
+        var to = item.Call("TransformPoint", new Vector2(item.Get<float>("width"), item.Get<float>("height")), space)!.Value<Vector2>();
+        return (from.x, from.y, to.x - from.x, to.y - from.y);
+    }
+
+    private static void BuildMarks(RuntimeObject ui)
+    {
+        ClearMarks();
+        _marks = NativeUi.Component(ui, ui.Get<float>("width"), ui.Get<float>("height"));
+        _marks.Set("touchable", false);
+        _marksIn = ui.Pointer;
+        _closedCapsule = LockCapsule(_marks, "누르면 잠금 해제", open: false);
+        _openCapsule = LockCapsule(_marks, "이번 전투만 잠금 해제", open: true);
+        _buttonBadge = Badge(_marks, ButtonBadge);
+    }
+
+    // The cream capsule of the drafts: 34 high, a black ring of 2.5, a soft shadow, a padlock and the words.
+    private static RuntimeObject LockCapsule(RuntimeObject parent, string text, bool open)
+    {
+        const float h = 34f, pad = 12f, lockWidth = 15f, size = 17f;
+        var box = NativeUi.Component(parent, 10f, h + 3f);
+        box.Set("touchable", false);
+        var label = NoteUi.Text(box, text, pad + lockWidth + 7f, .5f - NoteUi.CentreLift * size, 600f, h, (int)size, NoteUi.Ink);
+        var width = pad + lockWidth + 7f + label.Get<float>("textWidth") + pad + 2f;
+        label.Call("SetSize", label.Get<float>("textWidth") + 8f, h);
+        box.Call("SetSize", width, h + 3f);
+        var shadow = SmoothShape.Create(box, 0f, 3f, width, h, NoteUi.Shadow, h / 2, h / 2, h / 2, h / 2);
+        var body = SmoothShape.Create(box, 0f, 0f, width, h, NoteUi.Cream, h / 2, h / 2, h / 2, h / 2, 2.5f, Color.black);
+        box.Call("SetChildIndex", shadow, 0);
+        box.Call("SetChildIndex", body, 1);
+        Padlock(box, pad + lockWidth / 2, h / 2 - 1.5f, open);
+        return box;
+    }
+
+    // A padlock in the capsule's ink, centred on (cx, cy): a rounded body and a shackle, lifted and swung right when open
+    // (its left leg cut short by a patch of the capsule's cream), with a cream keyhole.
+    private static void Padlock(RuntimeObject box, float cx, float cy, bool open)
+    {
+        const float line = 2.4f;
+        float lift = open ? 2.5f : 0f, shift = open ? 4.5f : 0f, sx = cx + shift, top = cy - 9f - lift;
+        SmoothShape.Create(box, sx - 5f, top, 10f, cy + 3f - top, new Color(0f, 0f, 0f, 0f), 5f, 5f, 0f, 0f, line, NoteUi.Ink);
+        if (open) SmoothShape.Create(box, sx - 5.5f, top + 8f, line + 1f, cy - 1f - top - 8f, NoteUi.Cream, 0f, 0f, 0f, 0f);
+        SmoothShape.Create(box, cx - 7.5f, cy - 1f, 15f, 11f, NoteUi.Ink, 2.5f, 2.5f, 2.5f, 2.5f);
+        SmoothShape.Create(box, cx - 1.6f, cy + 3f, 3.2f, 3.2f, NoteUi.Cream, 1.6f, 1.6f, 1.6f, 1.6f);
+    }
+
+    // The buff's own icon (its table Icon, loaded as the game's loaders load it) on a black plate, as the field's buff badges.
+    private static RuntimeObject Badge(RuntimeObject parent, float size)
+    {
+        var badge = NativeUi.Component(parent, size, size);
+        badge.Set("touchable", false);
+        SmoothShape.Create(badge, 0f, 0f, size, size, Color.black, size * .2f, size * .2f, size * .2f, size * .2f);
+        var icon = RuntimeObject.New(RuntimeObject.FindClass("UI", "TextureLoader"));
+        icon.Set("touchable", false);
+        badge.Call("AddChild", icon);
+        var inset = size * 3f / 46f;
+        icon.Call("SetSize", size - inset * 2, size - inset * 2); icon.Call("SetXY", inset, inset);
+        icon.Set("fill", 1); icon.Set("align", 1); icon.Set("verticalAlign", 1); // LoaderFillType.Scale, centred
+        icon.Set("url", _iconUrl ??= Config().Get("Icon")!.String());
+        return badge;
+    }
+
+    private static void ClearMarks()
+    {
+        var marks = _marks;
+        _marks = _closedCapsule = _openCapsule = _buttonBadge = null; _marksIn = IntPtr.Zero; _pressed = false;
+        CardBadges.Clear();
+        GameUi.Dispose(marks);
     }
 
     private static bool ChoosingCards(RuntimeObject? ui) => ui?.Field("playerState")?.Get<int>("selectedIndex") == 1
@@ -244,6 +440,8 @@ internal static class ShushuShieldUi
         if (player == null) return;
         if (Time.unscaledTime >= slot.ScanAt)
         {
+            // An instance the native pool took back gets its mouse back at once.
+            if (slot.Mouse != null && !OwnsEffect(slot.Effect, slot.Container)) { ShowMouse(slot.Mouse); slot.Mouse = null; }
             var buff = ActiveBuff(player);
             var key = buff?.Get<long>("UniqueId") ?? 0;
             if ((buff == null) != (slot.Buff == null) || key != slot.BuffKey)
@@ -266,9 +464,6 @@ internal static class ShushuShieldUi
                 if (visible && OwnsEffect(slot.Effect, slot.Container))
                     slot.Effect!.Call("PlayAllParticles", slot.Effect.Get("transform"));
             }
-            // Attack and move timelines animate actorRenderer, not EffectParent, so carry its offset from rest.
-            if (visible && slot.Body?.parent is { } body && slot.Container.transform.parent is { } anchor)
-                slot.Container.transform.localPosition = anchor.InverseTransformVector(body.TransformVector(slot.Body.localPosition - slot.Rest));
         }
     }
 
@@ -292,13 +487,16 @@ internal static class ShushuShieldUi
         slot.Container.SetActive(false);
         var anchor = new Transform(parent.Pointer);
         slot.Container.transform.SetParent(anchor, false);
-        // shortcut: rest is the renderer pose when the shield is first seen (the battle intro); a shield first
-        // seen mid-lunge would sit offset for that fight, read a native rest pose if that ever shows up.
+        // The attack and move timelines and the hit shake move actorRenderer, not EffectParent. As the renderer's child
+        // the shield is drawn where the character is in the same frame; an offset copied in this Update tick ran after
+        // the shake and before the timeline's animation pass, so it trailed by a frame (user-reported again 2026-12-13).
+        // Motion drawn inside the character's frames, such as a dodge's lean, moves no transform and is not followed.
+        // shortcut: the shield keeps EffectParent's place relative to the renderer as first seen (the battle intro); a
+        // shield first seen mid-lunge would sit offset for that fight.
         var body = slot.Actor.Field("actorRenderer")?.Get("transform");
-        slot.Body = body == null ? null : new Transform(body.Pointer);
         // A renderer on the actor root already carries EffectParent with it.
-        if (slot.Body != null && anchor.IsChildOf(slot.Body)) slot.Body = null;
-        slot.Rest = slot.Body?.localPosition ?? default;
+        if (body != null && !anchor.IsChildOf(new Transform(body.Pointer)))
+            slot.Container.transform.SetParent(new Transform(body.Pointer), true);
         var manager = RuntimeObject.StaticCall(RuntimeObject.FindClass("Core", "EffectManager"), "get_inst")!;
         // Match BattleActor.CreateBuffEffect's local placement and combat scale.
         slot.Awaiter = manager.Call("PlayById", id, Vector3.zero, Quaternion.identity,
@@ -344,6 +542,7 @@ internal sealed class ShieldDefenseButton
     private float _originalAlpha, _appliedAlpha;
     private bool _canRestore;
     internal bool IsBlocking(RuntimeObject button) => _button?.Pointer == button.Pointer;
+    internal RuntimeObject? Button => _button;
 
     internal void Update(RuntimeObject? button, bool blocked, bool deciding)
     {

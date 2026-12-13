@@ -125,6 +125,14 @@ internal static class ReleaseUpdateCheck
         Check(!text.Notes.Contains('\0') && !text.Notes.Contains('\u202e'), "unsafe control characters removed");
         Check(ReleaseUpdates.PlainText(new string('x', 5000), ReleaseUpdates.MaxNotes).Length == ReleaseUpdates.MaxNotes, "bounded notes");
         Check(ReleaseUpdates.PlainText("x😀", 2) == "x", "truncation does not split surrogate pair");
+        const string body = "## 한국어\n\n- feat: 방 설정 기억 추가\n\n`A`의 [README](https://github.com/TSM701/BetterAstralParty#한국어)를 보세요.\n\n"
+            + "설치할 때는 `A-install.zip`만 받으세요. 자세한 사용법은 [README](https://github.com/TSM701/BetterAstralParty#한국어)를 참고하세요.\n\n"
+            + "## English\n\n- feat: Added Remember Room Settings\n\nSee the [README](https://github.com/TSM701/BetterAstralParty#english) of `A`.\n\n"
+            + "To install, download only `A-install.zip`. See the [README](https://github.com/TSM701/BetterAstralParty#english) for details.\n";
+        Check(ReleaseUpdates.DisplayNotes(body, true) == "- feat: 방 설정 기억 추가\n\nA의 README를 보세요.", "notes show the Korean section without Markdown marks or the install sentence");
+        Check(ReleaseUpdates.DisplayNotes(body, false) == "- feat: Added Remember Room Settings\n\nSee the README of A.", "notes show the English section without Markdown marks or the install sentence");
+        Check(ReleaseUpdates.DisplayNotes("## 한국어\n- fix: 수정", false) == "한국어\n- fix: 수정", "a body without the mod language's section is shown whole");
+        Check(ReleaseUpdates.DisplayNotes(text.Notes, true) == text.Notes, "markup other than Markdown marks stays literal");
         foreach (var language in new[] { "English", "한국어" })
         {
             ModText.Select(language);

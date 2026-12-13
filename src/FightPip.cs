@@ -4,9 +4,9 @@ namespace BetterAstralParty;
 
 // 전투 PIP / Fight PiP (code name FightPip, FightCctv until 2026.11.2-dev.44; user-requested 2026-11-16 as "전투 CCTV", named after picture-in-picture on
 // 2026-11-17, a regular feature, default ON and starting full screen, since 2026-11-18; decisions and native facts in
-// .claude/rules/fight-pip.md, drafts in artifacts/cc/cctv-fight). A fight the local player only watches (FightWindow playerState
-// 2, the local player not the chain attacker) shows in a small window from the moment its window opens, while the field
-// stays the main view and takes input outside it:
+// .claude/rules/fight-pip.md, drafts in artifacts/cc/cctv-fight). A fight shows in a small window from the moment its window
+// opens, while the field stays the main view and takes input outside it; fights the local player only watches and the
+// player's own fights (Role) each have their own start view and in-match choice (user-decided 2026-12-13):
 // - FightWindow is scaled onto the PIP's picture and clipped to it (rootContainer.clipRect), over a dark screen. While the
 //   fight platform is open (BattleShowDirector switched the PK camera on and the field camera off) the PK camera renders
 //   into a screen-sized RenderTexture shown under FightWindow's content, FairyGUI's stage camera leaves the PK camera's URP
@@ -20,7 +20,8 @@ namespace BetterAstralParty;
 //   kept in the settings file (전투 PIP 자리). A still click on it (only when it is what the pointer hits, not a window over
 //   it) turns it into the game's own full-screen fight (window, cameras and HUD as the game has them) with a "PIP 모드"
 //   capsule at the top left that brings it back, as Esc does there without opening the game's settings. Each match starts
-//   in the view of 시작 화면 (전체 화면 by default), and a change carries to the next watched fights of that match only.
+//   a role's fights in that role's 시작 화면 (전체 화면 by default), and a change carries to the next fights of that role
+//   in that match only.
 // - A fight that starts full screen before the player has shrunk one in this match waits (Session.Waiting): no field hold
 //   and no library reopening until "PIP 모드" or Esc shrinks it (option 2, user-chosen 2026-11-18, so a default-ON feature
 //   leaves full-screen fights to the game until it is used); Esc shrinks it from the first fight too (user-requested the
@@ -45,13 +46,15 @@ internal static class FightPip
     private static Session? _session;
     private static Frame? _leaving;
     private static float _lastTick;
-    // Full screen for the next watched fights: each match starts with 시작 화면 (_start, the setting last seen), and a click
-    // or "PIP 모드"/Esc in the match changes it for the rest of that match (user-chosen 2026-11-16 and 2026-11-17). The match
-    // is told by its room (_match, checked as each watched fight starts), since a surrender and a new match need not pass
-    // the home, and the last match's choice carried into the next (user-reported 2026-11-17).
-    private static bool _full, _start;
-    // "PIP 모드" shrank a fight in this match: later fights that start full screen hold the field and Esc from the start.
-    private static bool _shrunk;
+    // Full screen for the next fights of each role (index Role: 0 watched, 1 own): each match starts with that role's 시작
+    // 화면 (_start, the setting last seen), and a click or "PIP 모드"/Esc in the match changes it for the rest of that match
+    // and that role (user-chosen 2026-11-16 and 2026-11-17; one per role, user-decided 2026-12-13). The match is told by its
+    // room (_match, checked as each fight starts), since a surrender and a new match need not pass the home, and the last
+    // match's choice carried into the next (user-reported 2026-11-17).
+    private static readonly bool[] _full = new bool[2], _start = new bool[2];
+    // "PIP 모드" shrank a fight of that role in this match: its later fights that start full screen hold the field and Esc
+    // from the start.
+    private static readonly bool[] _shrunk = new bool[2];
     private static (long Id, long Created, IntPtr Room) _match;
     // The game library (도감) showing on the last tick read before a session (see ReopenLibrary), and the page it showed then.
     private static bool _libraryShown;
@@ -111,7 +114,8 @@ internal static class FightPip
         _lastTick = now;
         if (_leaving != null && !_leaving.Leave(now)) _leaving = null;
         var root = GameUi.Root;
-        if (GameUi.HomeAvailable || _start != Plugin.FightPipStartFull.Value) _full = _start = Plugin.FightPipStartFull.Value;
+        for (var role = 0; role < 2; role++)
+            if (GameUi.HomeAvailable || _start[role] != StartFull(role)) _full[role] = _start[role] = StartFull(role);
         if (!Plugin.FightPip.Value || root == null || GameUi.HomeAvailable)
         {
             if (_session != null) End(root == null ? "no-root" : GameUi.HomeAvailable ? "home" : "off");
@@ -123,7 +127,7 @@ internal static class FightPip
         if (_session != null)
         {
             var reason = context == null ? "left-pve" : window == null || window.Pointer != _session.Window.Pointer ? "window"
-                : (context.Director?.Pointer ?? IntPtr.Zero) != _session.Director ? "scene" : Watcher(window, context) ? null : "role";
+                : (context.Director?.Pointer ?? IntPtr.Zero) != _session.Director ? "scene" : FightPipLayout.RoleEnds(_session.Role, Role(window, context)) ? "role" : null;
             if (reason != null) End(reason, context == null ? null : PlatformOpen(context));
         }
         // No PIP without the scene's director: a surrender tears the scene down while the fight window still shows, and on
@@ -134,16 +138,20 @@ internal static class FightPip
             var library = RuntimeObject.StaticField(_managerClass, "_inst")?.Field("_cachedNewGameLibraryWindow");
             var libraryShown = GameUi.Visible(library);
             if (libraryShown) _libraryPage = LibraryPage(library!);
-            if (window != null && context?.Director != null && Watcher(window, context))
+            // Not before the window is set up for this fight (FightPipLayout.Role).
+            var role = window != null && context?.Director != null ? Role(window, context) : -1;
+            if (role >= 0)
             {
-                Start(root, window, context, now);
-                if (_libraryShown && !libraryShown && library != null && _session is { Waiting: false }) ReopenLibrary(library);
+                Start(root, window!, context!, role, now);
+                // Only for a watched fight: over an own fight the library (sortingOrder 10001) would cover the choices.
+                if (_libraryShown && !libraryShown && library != null && _session is { Waiting: false, Role: 0 }) ReopenLibrary(library);
             }
             _libraryShown = libraryShown;
         }
         _session?.Tick(root, context!, now, dt);
         if (_session?.Failed == true) End("camera");
-        FightPipTutorial.Tick(_session?.Tutorial(root));
+        // The first-time tutorial covers the screen and takes every click, so it never comes over an own fight's choices.
+        FightPipTutorial.Tick(_session is { Role: 0 } watched ? watched.Tutorial(root) : null);
         if (DevelopmentBuild && context != null) DevSolo(context);
     }
 
@@ -213,29 +221,40 @@ internal static class FightPip
             RuntimeObject.StaticField(_stageClass, "main"));
     }
 
-    // Only a fight the local player watches: FightWindow's audience state, and not the chain attacker of this fight.
-    private static bool Watcher(RuntimeObject window, Context context)
+    // The local player's role, split by role rather than by turn (user-decided 2026-12-13: a fight the player is attacked in
+    // on another turn needs the same choices): 1 for an own fight, 0 for one the player only watches, -1 while the window is
+    // not set up for this fight (FightPipLayout.Role). playerState is 0 attacker, 1 defender, 2 neither; the local chain
+    // attacker of this fight counts as its own.
+    private static int Role(RuntimeObject window, Context context)
     {
-        if (window.Get("contentPane")?.Field("playerState")?.Get<int>("selectedIndex") != 2) return false;
-        var chain = context.Director?.Field("_chainAttacker");
-        if (chain == null || chain.Get("gameObject")?.Get<bool>("activeInHierarchy") != true) return true;
-        var local = context.Logic.Get("account")?.Call("GetPlayerID")?.Value<long>() ?? 0;
-        return chain.Field("playerData")?.Field("player")?.Get<long>("Id") != local;
+        var pane = window.Get("contentPane");
+        var state = pane?.Field("playerState")?.Get<int>("selectedIndex") ?? -1;
+        return FightPipLayout.Role(pane?.Field("step")?.Get<int>("selectedIndex") ?? 0, state, state == 2 && ChainIsLocal(context));
     }
 
-    private static void Start(RuntimeObject root, RuntimeObject window, Context context, float now)
+    private static bool ChainIsLocal(Context context)
+    {
+        var chain = context.Director?.Field("_chainAttacker");
+        if (chain == null || chain.Get("gameObject")?.Get<bool>("activeInHierarchy") != true) return false;
+        var local = context.Logic.Get("account")?.Call("GetPlayerID")?.Value<long>() ?? 0;
+        return chain.Field("playerData")?.Field("player")?.Get<long>("Id") == local;
+    }
+
+    private static bool StartFull(int role) => role == 1 ? Plugin.FightPipOwnStartFull.Value : Plugin.FightPipStartFull.Value;
+
+    private static void Start(RuntimeObject root, RuntimeObject window, Context context, int role, float now)
     {
         var match = Match(context);
         if (match != _match)
         {
             _match = match;
-            _full = _start = Plugin.FightPipStartFull.Value;
-            _shrunk = false;
+            for (var r = 0; r < 2; r++) { _full[r] = _start[r] = StartFull(r); _shrunk[r] = false; }
             // A player who starts matches in the small window already knows the PiP: no first-time tutorial.
-            if (!_start) FightPipTutorial.Known("start-small");
+            if (!_start[0] || !_start[1]) FightPipTutorial.Known("start-small");
         }
-        _session = new Session(root, window, context, _full, now) { Waiting = _full && !_shrunk };
-        Plugin.Diagnostics.State("fightPip", _full ? "full by=match" + (_session.Waiting ? "; waiting" : "") : "cctv");
+        _session = new Session(root, window, context, _full[role], now) { Role = role, Waiting = _full[role] && !_shrunk[role] };
+        Plugin.Diagnostics.State("fightPip", (_full[role] ? "full by=match" + (_session.Waiting ? "; waiting" : "") : "cctv")
+            + (role == 1 ? "; own" : ""));
         // The field the PIP shows beside the fight is held by the owned free view (FieldZoomUi.HoldForFight), entered here,
         // before the battle platform opens, unless it already holds. A waiting session only reads what the hold needs.
         string hold;
@@ -249,7 +268,7 @@ internal static class FightPip
     // The game hides it as the fight window shows (FightWindow.OnShown: UIManager.CloseAllUnFightWin) and clears its page,
     // search and filters as it hides (OnHide: ClearBusinessData), so it opens again the way the game opens it in a match, on
     // the current map's page (TryShowAsync: ShowGameLibrary_Map), above the fight window and the PIP (sortingOrder 10001
-    // against 1010) until the player closes it. Own fights start no session, so they still close it as the game does.
+    // against 1010) until the player closes it. Own fights do not reopen it, since it would cover their choices.
     // That page (user-reported 2026-11-18: it came back on 목록 whatever tab was open; the scroll asked for the same day) is
     // put back after TryShowAsync through the library's own handlers: the tab as the tab buttons change it (the tab
     // controller set without its event, then OnTabChanged: ExitSubpages, IsLegalTab, RefreshCurrentPage), the monster tab's
@@ -487,6 +506,8 @@ internal static class FightPip
         internal bool Expanded, Closing, Failed, HoldsEsc;
         // Started full screen and not shrunk yet: the field, Esc and the library are the game's (see the class comment).
         internal bool Waiting;
+        // FightPip.Role of this fight: 0 watched, 1 the local player's own.
+        internal int Role;
         // What the field hold needs, read as the fight window opened, for a waiting session's first shrink.
         internal FieldZoomUi.FightHold? Later;
         // A press on the PIP: 1 a click so far, 2 a move, 3 a corner resize, 4 a press on "PIP 모드".
@@ -521,6 +542,10 @@ internal static class FightPip
         // Whether this session entered the owned free view to hold the field (FieldZoomUi.HoldForFight); diagnostics state.
         internal bool HeldField;
         private int _followLogs, _blockedLogs;
+        // The fight window's touchable, held off while the fight takes no input (Tick), and the last frame it was still growing.
+        private readonly Clickable? _fight;
+        private bool _guard;
+        private float _grownAt;
         private IntPtr _following, _blockedBy;
         private Vector2 _pressedAt;
 
@@ -544,6 +569,7 @@ internal static class FightPip
             _cards = Clickable.Of(_hand?.Field("container_Card"));
             _skill = Clickable.Of(_hand?.Field("com_Skill")?.Field("btn_Skill"));
             _move = Clickable.Of(_hand?.Field("btn_Move"));
+            _fight = Clickable.Of(window);
             _names = Name(window.Get("attackerData")) + " → " + Name(window.Get("defenderData"));
             // The dark screen the picture shows on before the platform opens; the texture goes above it.
             float width = root.Get<float>("width"), height = root.Get<float>("height");
@@ -587,6 +613,13 @@ internal static class FightPip
             }
             Clicks(mapTool);
             Grow = FightPipLayout.Step(Grow, Expanded ? 1f : 0f, dt, FightPipLayout.GrowSeconds);
+            if (Grow < 1f) _grownAt = now;
+            _guard = FightPipLayout.Guard(_guard, Expanded, Grow, now - _grownAt, UnityEngine.Input.GetMouseButton(0));
+            // No click reaches the fight while it grows back to full screen and briefly after (FightPipLayout.Guard), so the
+            // second click of a double click presses no card or button (user-required 2026-12-13), nor an own fight's while
+            // it is not full screen: in the ping mode, between its battles and while it shrinks the small window passes
+            // clicks to the fight under it, where its tiny buttons and cards are the player's real choices.
+            _fight?.Hold(_guard || Role == 1 && Grow < 1f ? false : null);
             var aside = style is 1 or 2 && !Expanded && !Closing && UnderPanel(toolbar!, style, root, rest);
             _aside = FightPipLayout.Step(_aside, aside ? 1f : 0f, dt, FightPipLayout.AsideSeconds);
             Cameras(context, platform && !Closing && Grow < 1f);
@@ -595,7 +628,9 @@ internal static class FightPip
             if (!Closing)
             {
                 if (Grow < 1f) Cards();
-                Hud(Grow < 1f, context.Scene?.Field("MarkManager")?.Get<bool>("IsActive") == true, NoOwnAction(context.Logic));
+                // An own fight leaves the hand's cards untouchable, as readyFight(true) left them: the player's input then
+                // belongs to the fight, and a card dropped on the field must not play.
+                Hud(Grow < 1f, context.Scene?.Field("MarkManager")?.Get<bool>("IsActive") == true, Role == 0 && NoOwnAction(context.Logic));
             }
             else { _cards?.Hold(null, closed: true); _skill?.Hold(null); _move?.Hold(null); }
             if (Grow < 1f && !Closing) { FadeBubbles(root, Frame.Hit); RaiseLandTip(root, Window); }
@@ -611,8 +646,10 @@ internal static class FightPip
             if (Closing) { if (_mode is 2 or 3) Save(); _mode = 0; Knob = -1; Hover = false; return; }
             if (Expanded && UnityEngine.Input.GetKeyDown(KeyCode.Escape))
             {
-                if (EscapeFree()) { Small(); return; }
-                Plugin.Diagnostics.State("fightPip.esc", "left to " + (ModUi.IsOpen ? "mod settings" : GameUi.FocusWindow()?.TypeName ?? "none"));
+                // Not while the mouse button is down: a card being dragged in the fight would drop on the shrinking window.
+                var held = UnityEngine.Input.GetMouseButton(0);
+                if (EscapeFree() && !held) { Small(); return; }
+                Plugin.Diagnostics.State("fightPip.esc", "left to " + (held ? "a held press" : ModUi.IsOpen ? "mod settings" : GameUi.FocusWindow()?.TypeName ?? "none"));
             }
             // In root units, as the place is: the stage's touch position is in screen pixels.
             var point = _root.Get("displayObject")!.Call("GlobalToLocal", NativeUi.Pointer())!.Value<Vector2>();
@@ -644,7 +681,7 @@ internal static class FightPip
                 var still = Math.Abs(point.x - _pressedAt.x) <= 50f && Math.Abs(point.y - _pressedAt.y) <= 50f;
                 if (_mode == 1 && over || _mode == 4 && corner && still)
                 {
-                    Expanded = _full = _mode == 1;
+                    Expanded = _full[Role] = _mode == 1;
                     Plugin.Diagnostics.State("fightPip", Expanded ? "full" : "cctv");
                     if (!Expanded && Waiting) Wake();
                     if (!Expanded) FightPipTutorial.Shrunk("pip");
@@ -681,7 +718,7 @@ internal static class FightPip
         private void Wake()
         {
             Waiting = false;
-            _shrunk = true;
+            _shrunk[Role] = true;
             string hold;
             try { hold = FieldZoomUi.HoldLater(Later); }
             catch (Exception ex) { hold = "failed:" + ex.GetType().Name; Plugin.Diagnostics.Error("FightPip.hold", ex); }
@@ -693,7 +730,7 @@ internal static class FightPip
         // "PIP 모드" by Esc; the HUD's Esc focus, held while full screen, comes back once the key is up (ReturnFocus).
         private void Small()
         {
-            Expanded = _full = false;
+            Expanded = _full[Role] = false;
             Plugin.Diagnostics.State("fightPip", "cctv by=esc");
             if (Waiting) Wake();
             FightPipTutorial.Shrunk("esc");
@@ -819,6 +856,13 @@ internal static class FightPip
         {
             Pause(false);
             _redirected = false;
+            // A match that ends during the fight takes the scene's cameras with it, and the next scene builds its own with the
+            // stage camera in their stacks, so nothing is left to give back (2026-12-13: a KO in an own fight threw here).
+            if (_pk is null || _pk.m_CachedPtr == IntPtr.Zero)
+            {
+                Plugin.Diagnostics.State("fightPip.camera", "restore skipped: the scene's cameras are gone");
+                return;
+            }
             var stack = Stack(_pkObject!);
             if (stack != null && IndexOf(stack, _stage) < 0) stack.Call("Insert", Math.Min(_stageIndex, stack.Get<int>("Count")), _stage);
             if (_pk!.targetTexture?.Pointer == _texture?.Pointer) _pk.targetTexture = null;
@@ -1041,6 +1085,7 @@ internal static class FightPip
                 }
                 _cards?.Hold(null, closed); _skill?.Hold(null); _move?.Hold(null);
             });
+            Step("fight", () => _fight?.Hold(null));
             Step("corner", () => GameUi.Dispose(_corner));
             return failed;
         }
