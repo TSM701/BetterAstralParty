@@ -23,8 +23,12 @@ internal enum ReleaseUpdateStatus
     NotConfigured, NotChecked, Checking, UpToDate, Available, AuthenticationRequired,
     AccessUnavailable, RateLimited, Failed, Stale, Incomplete, Cancelled, RetryWaiting
 }
+// Why a release has no automatic update: Missing only when it read cleanly, its installation ZIP is uploaded and an
+// update file is absent (ManualInstallPlan announces a manual install); every other gap is Unreadable and announces nothing.
+internal enum ReleaseUpdateFiles { Complete, Missing, Unreadable }
 internal sealed record ReleaseUpdate(string Version, string Title, string Notes, Uri Page)
 {
+    internal ReleaseUpdateFiles UpdateFiles { get; init; }
     internal bool Beta { get; init; }
     internal bool GitHubPrerelease { get; init; }
     internal long ReleaseId { get; init; }
@@ -318,8 +322,7 @@ internal sealed class ReleaseUpdates : IDisposable
             // A channel-switch candidate is confirmed in the settings, never announced as a new version (no red point).
             if (result.Release is { TransitionCandidate: false } release)
             {
-                var versionKey = (release.Version.StartsWith('v') ? release.Version[1..] : release.Version).Split('+')[0];
-                if (_notifiedVersions.Add(versionKey) || NotificationVersion != null) NotificationVersion = release.Version;
+                if (_notifiedVersions.Add(VersionKey(release.Version)) || NotificationVersion != null) NotificationVersion = release.Version;
             }
             else NotificationVersion = null;
         }
@@ -440,6 +443,8 @@ internal sealed class ReleaseUpdates : IDisposable
         return next > now.AddDays(1) ? now.AddDays(1) : next;
     }
 
+    // One release's key for the notices: the bare version without a v or build metadata.
+    internal static string VersionKey(string version) => (version.StartsWith('v') ? version[1..] : version).Split('+')[0];
     internal static bool TryVersion(string tag, out SemVersion version)
     {
         version = null!;
@@ -466,27 +471,41 @@ internal sealed class ReleaseUpdates : IDisposable
             if (!TryVersion(tag, out var version) || !TryReleasePage(Text("html_url"), repository, out var page, tag)) continue;
             // Keep release eligibility flags out of untrusted display strings.
             var beta = prerelease.ValueKind == JsonValueKind.True || version.IsPreRelease || version.Major == 0;
-            var assets = Assets(item, tag);
+            var (assets, files) = Assets(item, tag);
             releases.Add(new(tag, PlainText(Text("name"), 160), PlainText(Text("body"), MaxNotes), page!)
-            { Beta = beta, GitHubPrerelease = prerelease.ValueKind == JsonValueKind.True, ReleaseId = assets[0], ZipAssetId = assets[1], DescriptorAssetId = assets[2], SignatureAssetId = assets[3] });
+            { Beta = beta, GitHubPrerelease = prerelease.ValueKind == JsonValueKind.True, ReleaseId = assets[0], ZipAssetId = assets[1], DescriptorAssetId = assets[2], SignatureAssetId = assets[3], UpdateFiles = files });
         }
         return releases.ToArray();
     }
-    private static long[] Assets(JsonElement item, string tag)
+    private static (long[] Ids, ReleaseUpdateFiles Files) Assets(JsonElement item, string tag)
     {
         var result = new long[4];
         if (!item.TryGetProperty("id", out var release) || release.ValueKind != JsonValueKind.Number || !release.TryGetInt64(out var releaseId) || releaseId <= 0
-            || !item.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array || assets.GetArrayLength() > 16) return result;
+            || !item.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array || assets.GetArrayLength() > 16) return (result, ReleaseUpdateFiles.Unreadable);
         var assetVersion = tag.StartsWith('v') ? tag[1..] : tag;
         var names = new[] { "BetterAstralParty-" + assetVersion + "-update.zip", ReleaseFeedPolicy.UpdateManifestAsset, ReleaseFeedPolicy.UpdateSignatureAsset };
+        var install = "BetterAstralParty-" + assetVersion + "-install.zip";
         var ids = new HashSet<long>();
+        bool uploading = false; long installId = 0; var installs = 0; var installReady = false;
+        static bool Uploaded(JsonElement asset) => asset.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String && state.GetString() == "uploaded";
         foreach (var asset in assets.EnumerateArray()) {
             if (asset.ValueKind != JsonValueKind.Object || !asset.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String) continue;
+            // The installation ZIP only decides Missing; it never changes what an automatic update reads.
+            if (name.GetString() == install)
+            {
+                installs++;
+                installReady = asset.TryGetProperty("id", out var zip) && zip.ValueKind == JsonValueKind.Number && zip.TryGetInt64(out installId) && installId > 0 && Uploaded(asset)
+                    && asset.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number && size.TryGetInt64(out var bytes) && bytes > 0;
+                continue;
+            }
             var index = Array.IndexOf(names, name.GetString()); if (index < 0) continue;
-            if (!asset.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.Number || !id.TryGetInt64(out var value) || value <= 0 || result[index + 1] != 0 || !ids.Add(value)) return new long[4];
-            result[index + 1] = value;
+            if (!asset.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.Number || !id.TryGetInt64(out var value) || value <= 0 || result[index + 1] != 0 || !ids.Add(value)) return (new long[4], ReleaseUpdateFiles.Unreadable);
+            result[index + 1] = value; uploading |= !Uploaded(asset);
         }
-        if (result.Skip(1).Any(value => value == 0)) return new long[4]; result[0] = releaseId; return result;
+        if (result.Skip(1).All(value => value != 0)) { result[0] = releaseId; return (result, ReleaseUpdateFiles.Complete); }
+        // An update file still uploading, or no uploaded installation ZIP to point at, is nothing certain to announce.
+        var missing = installs == 1 && installReady && !ids.Contains(installId) && !uploading;
+        return (new long[4], missing ? ReleaseUpdateFiles.Missing : ReleaseUpdateFiles.Unreadable);
     }
     internal static ReleaseUpdate? Select(IEnumerable<ReleaseUpdate> releases, string current, ReleaseChannel channel)
     {
@@ -517,8 +536,9 @@ internal sealed class ReleaseUpdates : IDisposable
     }
     // The notes window stays literal (UBB off); this only drops the Markdown marks release bodies use and keeps the
     // section in the mod's language, since every public body has "## 한국어" and "## English" sections. The closing
-    // sentence on which ZIP to download (user-decided 2026-12-12) means nothing to an in-game update, so it goes too.
-    internal static string DisplayNotes(string notes, bool korean)
+    // sentence on which ZIP to download (user-decided 2026-12-12) means nothing to an in-game update, so it goes too,
+    // except in the manual install window, where it names the exact ZIP to download.
+    internal static string DisplayNotes(string notes, bool korean, bool installLine = false)
     {
         var lines = notes.Split('\n');
         var start = Array.FindIndex(lines, line => line.Trim() == (korean ? "## 한국어" : "## English"));
@@ -527,7 +547,7 @@ internal sealed class ReleaseUpdates : IDisposable
             var end = Array.FindIndex(lines, start + 1, line => line.StartsWith("## ", StringComparison.Ordinal));
             lines = lines[(start + 1)..(end < 0 ? lines.Length : end)];
         }
-        var text = string.Join("\n", lines.Where(line => !line.StartsWith("설치할 때는 `", StringComparison.Ordinal)
+        var text = string.Join("\n", lines.Where(line => installLine || !line.StartsWith("설치할 때는 `", StringComparison.Ordinal)
             && !line.StartsWith("To install, download only `", StringComparison.Ordinal)).Select(line => NoteHeading.Replace(line, "")));
         return NoteLink.Replace(text.Replace("`", ""), "$1").Trim();
     }

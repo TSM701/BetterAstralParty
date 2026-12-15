@@ -215,8 +215,9 @@ internal static class FieldZoomUi {
     internal static string FollowInHold(RuntimeObject scene,RuntimeObject? player) { Follows++; FollowedPlayer=player; return "player"; }
 }
 internal static class FightPip { internal static bool HoldsField; }
+internal static class FreeCameraRotation { public static bool Enabled; internal static void Tick(GameObject anchor, CinemachineVirtualCamera camera) { } internal static Vector3 Turned(Vector3 delta) => delta; internal static void Clear(string reason) { } }
 internal static class GameUi { public static readonly List<RuntimeObject> Path=new(); public static IReadOnlyList<RuntimeObject> PointerPath(bool refresh=false,bool hitTest=false)=>Path; }
-internal static class Plugin { public static readonly Diagnostic Diagnostics=new(); public sealed class Diagnostic { public readonly List<string> Lines=new(); public void Write(string line)=>Lines.Add(line); } }
+internal static class Plugin { public static readonly Diagnostic Diagnostics=new(); public sealed class Diagnostic { public readonly List<string> Lines=new(); public void Write(string line)=>Lines.Add(line); public readonly List<string> States=new(); public void State(string key,string value)=>States.Add(key+"="+value); } }
 __PRODUCTION_SOURCE__
 public static class Check {
     public static bool TouchScreen,ClickCancelled; public static int DragThreshold=2;
@@ -360,6 +361,9 @@ public static class Check {
             icon=new Scene();icon.Enter();gate();icon.DownAt(100,100);icon.Pan(onUi:true,fieldIndicator:true);
             icon.Point(110,110);icon.Pan(onUi:true);Assert(Equal(icon.Anchor.position,new())&&!ClickCancelled&&RuntimeObject.Calls.Count==0);
         }
+        // Free Camera Rotation turns the view with the wheel button held; the view still pans then (user-requested 2026-12-15).
+        FreeCameraRotation.Enabled=true;icon=new Scene();icon.Enter();Input.Buttons[2]=true;icon.DownAt(100,100);icon.Pan();
+        icon.Point(104,104);icon.Pan();Assert(Equal(icon.Anchor.position,new(-2,0,2)));FreeCameraRotation.Enabled=false;
         icon=new Scene();icon.Enter();icon.DownAt(100,100);icon.Pan(onUi:true,fieldIndicator:true);
         icon.Point(110,110);icon.Pan(allowed:false,onUi:true);icon.Point(112,112);icon.Pan();Assert(Equal(icon.Anchor.position,new())&&!ClickCancelled);
         // A dragged ancestor/classification is blocked upstream; an ordinary UI hold cannot re-arm on departure.

@@ -47,18 +47,18 @@ internal static class FieldMonsterPlates
 
     internal static bool ZoomFollows(float scale) => float.IsFinite(scale) && Math.Abs(scale - 1f) > 0.01f;
 
-    // Development builds only (2026-11-18): Ctrl+Shift+F6 lays the plates out here at the native zoom too, to compare the
+    // Development builds only (2026-11-18): the development menu's monsterPlates lays the plates out here at the native zoom too, to compare the
     // frame against the native per-frame pass, which compares every pair of plates, on a crowded field.
     private static readonly bool DevelopmentBuild = Plugin.Version.Contains("-dev.", StringComparison.Ordinal);
     private static bool _forceAdopt;
 
     internal static void Tick(float scale)
     {
-        if (DevelopmentBuild && Input.GetKeyDown(KeyCode.F6) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
-            && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)))
+        if (DevelopmentBuild && DevMenu.Pressed("monsterPlates"))
         {
             _forceAdopt = !_forceAdopt;
             Plugin.Diagnostics.Write("fieldMonsterPlates.forceAdopt=" + (_forceAdopt ? "on" : "off"));
+            DevMenu.Toggled("monsterPlates", _forceAdopt);
         }
         if (!(ZoomFollows(scale) || _forceAdopt) || PvpSafety.Suspended || GameUi.Root == null) { Clear(); return; }
         var logic = RuntimeObject.StaticField(RuntimeObject.FindClass("GameLogic", "GameLogicManager"), "_inst");

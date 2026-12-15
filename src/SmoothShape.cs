@@ -272,43 +272,39 @@ internal static unsafe class SmoothShape
         }
         if (_tickFailed || Pages.Count + Others.Count + Trees.Count == 0 || Time.unscaledTime < _tickAt || Time.unscaledTime < _holdUntil) return;
         _tickAt = Time.unscaledTime + 1f;
-        try { Pass(destroy: false); }
+        try { Pass(); }
         catch (Exception ex) { _tickFailed = true; Plugin.Diagnostics.Error("SmoothShape.tick", ex); }
     }
 
     // Every material cache of the atlas pages, the other watched textures and the textures drawn in watched clip contexts.
-    private static int Pass(bool destroy)
+    private static int Pass()
     {
         _imageShader ??= RuntimeObject.StaticField(RuntimeObject.FindClass("FairyGUI", "ShaderConfig"), "imageShader")!.String();
         var count = 0;
-        foreach (var root in Pages.Select(page => page.Root).Concat(Others)) count += Purge(root.Call("GetMaterialManager", _imageShader)!, "atlas", owned: true, destroy);
+        foreach (var root in Pages.Select(page => page.Root).Concat(Others)) count += Purge(root.Call("GetMaterialManager", _imageShader)!, "atlas", owned: true);
         if (Trees.Count == 0) return count;
         if (_containerClass == IntPtr.Zero) _containerClass = RuntimeObject.FindClass("FairyGUI", "Container");
         Managers.Clear(); SeenManagers.Clear();
         Trees.RemoveAll(tree => tree.Get<bool>("isDisposed"));
         foreach (var tree in Trees) Collect(tree.Get("displayObject"), 0);
-        foreach (var manager in Managers) count += Purge(manager, "tree", owned: false, destroy);
+        foreach (var manager in Managers) count += Purge(manager, "tree", owned: false);
         Managers.Clear();
         return count;
     }
 
-    // Development builds only (2026-11-24, to reproduce the race on any map): Ctrl+Shift+F1 turns the unload guard off and
-    // on (applied at the next pass); Ctrl+Shift+F2 destroys every watched material and Ctrl+Shift+F4 runs
-    // Resources.UnloadUnusedAssets, each holding the purge ReproHold seconds as the late purge did in the failing run.
+    // Development builds only (2026-11-24, to reproduce the race on any map): the development menu's shapeGuard turns the unload
+    // guard off and on (applied at the next pass) and its shapeUnload runs Resources.UnloadUnusedAssets, holding the purge ReproHold seconds
+    // as the late purge did in the failing run. A repro that destroyed every watched material went on 2026-12-15 (dev.8): it
+    // only showed the confined drawing the guard cannot prevent, which took the development menu with it.
     private static void DevKeys()
     {
-        if (!(Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) || !(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))) return;
-        if (Input.GetKeyDown(KeyCode.F1))
+        if (DevMenu.Pressed("shapeGuard"))
         {
             _guard = !_guard; _tickAt = 0;
             Plugin.Diagnostics.Write("smoothShape.guard=" + (_guard ? "on" : "off"));
+            DevMenu.Toggled("shapeGuard", _guard);
         }
-        else if (Input.GetKeyDown(KeyCode.F2))
-        {
-            _holdUntil = Time.unscaledTime + ReproHold;
-            Plugin.Diagnostics.Write("smoothShape.repro destroyed=" + Pass(destroy: true) + "; purge held " + ReproHold + " s");
-        }
-        else if (Input.GetKeyDown(KeyCode.F4) && _unload == null)
+        else if (_unload == null && DevMenu.Pressed("shapeUnload"))
         {
             _unload = Resources.UnloadUnusedAssets();
             Plugin.Diagnostics.Write("smoothShape.repro unload started; guard=" + (_guard ? "on" : "off"));
@@ -325,9 +321,8 @@ internal static unsafe class SmoothShape
         for (int i = 0, count = children.Get<int>("Count"); i < count; i++) Collect(children.Call("get_Item", i), depth + 1);
     }
 
-    // Returns the live materials seen (or destroyed, for the development repro). `owned`: the mod's own texture, whose
-    // materials are guarded and retired here.
-    private static int Purge(RuntimeObject manager, string source, bool owned, bool destroy)
+    // Returns the live materials seen. `owned`: the mod's own texture, whose materials are guarded and retired here.
+    private static int Purge(RuntimeObject manager, string source, bool owned)
     {
         var live = 0;
         var frame = Time.frameCount;
@@ -346,7 +341,6 @@ internal static unsafe class SmoothShape
                     if (pointer != IntPtr.Zero && new Material(pointer) is var material && material)
                     {
                         live++;
-                        if (destroy) { UnityEngine.Object.DestroyImmediate(material); continue; }
                         if (!owned) continue;
                         // MaterialRef.frame: the last frame GetMaterial handed it out.
                         if (frame - item.Field<int>("frame") > StaleFrames)
@@ -361,7 +355,6 @@ internal static unsafe class SmoothShape
                         if (wanted != flags) material.hideFlags = wanted;
                         continue;
                     }
-                    if (destroy) continue;
                     refs.Call("RemoveAt", i);
                     Plugin.Diagnostics.State("smoothShape.materialLost", $"count={++_lostMaterials}; flags={entry.Get<int>("Key")}; group={item.Field<uint>("group")}; from={source}");
                 }

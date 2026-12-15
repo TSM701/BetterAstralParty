@@ -56,7 +56,7 @@ internal static class BotMarkerUi
 
     internal static void Tick()
     {
-        // A preview (Ctrl+Shift+F10) gates the feature without cleanup, so the native icon comes back here.
+        // A preview (the development menu's settingUnavailable) gates the feature without cleanup, so the native icon comes back here.
         if (!Compatibility.Allowed(Feature)) { if (Bars.Count > 0) Clear(); return; }
         try
         {
@@ -285,13 +285,12 @@ internal static class BotMarkerUi
         bar.SimulatedPage = page;
     }
 
-    // Development builds only: Ctrl+Shift+F8 over a player bar in a match steps that player through a disconnect, the
+    // Development builds only: the development menu's botMarker over a player bar in a match steps that player through a disconnect, the
     // reconnect, an original bot's offline state (the native icon alone) and back to the game's state. The bar is the one
     // whose own rectangle holds the pointer: in solo practice the pointer's hit path held no bar (2026-12-08, dev.2).
     private static void DebugKey()
     {
-        if (!Input.GetKeyDown(KeyCode.F8) || !(Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
-            || !(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))) return;
+        if (!DevMenu.Pressed("botMarker")) return;
         if (_stageClass == IntPtr.Zero) _stageClass = RuntimeObject.FindClass("FairyGUI", "Stage");
         var point = RuntimeObject.StaticCall(_stageClass, "get_inst")!.Get<Vector2>("touchPosition");
         foreach (var bar in Bars.Values)
@@ -308,6 +307,7 @@ internal static class BotMarkerUi
             return;
         }
         Plugin.Diagnostics.Write("botMarker.debug no player bar under the pointer; " + Missed(point));
+        DevMenu.Note(ModText.DevMenuMiss("botMarker"));
     }
 
     // The numbers a missed press took, each watched bar's included (dev.3 still found none in solo practice, 2026-12-08).

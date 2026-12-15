@@ -180,7 +180,7 @@ internal static partial class TestCommands
     private static void AutoThanks(DevContext context, string stage, Action<string> pin)
     {
         var nativePath = context.NativeAssemblyPath; var corePath = Path.Combine(context.Root, ".research/extracted/mscorlib.dll.dll"); pin(nativePath); pin(corePath);
-        if (!context.NativeAssemblyExplicit) Check(context.Hash(nativePath) == "F153A4BA66D3E5AAC65A8C011F85BBB77D22E7EAD80240277C2512DA2D7F7E9B", "Audited historical native recommendation input");
+        if (!context.NativeAssemblyExplicit) Check(context.Hash(nativePath) == "24823E7B48A848AAF37098FFD39B3159AF0FA6BC5C7D54A07B89CE7721779B82", "Audited historical native recommendation input");
         Check(context.Hash(corePath) == "D5B2944460EDCCD6D0266DD20BF922029FBA018124DD7B940B96812F4EF58BBD", "Audited engine core recommendation metadata input");
         using var native = Native(context); using var core = AssemblyDefinition.ReadAssembly(corePath);
         var scene = native.MainModule.GetType("Core.Scene.BaseSceneController"); var awake = scene.Methods.Single(method => method.Name == "Awake");

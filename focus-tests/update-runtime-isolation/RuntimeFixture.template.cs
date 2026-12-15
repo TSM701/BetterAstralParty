@@ -6,7 +6,7 @@ public static class Probe {
     public static readonly HashSet<string> Blocked = new HashSet<string>();
     public static bool Core = true, Home = true, Pause, Suspended, Broken, AllowAudio = true;
     public static bool ThrowBackend, ThrowAutomatic, ThrowFrameFailed, ThrowRefresh, ThrowNotice, ThrowShield, ThrowCleanup, ThrowOwnedCleanup;
-    public static bool ThrowCatalogWarning, ThrowCatalogStage, ThrowCatalogWrite, ThrowCatalogFailure, ThrowCatalogError;
+    public static bool ThrowCatalogWarning, ThrowCatalogStage, ThrowCatalogWrite, ThrowCatalogFailure, ThrowCatalogError, ThrowManual;
     public static bool Checking, Discovery;
     public static int HomeReads, NativeCalls, OwnedCleanupAttempts;
     public static void Visit(string name, bool native = false) {
@@ -16,7 +16,7 @@ public static class Probe {
     public static void Reset() {
         Calls.Clear(); Blocked.Clear(); Core = Home = AllowAudio = true; Pause = Suspended = Broken = false;
         ThrowBackend = ThrowAutomatic = ThrowFrameFailed = ThrowRefresh = ThrowNotice = ThrowShield = ThrowCleanup = ThrowOwnedCleanup = false;
-        ThrowCatalogWarning = ThrowCatalogStage = ThrowCatalogWrite = ThrowCatalogFailure = ThrowCatalogError = false;
+        ThrowCatalogWarning = ThrowCatalogStage = ThrowCatalogWrite = ThrowCatalogFailure = ThrowCatalogError = ThrowManual = false;
         Checking = Discovery = false; HomeReads = NativeCalls = OwnedCleanupAttempts = 0; Time.frameCount = 1; ModUi.Reset(); Plugin.ResetCatalogObserver(); Plugin.AutomaticChecks.Value = true; Plugin.Updates.TransitionCheckPending = false;
     }
     public static void Require(bool value, string reason) { if (!value) throw new InvalidOperationException(reason); }
@@ -27,6 +27,7 @@ static class Input { internal static bool GetMouseButton(int button) => false; }
 static class Application { internal static bool isFocused = true; }
 static class StallWatch { internal const int ModStart = -2; internal static void Focus(bool focused) { } internal static void Enter(int segment) { } }
 static class FrameProbe { internal static bool Running => false; internal static bool PausesMod => false; internal static void Tick() { } internal static void ModTime(long started) { } }
+static class DevMenu { internal static void Tick() { } internal static void Clear() { } internal static bool Pressed(string id) => false; internal static void Toggled(string id, bool on) { } internal static void Note(string text) { } }
 static class StartupGuard { internal const float HealthySeconds = 90f; internal static int HealthyCalls; internal static void Healthy() { HealthyCalls++; } }
 static class RuntimeObject { internal static int Flushes; internal static void FlushLedger(bool due = false) { Flushes++; } }
 enum AutomaticUpdateStatus { Idle, CheckingInstallation }
@@ -123,6 +124,7 @@ static class ShushuShieldUi {
 static class MatchFocus { internal static void Tick() { Probe.Visit("native.matchFocus"); } }
 static class CustomFrameRate { internal static void Apply() { Probe.Visit("customFrame.apply"); } internal static void TickUi() { Probe.Visit("customFrame.ui", true); } }
 static class GameWindow { internal static void Tick() { Probe.Visit("window.tick"); } }
+static class BlacklistKeeper { internal static void Tick() { Probe.Visit("blacklist.tick", true); } }
 static class SmoothShape { internal static void Tick() { Probe.Visit("shapes.tick", true); } }
 static class PvpSafety {
     internal static bool Suspended { get { return Probe.Suspended; } }
@@ -143,6 +145,11 @@ static class HomeEscQuit {
     internal const string Feature = "HomeEscQuit";
     internal static void Tick() { Probe.Visit("native.homeEsc", true); }
 }
+static class ManualInstallNotice {
+    internal const string Feature = "ManualInstallNotice";
+    internal static void Tick() { Probe.Visit("manual.tick"); if (Probe.ThrowManual) throw new Exception("inert manual notice failure"); }
+    internal static void Clear() { Probe.Visit("manual.clear"); }
+}
 static class FieldZoomUi {
     internal static void Clear() {
         Probe.OwnedCleanupAttempts++; Probe.Visit("owned.cameraClear");
@@ -153,7 +160,7 @@ static class ModUi {
     static int _lastFrame = -1;
     static bool _pvpCleaned;
     static readonly Action[] PvpCleanup = { () => { Probe.Visit("native.cleanup", true); if (Probe.ThrowCleanup) throw new Exception("inert cleanup failure"); } };
-    internal static void Reset() { _lastFrame = -1; _pvpCleaned = false; _homelessCheck = 300f; Time.realtimeSinceStartup = 0f; GameUi.HomeSeen = false; }
+    internal static void Reset() { _lastFrame = -1; _pvpCleaned = false; _homelessCheck = StartupGuard.HealthySeconds; Time.realtimeSinceStartup = 0f; GameUi.HomeSeen = false; }
     static void FailUi(Exception ex) { Probe.Visit("ui.failed"); Probe.Core = false; }
     static void TickHomeOnly() { Probe.Visit("home.only"); }
     static void TickSettingsBackup() { Probe.Visit("settings.backup"); }
@@ -186,11 +193,19 @@ public static class Runner {
         Probe.Require(Probe.Discovery && Probe.Count("healthy.tail") == 1 && Probe.Calls.IndexOf("automatic.tick") < Probe.Calls.IndexOf("native.refresh"), "Healthy frame retains UI after backend"); cases++;
         Probe.Reset(); Probe.Home = false; ModUi.Tick();
         Probe.Require(!Probe.Discovery && Probe.HomeReads == 1 && Probe.Count("automatic.tick") == 1, "Healthy non-home frame retains discovery eligibility"); cases++;
-        Probe.Reset(); Probe.Home = false; Time.realtimeSinceStartup = 299f; ModUi.Tick(); var early = Probe.Discovery;
-        Time.frameCount++; Time.realtimeSinceStartup = 300f; ModUi.Tick(); var due = Probe.Discovery;
+        Probe.Reset(); Probe.Home = false; Time.realtimeSinceStartup = 89f; ModUi.Tick(); var early = Probe.Discovery;
+        Time.frameCount++; Time.realtimeSinceStartup = 90f; ModUi.Tick(); var due = Probe.Discovery;
         Time.frameCount++; ModUi.Tick(); var after = Probe.Discovery;
-        Time.frameCount++; Time.realtimeSinceStartup = 900f; ModUi.Tick(); var again = Probe.Discovery;
-        Probe.Require(!early && due && !after && again, "A run that never finds the home panel still checks for updates, one frame every ten minutes from the fifth"); cases++;
+        Time.frameCount++; Time.realtimeSinceStartup = 689f; ModUi.Tick(); var waiting = Probe.Discovery;
+        Time.frameCount++; Time.realtimeSinceStartup = 690f; ModUi.Tick(); var again = Probe.Discovery;
+        Probe.Require(!early && due && !after && !waiting && again, "A run that never finds the home panel still checks for updates, one frame at 90 s and every ten minutes after"); cases++;
+        Probe.Reset(); Probe.Core = false; ModUi.Tick();
+        Probe.Require(Probe.Count("manual.tick") == 1 && Probe.Calls.IndexOf("automatic.tick") < Probe.Calls.IndexOf("manual.tick")
+            && Probe.Calls.IndexOf("manual.tick") < Probe.Calls.IndexOf("owned.cameraClear"), "The manual install notice runs after the updates and before a failed shared UI gate"); cases++;
+        Probe.Reset(); Probe.ThrowManual = true; ModUi.Tick(); Probe.ThrowManual = false; Time.frameCount++; ModUi.Tick();
+        Probe.Require(Probe.Count("block.ManualInstallNotice") == 1 && Probe.Count("manual.clear") == 1 && Probe.Count("manual.tick") == 1
+            && Probe.Count("updates.failed") == 0 && Probe.Count("automatic.tick") == 2 && Probe.Count("healthy.tail") == 2 && Probe.Core,
+            "A manual install notice failure stops only its own feature, never the updates or the UI"); cases++;
         Probe.Reset(); Probe.Home = false; GameUi.HomeSeen = true; Time.realtimeSinceStartup = 5000f; ModUi.Tick();
         Probe.Require(!Probe.Discovery, "Away from a home that was found, checks wait for the next home entry"); cases++;
         Probe.Reset(); Probe.Home = false; Probe.Blocked.Add("HomeMenu"); ModUi.Tick(); Time.frameCount++; ModUi.Tick();
@@ -215,6 +230,7 @@ public static class Runner {
         Probe.Reset(); Probe.Pause = Probe.Suspended = true; ModUi.Tick(); Time.frameCount++; ModUi.Tick();
         Probe.Require(Probe.Count("automatic.tick") == 2 && Probe.Count("native.cleanup") == 1 && Probe.Count("native.audioRestore") == 2 && Probe.Count("native.ping") == 0 && Probe.Count("native.homeEsc") == 0 && Probe.Count("healthy.tail") == 0, "PvP still suspends gameplay, restores audio and cleans once while backend remains independent"); cases++;
         Probe.Require(Probe.Count("customFrame.apply") == 2 && Probe.Count("customFrame.ui") == 2, "Custom frame rate, a display setting, keeps working in PvP"); cases++;
+        Probe.Require(Probe.Count("blacklist.tick") == 2, "Blacklisted players stay blacklisted in PvP"); cases++;
         Probe.Require(Probe.Count("window.tick") == 2, "Window ratio and size, display settings, keep working in PvP"); cases++;
         Probe.Require(Probe.Count("shapes.tick") == 2 && Probe.Count("settings.backup") == 2, "Shape materials stay guarded and changed settings are copied in PvP"); cases++;
         Probe.Reset(); Probe.Pause = Probe.Suspended = true; ModUi.Tick();

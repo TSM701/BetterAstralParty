@@ -58,6 +58,8 @@ internal static partial class TestCommands
             "The button follows its saved place and a cleared menu undoes the adjust mode's changes");
         Check(NativeMethod(plugin, "BetterAstralParty.GameUi", "PreviewKey").Body.Instructions.Any(row => row.Operand is FieldReference field && field.Name == "DevelopmentBuild"),
             "The capsule preview key answers only in development builds");
+        Check(NativeMethod(plugin, "BetterAstralParty.ManualInstallNotice", "Tick").Body.Instructions.Any(row => row.Operand is FieldReference field && field.Name == "DevelopmentBuild"),
+            "The manual install simulation key answers only in development builds");
         ExactField(native, "UI.UIHomePanel", "BGset", "FairyGUI.Controller"); ExactField(native, "UI.UIHomePanel", "Com_Tip", "UI.UIHome_Com_TipBGSet");
         foreach (var name in new[] { "Btn_Reset", "Btn_Cancel", "Btn_Confirm" }) ExactField(native, "UI.UIHome_Com_TipBGSet", name, "UI.UIHero_Button_Set");
         ExactField(native, "UI.UIHero_Button_Set", "Type", "FairyGUI.Controller");

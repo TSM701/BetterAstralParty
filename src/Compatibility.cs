@@ -4,7 +4,7 @@ namespace BetterAstralParty;
 internal static class Compatibility
 {
     private static readonly Dictionary<string, string> Blocked = new();
-    // Development builds only: settings the settings window's Ctrl+Shift+F10 shows as unavailable, to check that state's
+    // Development builds only: settings the development menu's settingUnavailable shows as unavailable, to check that state's
     // look. Like a tripped breaker it gates the feature, but no cleanup runs and the next press brings it back.
     private static readonly HashSet<string> Previewed = new();
     internal static int Revision { get; private set; }
@@ -16,7 +16,7 @@ internal static class Compatibility
     internal static string? Reason(string feature)
     {
         if (Blocked.TryGetValue(feature, out var reason)) return ModText.Text(reason);
-        if (Previewed.Contains(feature)) return ModText.Text("사용 불가 미리보기 · Ctrl+Shift+F10으로 복구");
+        if (Previewed.Contains(feature)) return ModText.Text("사용 불가 미리보기 · 개발 메뉴에서 다시 눌러 복구");
         // A part switch is unavailable whenever the breaker of the feature that draws it has tripped.
         if (feature is "AdviceDetails" or "KoDiceTarget" or "EncounterAdvice" or "DefenseAdvice" or "CardAdvice" or "KoCardHover" or "KoSpectator" or "KoShownTarget") return Reason("ActionAdvice");
         if (feature is "ShootingStarShow") return Reason("ShootingStar") ?? Reason("ActionAdvice");
@@ -27,7 +27,8 @@ internal static class Compatibility
         if (feature is "AutoThanksRange") return Reason("AutoThanks");
         if (feature is "InputAttentionSound") return Reason("InputAttention");
         if (feature is "WindowRatio" or "WindowSize") return Reason("GameWindow"); // GameWindow.Feature: both ride one window hook.
-        if (feature is not ("MuteUnfocused" or "MatchFocus" or "Diagnostics" or "Notices")
+        // ManualInstallNotice: a run whose shared UI broke is the one that needs it most.
+        if (feature is not ("MuteUnfocused" or "MatchFocus" or "Diagnostics" or "Notices" or "ManualInstallNotice")
             && Blocked.TryGetValue("CoreUi", out reason)) return reason;
         return null;
     }

@@ -9,8 +9,13 @@ namespace BetterAstralParty;
 // tail-less bodies of the Buy All bubble stacked over it. 무료 일괄 수령 claims the free goods at once, 골라서 구매 opens a
 // cream basket card listing every buyable goods with a checkbox; each is gray while it has nothing to act on. Presets (무료, 배지,
 // 50% 이상 할인, 전부) are independent toggles that add or remove their own goods, a row ticks itself, and only the card's 구매
-// spends Star Coins; the purchase then runs inside the card (each row's state, a bar, 중지; draft K of v8) and the card returns
-// to its pick state, the result shown in its footer for a moment. The card pops in and fades out (draft MB). Each purchase is
+// spends Star Coins (the card opens with the presets remembered when the last one closed, issue #26, PickBuyAllPlan); the
+// purchase then runs inside the card (each row's state, a bar, 중지; draft K of v8) and the card returns
+// to its pick state, the result shown in its footer for a moment. The card pops in and fades out (draft MB). The 2026-12-15
+// rework (drafts v10 A, v11 band 1, v12 가, user-chosen): the card sits at the screen centre at 1.2 times draft D's size, under
+// a band in the shop's selected-tab pink with the official Buy All's cart mouse on its left end, rows keep their height while
+// the card fits, thumbnails stand on the shelf's own grade backgrounds, free goods read like the shelf (the coin and 0, the
+// struck price, 100% OFF), Esc closes only the card, and the two buttons copy the official button's motion. Each purchase is
 // the native buy button's own request, StoreLogic.RequestMallBuy(2, goodsId, 1, 0, 0) (PurchaseWindow.OnBuyGoodsByToken for
 // shop tab 2), sent one at a time after the previous reply; any failure stops the rest and nothing is retried. The game's reply
 // handler refreshes the shelf itself (refreshCurShelf).
@@ -21,9 +26,12 @@ internal static class PickBuyAllUi
     private const int RewardTitle = 1008; // RewardWindow's common reward title (BagLogic's TryShowAsync(0, 1008), OnMohuClick)
     // Draft 가 (v9): the Buy All bubble's body (全部购买气泡, 220 x 67 with about 13 px corners, no tail) at 56 high, its left
     // 3 right of btn_BuyAll's (1579, 738 on the panel's 1920 x 1080 design), the two 10 apart and the lower one 10 above it.
-    private const float BubbleW = 220f, BubbleH = 56f, BubbleDx = 3f, FreeDy = -132f, PickDy = -66f, BubbleR = 13f, ButtonH = 44f;
-    // The basket card is centred on the goods grid (list_ExchangeGoods).
-    private const float CardW = 630f, RowsTop = 116f, FooterH = 84f;
+    private const float BubbleW = 220f, BubbleH = 56f, BubbleDx = 3f, FreeDy = -132f, PickDy = -66f, BubbleR = 13f, ButtonH = 53f;
+    // The basket card at the screen centre, 1.2 times draft D's 630 (user-decided 2026-12-15; it sat on list_ExchangeGoods,
+    // 170 right of the centre): rows 74 high while the card fits, the footer FooterGap under the last row. The mascot rises
+    // Rise above the card's top, which stays Margin inside the panel.
+    private const float CardW = 756f, RowsTop = 139f, RowH = 74f, FooterGap = 10f, FooterH = 101f, Rise = 75f, Margin = 8f;
+    private const float Outline = 5f, Corner = 26f, BandH = 65f, MascotScale = 0.9f;
     // The shop's own yellow tab (黄色小页签) and the Buy All bubble's done gray.
     private static readonly Color BubbleYellow = new(1f, 196f / 255, 0f, 1f), BubbleGray = new(181f / 255, 181f / 255, 181f / 255, 1f);
     private static readonly Color BubbleInk = new(40f / 255, 28f / 255, 20f / 255, 1f);
@@ -38,6 +46,10 @@ internal static class PickBuyAllUi
     private static readonly Color Flat = new(238f / 255, 234f / 255, 224f / 255, 1f), FlatText = new(178f / 255, 170f / 255, 150f / 255, 1f);
     private static readonly Color FlatLine = new(200f / 255, 196f / 255, 188f / 255, 1f);
     private static readonly Color Rule = new(186f / 255, 168f / 255, 124f / 255, 1f); // the card's dividers (Tan read too faint)
+    private static readonly Color BandPink = new(1f, 49f / 255, 150f / 255, 1f); // the shop's selected tab (스타 코인)
+    // The shelf cell's grade background by QualityType (Com_GoodsQuality_Store's quality controller, its display gears decoded
+    // 2026-12-15: Green 绿色品质, Blue 蓝色品质, Purple 紫色品质, Orange 金色品质); None and White show none there either.
+    private static readonly string?[] GradeImages = { null, null, "绿色品质", "蓝色品质", "紫色品质", "金色品质" };
     private const float CheckIdle = 0.22f; // the open box's check: black at this alpha
     // Draft MB (user-chosen 2026-11-13, artifacts/cc/shop-bulk-drafts v8): the game's window fade, shorter, with the card
     // growing from 92 % with a slight overshoot; closing fades it to 96 %.
@@ -45,7 +57,7 @@ internal static class PickBuyAllUi
 
     private sealed class Goods
     {
-        internal int Id, Price, Original; internal bool Badge; internal string Name = "", Icon = "";
+        internal int Id, Price, Original, Quality; internal bool Badge; internal string Name = "", Icon = "";
         internal bool Free => Price == 0;
         internal bool Half => Price > 0 && Price * 2 <= Original;
     }
@@ -123,13 +135,13 @@ internal static class PickBuyAllUi
         internal Preset(RuntimeObject parent, int tier, string text, float x, float y)
         {
             Tier = tier;
-            Root = NativeUi.Component(parent, 200f, 34f);
+            Root = NativeUi.Component(parent, 240f, 41f);
             Root.Set("opaque", true);
-            Label = Text(Root, text, 0f, 1f, 200f, 34f, 16, Ink);
-            var w = Label.Get<float>("textWidth") + 30f;
-            Root.Call("SetSize", w, 34f); Root.Call("SetXY", x, y); Root.Call("SetPivot", 0.5f, 0.5f, false);
-            Label.Call("SetSize", w, 34f); Label.Set("align", 1); Label.Set("verticalAlign", 1);
-            Shape = SmoothShape.Create(Root, 0f, 0f, w, 34f, Cream, 17f, 17f, 17f, 17f, 2.5f, Tan);
+            Label = Text(Root, text, 0f, 1f, 240f, 41f, 19, Ink);
+            var w = Label.Get<float>("textWidth") + 36f;
+            Root.Call("SetSize", w, 41f); Root.Call("SetXY", x, y); Root.Call("SetPivot", 0.5f, 0.5f, false);
+            Label.Call("SetSize", w, 41f); Label.Set("align", 1); Label.Set("verticalAlign", 1);
+            Shape = SmoothShape.Create(Root, 0f, 0f, w, 41f, Cream, 20.5f, 20.5f, 20.5f, 20.5f, 3f, Tan);
             Root.Call("SetChildIndex", Shape, 0);
         }
     }
@@ -142,9 +154,12 @@ internal static class PickBuyAllUi
 
     private static readonly List<Goods> Shelf = new();
     private static readonly HashSet<int> Chosen = new();
+    private static readonly HashSet<int> Pressed = new(); // presets pressed on this card: only these can join the memory
     private static readonly List<Preset> Presets = new();
     private static readonly List<Row> Rows = new();
-    private static RuntimeObject? _ui, _layer, _face;
+    private static RuntimeObject? _ui, _layer, _group, _face, _manager, _heldStore;
+    private static IntPtr _scannedPanel;
+    private static bool _scannedExchange;
     private static RuntimeObject? _dim, _card, _close, _sumCount, _sumCoin, _sumAmount, _held, _heldCoin, _cardBar, _cardBarFill;
     private static Sticker? _buy, _cancel;
     private static Bubble? _free, _bulk;
@@ -154,7 +169,8 @@ internal static class PickBuyAllUi
     private static string _cardIds = "";
     private static IntPtr _down;
     private static float _scanAt, _readAt, _resultUntil, _mergeUntil, _openedAt, _closingAt = -1f, _shownAlpha = -1f, _shownScale = -1f, _shownDim = -1f;
-    private static bool _mergeOff;
+    private static bool _mergeOff, _gradeOff;
+    private static int _blockedFrame;
 
     internal static void Tick()
     {
@@ -164,15 +180,15 @@ internal static class PickBuyAllUi
         {
             if (!Plugin.PickBuyAll.Value) { Clear(); return; }
             Update();
+            if (_card != null) HoldEsc(); else ReturnEsc();
         }
         catch (Exception ex) { Compatibility.Block(Feature, ex, Clear); }
     }
 
     private static void Update()
     {
-        // Looked for four times a second until the shop shows, every frame while it does.
-        if (_ui == null && Time.unscaledTime < _scanAt) return;
-        _scanAt = Time.unscaledTime + 0.25f;
+        // Until the shop shows only a pointer check runs each frame, so the buttons join the Buy All's Cut in from its first frame.
+        if (_ui == null && !ExchangeTabShown()) return;
         var root = GameUi.Root;
         // The exchange shop (UIPanelType 304) becomes currentPanel when it opens (UIManager.ShowPanel); one instance serves every
         // tab, so only its tab 2 (the Star Coin shop, the one its Buy All shows on) counts.
@@ -204,9 +220,60 @@ internal static class PickBuyAllUi
         var halted = blocked && !reward;
         Run(logic, halted);
         if (halted && _mode == CardMode.Pick) CloseCard();
-        Layout(anchor, list, blocked);
-        if (blocked) _down = IntPtr.Zero;
+        Layout(anchor, blocked);
+        if (blocked) { _down = IntPtr.Zero; _blockedFrame = Time.frameCount; }
         else HandleInput();
+    }
+
+    // Without wrappers: currentPanel's pointer, its type once per pointer, then its tab (one panel serves every tab). The
+    // manager and the pointer seen are read again four times a second, so nothing stale is trusted for long.
+    private static bool ExchangeTabShown()
+    {
+        if (Time.unscaledTime >= _scanAt)
+        {
+            _scanAt = Time.unscaledTime + 0.25f;
+            _manager = RuntimeObject.StaticField(RuntimeObject.FindClass("UI", "UIManager"), "_inst");
+            _scannedPanel = IntPtr.Zero;
+        }
+        if (_manager == null || GameUi.Root == null || PvpSafety.Suspended) return false;
+        var panel = RuntimeObject.GetPointerOf(_manager.Pointer, "currentPanel");
+        if (panel != _scannedPanel)
+        {
+            _scannedPanel = panel;
+            _scannedExchange = panel != IntPtr.Zero && new RuntimeObject(panel).TypeName == "StoreExchangePanel";
+        }
+        if (!_scannedExchange) return false;
+        var data = RuntimeObject.FieldPointerOf(panel, "curShopData");
+        return data != IntPtr.Zero && RuntimeObject.FieldOf<int>(data, "tabType") == StarShopTab;
+    }
+
+    // While the card shows, Esc is the card's (user-reported 2026-12-15: Esc in the card left the shop for home). The store
+    // container's StorePanel.OnKeyDown presses 돌아가기 on Esc while its _FocusStatus is set (BasePanel.Show and ResumeFocus set
+    // it; the game's windows clear only currentPanel's, the exchange panel). FairyGUI hands keys out in OnGUI, possibly a frame
+    // before Input reports them (FightPip, dev.18), so the flag stays off for the card's whole life and is cleared again if the
+    // game sets it.
+    private static void HoldEsc()
+    {
+        var store = RuntimeObject.StaticField(RuntimeObject.FindClass("UI", "UIManager"), "_inst")?.Get("storePanel");
+        if (store == null || !store.Field<bool>("_FocusStatus")) return;
+        store.SetField("_FocusStatus", false);
+        if (_heldStore?.Pointer != store.Pointer) Plugin.Diagnostics.State("shopBulk.esc", "held");
+        _heldStore = store;
+    }
+
+    // Once the card is gone, the store answers Esc again after the key that closed it is up; leaving, the switch OFF or the
+    // breaker return it at once. Only a flag this feature cleared is set again.
+    private static void ReturnEsc(bool force = false)
+    {
+        var store = _heldStore;
+        if (store == null || !force && (Input.GetKey(KeyCode.Escape) || Input.GetKeyUp(KeyCode.Escape))) return;
+        _heldStore = null;
+        try
+        {
+            if (!store.Field<bool>("_FocusStatus")) store.SetField("_FocusStatus", true);
+            Plugin.Diagnostics.State("shopBulk.esc", "returned");
+        }
+        catch (Exception ex) { Plugin.Diagnostics.State("shopBulk.esc", "focus not returned: " + ex.GetType().Name); }
     }
 
     // The shelf the panel shows (its own GoodsDatas), only goods still buyable with Star Coins from shop tab 2.
@@ -225,7 +292,7 @@ internal static class PickBuyAllUi
             Shelf.Add(new Goods
             {
                 Id = g.Field<int>("goodsId"), Price = g.Get<int>("SalePrice"), Original = g.Result<int>("GetOriginalPrice"),
-                Badge = item?.Get<int>("ItemType") == BadgeType, Name = g.Call("GetName")?.String() ?? "",
+                Badge = item?.Get<int>("ItemType") == BadgeType, Quality = QualityOf(item), Name = g.Call("GetName")?.String() ?? "",
                 Icon = item?.Get("ShowIcon")?.String() ?? "" // the goods cell's own loader_Goods url (UIButton_GoodsItem_Store.InitData)
             });
         }
@@ -234,6 +301,14 @@ internal static class PickBuyAllUi
     }
 
     // A preset's goods: 1 free, 2 badges, 3 50 % off or more, 4 everything. Free first, then badges, then by price.
+    // A goods' grade for its thumbnail's background; decoration only, so a failed read shows none and is not tried again.
+    private static int QualityOf(RuntimeObject? item)
+    {
+        if (_gradeOff || item == null) return 0;
+        try { return item.Get<int>("QualityType"); }
+        catch (Exception ex) { _gradeOff = true; Plugin.Diagnostics.State("shopBulk.grade", "unread: " + ex.GetType().Name); return 0; }
+    }
+
     private static List<Goods> Tier(int tier) => Order(Shelf.Where(g => tier switch
     {
         1 => g.Free,
@@ -369,9 +444,16 @@ internal static class PickBuyAllUi
         _ui = ui;
         // The Buy All button's own text (n8, "购买完成" once everything is bought), or the panel's refresh time.
         _face = anchor.Call("GetChild", "n8") ?? ui.Field("txt_RefreshTime");
-        _layer = NativeUi.Component(ui, 1920f, 1080f);
-        _free = new Bubble(_layer);
-        _bulk = new Bubble(_layer);
+        _layer = NativeUi.Component(ui, ui.Get<float>("width"), ui.Get<float>("height"));
+        // The two buttons ride on a group as tall as the Buy All button plus the room above it, its pivot at the group's
+        // bottom-right corner, the button's own (1, 1): copying the button's x, rotation and visibility each frame moves them
+        // with its Cut in. Not opaque, so presses between the bubbles still reach the button.
+        _group = NativeUi.Component(_layer, anchor.Get<float>("width"), anchor.Get<float>("height") - FreeDy);
+        _group.Call("SetPivot", 1f, 1f, false);
+        _free = new Bubble(_group);
+        _free.Root.Call("SetXY", BubbleDx, 0f);
+        _bulk = new Bubble(_group);
+        _bulk.Root.Call("SetXY", BubbleDx, PickDy - FreeDy);
         Plugin.Diagnostics.Write("shopBulk.show");
     }
 
@@ -428,17 +510,28 @@ internal static class PickBuyAllUi
         if (Math.Abs(item.Get<float>("alpha") - alpha) > 0.001f) item.Set("alpha", alpha);
     }
 
-    private static void Layout(RuntimeObject anchor, RuntimeObject list, bool blocked)
+    // The official Buy All's only motion is StoreExchangePanel's Cut in as the shop opens (x and rotation about the button's
+    // bottom-right corner); a tab change only shows or hides it (RefreshBuyAllButton). The buttons copy all of it (2026-12-15).
+    private static void Follow(RuntimeObject anchor)
     {
-        var bx = anchor.Get<float>("x") + BubbleDx; var by = anchor.Get<float>("y");
+        var group = _group!;
+        var x = anchor.Get<float>("x"); var y = anchor.Get<float>("y") + FreeDy;
+        if (Math.Abs(group.Get<float>("x") - x) > 0.01f || Math.Abs(group.Get<float>("y") - y) > 0.01f) group.Call("SetXY", x, y);
+        var rotation = anchor.Get<float>("rotation");
+        if (Math.Abs(group.Get<float>("rotation") - rotation) > 0.001f) group.Set("rotation", rotation);
+        Show(group, anchor.Get<bool>("visible"));
+        Fade(group, anchor.Get<float>("alpha"));
+    }
+
+    private static void Layout(RuntimeObject anchor, bool blocked)
+    {
+        Follow(anchor);
         var hover = blocked ? IntPtr.Zero : Hover();
         // The two buttons always stay (user-decided 2026-11-14); while a claim or purchase runs they only stop answering. A button
         // with nothing to act on is gray, without a count (user-decided 2026-11-13).
-        _free!.Root.Call("SetXY", bx, by + FreeDy);
-        _bulk!.Root.Call("SetXY", bx, by + PickDy);
         var free = Shelf.Any(g => g.Free);
-        _free.Show(Words("무료 일괄 수령", "Claim All Free"), free ? Green : BubbleGray, free ? BubbleInk : Color.white);
-        _bulk.Show(Words("골라서 구매", "Pick & Buy"), Shelf.Count > 0 ? BubbleYellow : BubbleGray, Shelf.Count > 0 ? BubbleInk : Color.white);
+        _free!.Show(Words("무료 일괄 수령", "Claim All Free"), free ? Green : BubbleGray, free ? BubbleInk : Color.white);
+        _bulk!.Show(Words("골라서 구매", "Pick & Buy"), Shelf.Count > 0 ? BubbleYellow : BubbleGray, Shelf.Count > 0 ? BubbleInk : Color.white);
         Feel(_free.Root, hover, free && _batch == null && _card == null);
         Feel(_bulk.Root, hover, Shelf.Count > 0 && _batch == null && _card == null);
         if (_card == null) return;
@@ -458,9 +551,7 @@ internal static class PickBuyAllUi
         // While picking, the card follows the shelf: a goods that left (or arrived) rebuilds it, keeping the ticks of those
         // that stay. A purchase keeps the rows it started with.
         if (_mode == CardMode.Pick && _closingAt < 0f && Ids() != _cardIds) { OpenCard(false); if (_card == null) return; }
-        var h = _card.Get<float>("height");
-        var cx = list.Get<float>("x") + list.Get<float>("width") / 2; var cy = list.Get<float>("y") + list.Get<float>("height") / 2;
-        _card.Call("SetXY", cx - CardW / 2, Math.Max(8f, cy - h / 2));
+        _card.Call("SetXY", (_ui!.Get<float>("width") - CardW) / 2, PickBuyAllPlan.CardTop(_card.Get<float>("height"), _ui.Get<float>("height"), Rise, Margin));
         var pick = _mode == CardMode.Pick;
         var batch = _cardBatch;
         foreach (var row in Rows)
@@ -470,9 +561,9 @@ internal static class PickBuyAllUi
                 var on = Chosen.Contains(row.Id);
                 var over = hover == row.Root.Pointer;
                 Show(row.Back, on || over);
-                SmoothShape.Restyle(row.Back, on ? Picked : HoverFill, 2f, on ? Picked : HoverLine);
+                SmoothShape.Restyle(row.Back, on ? Picked : HoverFill, 2.5f, on ? Picked : HoverLine);
                 Show(row.Box, true); Show(row.Disc, false); Show(row.Spinner, false);
-                SmoothShape.Restyle(row.Box, on ? Yellow : Color.white, 3f, Color.black);
+                SmoothShape.Restyle(row.Box, on ? Yellow : Color.white, 3.5f, Color.black);
                 Show(row.Check, true); Fade(row.Check, on ? 1f : CheckIdle);
                 foreach (var part in row.Parts) Fade(part, 1f);
                 continue;
@@ -487,7 +578,7 @@ internal static class PickBuyAllUi
             Show(row.Spinner, current);
             if (current) row.Spinner.Set("rotation", now * 300f % 360f);
             Show(row.Box, mine && !done && !current);
-            if (mine && !done) SmoothShape.Restyle(row.Box, Flat, 2f, FlatLine);
+            if (mine && !done) SmoothShape.Restyle(row.Box, Flat, 2.5f, FlatLine);
             Show(row.Check, done); Fade(row.Check, 1f);
         }
         foreach (var preset in Presets)
@@ -496,7 +587,7 @@ internal static class PickBuyAllUi
             var usable = goods.Count > 0;
             var active = pick && usable && goods.All(g => Chosen.Contains(g.Id));
             var over = pick && usable && hover == preset.Root.Pointer;
-            SmoothShape.Restyle(preset.Shape, !usable ? Flat : active ? Yellow : Cream, 2.5f, !usable ? Flat : active ? Color.black : over ? HoverLine : Tan);
+            SmoothShape.Restyle(preset.Shape, !usable ? Flat : active ? Yellow : Cream, 3f, !usable ? Flat : active ? Color.black : over ? HoverLine : Tan);
             preset.Label.Set("color", usable ? Ink : FlatText);
             Feel(preset.Root, hover, pick && usable);
         }
@@ -541,7 +632,7 @@ internal static class PickBuyAllUi
             Show(_cardBar!, true);
             var bw = _cardBar!.Get<float>("width");
             var fw = b.Count == 0 ? 0f : bw * b.Done / b.Count;
-            Show(_cardBarFill!, fw > 14f); _cardBarFill!.Call("SetSize", Math.Max(fw, 14f), 14f);
+            Show(_cardBarFill!, fw > 17f); _cardBarFill!.Call("SetSize", Math.Max(fw, 17f), 17f);
             SmoothShape.Fill(_cardBarFill, b.Free ? Green : Yellow);
             Show(_cancel!.Root, false);
             _buy!.Show(b.Stop ? Words("중지 중", "Stopping") : Words("중지", "Stop"), Cream);
@@ -552,9 +643,9 @@ internal static class PickBuyAllUi
     // "N 사용" with the coin after the footer's lead text.
     private static void Sum(int total, Color color, float y)
     {
-        var cx = 26f + _sumCount!.Get<float>("textWidth") + 10f;
-        Show(_sumCoin!, true); _sumCoin!.Call("SetXY", cx, y + 7f); // centred on the 36-high line
-        Show(_sumAmount!, true); _sumAmount!.Call("SetXY", cx + 28f, y);
+        var cx = 31f + _sumCount!.Get<float>("textWidth") + 12f;
+        Show(_sumCoin!, true); _sumCoin!.Call("SetXY", cx, y + 8.5f); // centred on the 43-high line
+        Show(_sumAmount!, true); _sumAmount!.Call("SetXY", cx + 34f, y);
         _sumAmount.Set("text", Words($"{total} 사용", total.ToString()));
         _sumAmount.Set("color", color);
     }
@@ -587,62 +678,75 @@ internal static class PickBuyAllUi
     {
         CloseCard(keepChoice: !fresh);
         if (Shelf.Count == 0) return;
-        if (fresh) Chosen.Clear(); // nothing ticked at first: one toggle press picks a group
+        // A fresh card ticks the goods of the presets remembered when the last one closed (issue #26, PickBuyAllPlan).
+        if (fresh)
+        {
+            Chosen.Clear(); Pressed.Clear();
+            foreach (var tier in PickBuyAllPlan.Read(Plugin.PickBuyAllPresets.Value)) foreach (var g in Tier(tier)) Chosen.Add(g.Id);
+        }
         var goodsList = Order(Shelf);
         var n = goodsList.Count;
-        var rowH = n <= 6 ? 62f : Mathf.Floor(372f / n);
-        var footerTop = RowsTop + n * rowH + 8f;
+        var layerW = _ui!.Get<float>("width"); var layerH = _ui.Get<float>("height"); // the panel's size, as it is now
+        var rowH = PickBuyAllPlan.RowHeight(n, layerH, RowH, RowsTop + FooterGap + FooterH, Rise, Margin);
+        var footerTop = RowsTop + n * rowH + FooterGap;
         var h = footerTop + FooterH;
-        _dim = NativeUi.Component(_layer!, 1920f, 1080f);
+        _dim = NativeUi.Component(_layer!, layerW, layerH);
         _dim.Set("opaque", true); // a press here closes the card; the shop behind it takes no input while it is open
         var shade = RuntimeObject.New(RuntimeObject.FindClass("FairyGUI", "GGraph"));
-        shade.Call("SetSize", 1920f, 1080f);
+        shade.Call("SetSize", layerW, layerH);
         shade.Get("shape")!.Call("DrawRect", 0f, Dim, Dim);
         shade.Set("touchable", false);
         _dim.Call("AddChild", shade);
         _card = NativeUi.Component(_layer!, CardW, h);
         _card.Set("opaque", true);
         _card.Call("SetPivot", 0.5f, 0.5f, false);
-        SmoothShape.Create(_card, 6f, 8f, CardW, h, Shadow, 22f, 22f, 22f, 22f);
-        SmoothShape.Create(_card, 0f, 0f, CardW, h, Cream, 22f, 22f, 22f, 22f, 4f, Color.black);
-        var title = NativeUi.Label(_card, "", 26f, 12f, 320f, 46f, 30);
+        SmoothShape.Create(_card, 7f, 10f, CardW, h, Shadow, Corner, Corner, Corner, Corner);
+        SmoothShape.Create(_card, 0f, 0f, CardW, h, Cream, Corner, Corner, Corner, Corner, Outline, Color.black);
+        // Band 1 of v11 (user-chosen 2026-12-15): the title strip inside the outline in the shop's selected-tab pink over a black
+        // rule, the title white, and the official Buy All's cart mouse (draft 가 of v12) on its left end, rising above the card.
+        var inner = Corner - Outline;
+        SmoothShape.Create(_card, Outline, Outline, CardW - 2 * Outline, BandH, BandPink, inner, inner, 0f, 0f);
+        SmoothShape.Create(_card, Outline, Outline + BandH, CardW - 2 * Outline, 3.5f, Color.black, 0f, 0f, 0f, 0f);
+        Mascot(_card);
+        var title = NativeUi.Label(_card, "", 151f, 14f, 380f, 55f, 36);
         Face(title);
         title.Set("text", Words("골라서 구매", "Pick & Buy")); title.Set("align", 0); title.Set("verticalAlign", 1);
-        _close = NativeUi.Component(_card, 36f, 36f);
-        _close.Set("opaque", true); _close.Call("SetXY", CardW - 54f, 16f); _close.Call("SetPivot", 0.5f, 0.5f, false);
-        SmoothShape.Create(_close, 0f, 0f, 36f, 36f, Color.white, 18f, 18f, 18f, 18f, 3f, Color.black);
+        title.Set("color", Color.white);
+        _close = NativeUi.Component(_card, 43f, 43f);
+        _close.Set("opaque", true); _close.Call("SetXY", CardW - 65f, 19f); _close.Call("SetPivot", 0.5f, 0.5f, false);
+        SmoothShape.Create(_close, 0f, 0f, 43f, 43f, Color.white, 21.5f, 21.5f, 21.5f, 21.5f, 3.5f, Color.black);
         foreach (var angle in new[] { 45f, -45f })
         {
-            var bar = SmoothShape.Create(_close, 0f, 0f, 20f, 3.6f, Ink, 1.8f, 1.8f, 1.8f, 1.8f);
-            bar.Call("SetPivot", 0.5f, 0.5f, true); bar.Call("SetXY", 18f, 18f); bar.Set("rotation", angle);
+            var bar = SmoothShape.Create(_close, 0f, 0f, 24f, 4.3f, Ink, 2.15f, 2.15f, 2.15f, 2.15f);
+            bar.Call("SetPivot", 0.5f, 0.5f, true); bar.Call("SetXY", 21.5f, 21.5f); bar.Set("rotation", angle);
         }
-        var px = 26f;
+        var px = 31f;
         // "50% 이상 할인" (user-renamed 2026-11-13 from 반값 이하) matches the rows' N% OFF tags.
         foreach (var (tier, ko, en) in new[] { (1, "무료", "Free"), (2, "배지", "Badges"), (3, "50% 이상 할인", "50%+ Off"), (4, "전부", "All") })
         {
-            var preset = new Preset(_card, tier, Words(ko, en), px, 66f);
+            var preset = new Preset(_card, tier, Words(ko, en), px, 81f);
             Presets.Add(preset);
-            px += preset.Root.Get<float>("width") + 10f;
+            px += preset.Root.Get<float>("width") + 12f;
         }
         // Dividers under the presets and above the footer, in every state (user-requested 2026-11-13).
-        SmoothShape.Create(_card, 20f, RowsTop - 9f, CardW - 40f, 2f, Rule, 1f, 1f, 1f, 1f);
-        var size = rowH >= 56f ? 21 : 18;
+        SmoothShape.Create(_card, 24f, RowsTop - 11f, CardW - 48f, 2.5f, Rule, 1.25f, 1.25f, 1.25f, 1.25f);
+        var size = rowH >= 67f ? 25 : 21;
         for (var i = 0; i < n; i++) Rows.Add(NewRow(goodsList[i], RowsTop + i * rowH, rowH, size));
-        SmoothShape.Create(_card, 20f, footerTop, CardW - 40f, 2f, Rule, 1f, 1f, 1f, 1f);
-        _sumCount = Text(_card, "", 26f, footerTop + 10f, 300f, 36f, 21, Ink);
+        SmoothShape.Create(_card, 24f, footerTop, CardW - 48f, 2.5f, Rule, 1.25f, 1.25f, 1.25f, 1.25f);
+        _sumCount = Text(_card, "", 31f, footerTop + 12f, 360f, 43f, 25, Ink);
         _sumCount.Set("align", 0); _sumCount.Set("verticalAlign", 1);
-        _sumCoin = Coin(_card, 22f);
-        _sumAmount = Text(_card, "", 0f, footerTop + 10f, 160f, 36f, 21, Ink);
+        _sumCoin = Coin(_card, 26f);
+        _sumAmount = Text(_card, "", 0f, footerTop + 12f, 192f, 43f, 25, Ink);
         _sumAmount.Set("align", 0); _sumAmount.Set("verticalAlign", 1);
-        _heldCoin = Coin(_card, 16f); _heldCoin.Call("SetXY", 26f, footerTop + 48f);
-        _held = Text(_card, "", 46f, footerTop + 44f, 270f, 24f, 14, Muted);
+        _heldCoin = Coin(_card, 19f); _heldCoin.Call("SetXY", 31f, footerTop + 58f);
+        _held = Text(_card, "", 55f, footerTop + 53f, 324f, 29f, 17, Muted);
         _held.Set("align", 0); _held.Set("verticalAlign", 1); _held.Set("singleLine", true); _held.Set("autoSize", 3);
-        _cardBar = SmoothShape.Create(_card, 26f, footerTop + 50f, CardW - 240f, 14f, Track, 7f, 7f, 7f, 7f, 2f, Color.black);
-        _cardBarFill = SmoothShape.Create(_card, 26f, footerTop + 50f, 14f, 14f, Yellow, 7f, 7f, 7f, 7f, 2f, Color.black);
-        _cancel = new Sticker(_card, 122f, ButtonH, 23);
-        _cancel.Root.Call("SetXY", CardW - 318f - 3f, footerTop + 20f - 3f);
-        _buy = new Sticker(_card, 160f, ButtonH, 24);
-        _buy.Root.Call("SetXY", CardW - 182f - 3f, footerTop + 20f - 3f);
+        _cardBar = SmoothShape.Create(_card, 31f, footerTop + 60f, CardW - 288f, 17f, Track, 8.5f, 8.5f, 8.5f, 8.5f, 2.5f, Color.black);
+        _cardBarFill = SmoothShape.Create(_card, 31f, footerTop + 60f, 17f, 17f, Yellow, 8.5f, 8.5f, 8.5f, 8.5f, 2.5f, Color.black);
+        _cancel = new Sticker(_card, 146f, ButtonH, 28);
+        _cancel.Root.Call("SetXY", CardW - 382f - 3f, footerTop + 24f - 3f);
+        _buy = new Sticker(_card, 192f, ButtonH, 29);
+        _buy.Root.Call("SetXY", CardW - 218f - 3f, footerTop + 24f - 3f);
         _cardIds = Ids();
         _mode = CardMode.Pick;
         // A fresh card pops in; a rebuild for a changed shelf stays where it was.
@@ -655,16 +759,53 @@ internal static class PickBuyAllUi
         }
     }
 
+    // The official Buy All's cart mouse (StoreExchange/全部购买) on the band's left end. Decoration only: if the game renames
+    // it, the card shows without it.
+    private static void Mascot(RuntimeObject card)
+    {
+        try
+        {
+            var mouse = NativeUi.Create("StoreExchange", "全部购买");
+            if (mouse == null) return;
+            mouse.Call("SetScale", MascotScale, MascotScale);
+            mouse.Call("SetXY", -48f, -Rise);
+            card.Call("AddChild", mouse); // part of the card: a press on it does nothing, as on the card, and never closes it
+        }
+        catch (Exception ex) { Plugin.Diagnostics.State("shopBulk.mascot", "missing: " + ex.GetType().Name); }
+    }
+
+    // The shelf cell's grade background under a row's thumbnail, inset under its ring. Decoration only, like the mascot.
+    private static RuntimeObject? Grade(RuntimeObject card, int quality, float x, float y, float t)
+    {
+        var name = quality >= 0 && quality < GradeImages.Length ? GradeImages[quality] : null;
+        if (name == null) return null;
+        try
+        {
+            var image = NativeUi.Create("Common_External", name);
+            if (image == null) return null;
+            var scale = (t - 6f) / Math.Max(image.Get<float>("width"), 1f);
+            image.Call("SetScale", scale, scale); image.Call("SetXY", x + 3f, y + 3f);
+            image.Set("touchable", false);
+            card.Call("AddChild", image);
+            return image;
+        }
+        catch (Exception ex) { Plugin.Diagnostics.State("shopBulk.grade", "missing: " + ex.GetType().Name); return null; }
+    }
+
     private static Row NewRow(Goods g, float y, float rowH, int size)
     {
         var card = _card!;
         var row = new Row { Id = g.Id };
-        row.Root = NativeUi.Component(card, CardW - 32f, rowH - 4f);
-        row.Root.Set("opaque", true); row.Root.Call("SetXY", 16f, y - 2f); // the whole row ticks its goods
-        row.Back = SmoothShape.Create(card, 16f, y - 2f, CardW - 32f, rowH - 4f, Picked, 14f, 14f, 14f, 14f, 2f, Picked);
-        var cy = y + rowH / 2 - 4f;
-        var t = rowH - 14f;
-        row.Parts.Add(SmoothShape.Create(card, 26f, cy - t / 2, t, t, ThumbBack, 8f, 8f, 8f, 8f, 2.5f, Color.black));
+        row.Root = NativeUi.Component(card, CardW - 38f, rowH - 5f);
+        row.Root.Set("opaque", true); row.Root.Call("SetXY", 19f, y - 2.5f); // the whole row ticks its goods
+        row.Back = SmoothShape.Create(card, 19f, y - 2.5f, CardW - 38f, rowH - 5f, Picked, 17f, 17f, 17f, 17f, 2.5f, Picked);
+        var cy = y + rowH / 2 - 5f;
+        var t = rowH - 17f;
+        var ty = cy - t / 2;
+        // The thumbnail: lavender, the shelf's grade background over it (2026-12-15, draft A of v10), a black ring, the icon.
+        row.Parts.Add(SmoothShape.Create(card, 31f, ty, t, t, ThumbBack, 10f, 10f, 10f, 10f));
+        if (Grade(card, g.Quality, 31f, ty, t) is { } grade) row.Parts.Add(grade);
+        row.Parts.Add(SmoothShape.Create(card, 31f, ty, t, t, new Color(0f, 0f, 0f, 0f), 10f, 10f, 10f, 10f, 3f, Color.black));
         if (g.Icon.Length > 0)
         {
             // The goods cell's own icon url (its loader_Goods), filling the thumbnail. The game's TextureLoader, which
@@ -672,57 +813,57 @@ internal static class PickBuyAllUi
             var icon = RuntimeObject.New(RuntimeObject.FindClass("UI", "TextureLoader"));
             icon.Set("touchable", false);
             card.Call("AddChild", icon);
-            icon.Call("SetSize", t - 4f, t - 4f); icon.Call("SetXY", 28f, cy - t / 2 + 2f);
+            icon.Call("SetSize", t - 5f, t - 5f); icon.Call("SetXY", 33.5f, ty + 2.5f);
             icon.Set("fill", 1); icon.Set("align", 1); icon.Set("verticalAlign", 1); // LoaderFillType.Scale, centred
             icon.Set("url", g.Icon);
             row.Parts.Add(icon);
         }
-        var nameX = 26f + t + 16f;
-        var name = Text(card, "", nameX, cy - 18f, 300f, 36f, size, Ink);
+        var nameX = 31f + t + 19f;
+        var name = Text(card, "", nameX, cy - 21.5f, 360f, 43f, size, Ink);
         name.Set("text", g.Name); // the game's own item name, never through ModText
         name.Set("align", 0); name.Set("verticalAlign", 1); name.Set("singleLine", true);
         row.Parts.Add(name);
-        var off = g.Original > g.Price && g.Price > 0 ? (int)Math.Round((g.Original - g.Price) * 100.0 / g.Original) : 0;
+        // As the shelf shows it (draft A): N% OFF, a struck old price, the coin and the price, free goods 0 and 100% OFF.
+        var off = PickBuyAllPlan.Off(g.Price, g.Original);
         if (off > 0)
         {
-            var tag = Text(card, $"{off}% OFF", 0f, 0f, 120f, 20f, 12, Ink);
-            var tw = tag.Get<float>("textWidth") + 14f;
-            var tx = nameX + name.Get<float>("textWidth") + 10f;
-            row.Parts.Add(SmoothShape.Create(card, tx, cy - 10f, tw, 20f, Green, 10f, 10f, 10f, 10f, 2f, Color.black));
+            var tag = Text(card, $"{off}% OFF", 0f, 0f, 144f, 24f, 14, Ink);
+            var tw = tag.Get<float>("textWidth") + 17f;
+            var tx = nameX + name.Get<float>("textWidth") + 12f;
+            row.Parts.Add(SmoothShape.Create(card, tx, cy - 12f, tw, 24f, Green, 12f, 12f, 12f, 12f, 2.5f, Color.black));
             card.Call("SetChildIndex", tag, card.Get<int>("numChildren") - 1);
-            tag.Call("SetXY", tx, cy - 10f); tag.Call("SetSize", tw, 20f); tag.Set("align", 1); tag.Set("verticalAlign", 1);
+            tag.Call("SetXY", tx, cy - 12f); tag.Call("SetSize", tw, 24f); tag.Set("align", 1); tag.Set("verticalAlign", 1);
             row.Parts.Add(tag);
         }
-        var right = CardW - 82f;
-        var price = Text(card, "", right - 140f, cy - 18f, 140f, 36f, size, Ink);
-        price.Set("text", g.Free ? Words("무료", "Free") : g.Price.ToString()); price.Set("align", 2); price.Set("verticalAlign", 1);
+        var right = CardW - 98f;
+        var price = Text(card, "", right - 168f, cy - 21.5f, 168f, 43f, size, Ink);
+        price.Set("text", g.Price.ToString()); price.Set("align", 2); price.Set("verticalAlign", 1);
         row.Parts.Add(price);
-        if (!g.Free)
+        var coinX = right - price.Get<float>("textWidth") - 34f;
+        var coin = Coin(card, 26f); coin.Call("SetXY", coinX, cy - 13f);
+        row.Parts.Add(coin);
+        if (g.Original > g.Price)
         {
-            var coinX = right - price.Get<float>("textWidth") - 28f;
-            var coin = Coin(card, 22f); coin.Call("SetXY", coinX, cy - 11f);
-            row.Parts.Add(coin);
-            if (g.Original > g.Price)
-            {
-                var old = Text(card, g.Original.ToString(), coinX - 6f - 80f, cy - 12f, 80f, 24f, 14, Muted);
-                old.Set("align", 2); old.Set("verticalAlign", 1);
-                row.Parts.Add(old);
-            }
+            var old = Text(card, g.Original.ToString(), coinX - 7f - 96f, cy - 14.5f, 96f, 29f, 17, Muted);
+            old.Set("align", 2); old.Set("verticalAlign", 1);
+            row.Parts.Add(old);
+            var ow = old.Get<float>("textWidth");
+            row.Parts.Add(SmoothShape.Create(card, coinX - 7f - ow - 2f, cy - 1f, ow + 4f, 2f, Muted, 1f, 1f, 1f, 1f));
         }
-        row.Box = SmoothShape.Create(card, CardW - 59f, cy - 15f, 30f, 30f, Color.white, 8f, 8f, 8f, 8f, 3f, Color.black);
-        row.Disc = SmoothShape.Create(card, CardW - 59f, cy - 15f, 30f, 30f, Green, 15f, 15f, 15f, 15f, 3f, Color.black);
+        row.Box = SmoothShape.Create(card, CardW - 71f, cy - 18f, 36f, 36f, Color.white, 10f, 10f, 10f, 10f, 3.5f, Color.black);
+        row.Disc = SmoothShape.Create(card, CardW - 71f, cy - 18f, 36f, 36f, Green, 18f, 18f, 18f, 18f, 3.5f, Color.black);
         row.Disc.Set("visible", false);
-        row.Check = NativeUi.Icon(card, "打勾（大）", CardW - 54f, cy - 10f, 20f) ?? throw new TypeLoadException("Common/打勾（大） unavailable");
+        row.Check = NativeUi.Icon(card, "打勾（大）", CardW - 65f, cy - 12f, 24f) ?? throw new TypeLoadException("Common/打勾（大） unavailable");
         row.Check.Set("color", Color.black); row.Check.Set("alpha", CheckIdle);
         // The purchase in progress: eight dots of falling shade, turning.
-        row.Spinner = NativeUi.Component(card, 30f, 30f);
-        row.Spinner.Set("touchable", false); row.Spinner.Call("SetXY", CardW - 59f, cy - 15f); row.Spinner.Call("SetPivot", 0.5f, 0.5f, false);
+        row.Spinner = NativeUi.Component(card, 36f, 36f);
+        row.Spinner.Set("touchable", false); row.Spinner.Call("SetXY", CardW - 71f, cy - 18f); row.Spinner.Call("SetPivot", 0.5f, 0.5f, false);
         for (var k = 0; k < 8; k++)
         {
             var angle = k * Mathf.PI / 4f;
             var shade = (60f + k * 22f) / 255f;
-            SmoothShape.Create(row.Spinner, 15f + Mathf.Cos(angle) * 10f - 3f, 15f + Mathf.Sin(angle) * 10f - 3f, 6f, 6f,
-                new Color(shade, shade, shade, 1f), 3f, 3f, 3f, 3f);
+            SmoothShape.Create(row.Spinner, 18f + Mathf.Cos(angle) * 12f - 3.5f, 18f + Mathf.Sin(angle) * 12f - 3.5f, 7f, 7f,
+                new Color(shade, shade, shade, 1f), 3.5f, 3.5f, 3.5f, 3.5f);
         }
         row.Spinner.Set("visible", false);
         return row;
@@ -737,6 +878,7 @@ internal static class PickBuyAllUi
 
     private static void CloseCard(bool keepChoice = false)
     {
+        if (_card != null && !keepChoice) RememberPresets();
         GameUi.Dispose(_card); GameUi.Dispose(_dim);
         _card = _dim = _close = _sumCount = _sumCoin = _sumAmount = _held = _heldCoin = _cardBar = _cardBarFill = null;
         _buy = _cancel = null;
@@ -746,6 +888,29 @@ internal static class PickBuyAllUi
         Chosen.Clear();
         _mode = CardMode.Pick;
         _cardBatch = null;
+    }
+
+    // Issue #26 (user-decided 2026-12-15): however the card closes, and when 구매 is pressed, each preset with goods that day
+    // is remembered as it shows, though one turned yellow only by another's goods is never added (PickBuyAllPlan).
+    // The goods a purchase just bought count as ticked until the shelf drops them. A failure here never blocks the close.
+    private static void RememberPresets()
+    {
+        try
+        {
+            var bought = _cardBatch?.DoneIds;
+            var usable = new List<int>(); var shown = new List<int>();
+            for (var tier = PickBuyAllPlan.Free; tier <= PickBuyAllPlan.All; tier++)
+            {
+                var goods = Tier(tier);
+                if (goods.Count == 0) continue;
+                usable.Add(tier);
+                if (goods.All(g => Chosen.Contains(g.Id) || bought?.Contains(g.Id) == true)) shown.Add(tier);
+            }
+            var value = PickBuyAllPlan.Write(PickBuyAllPlan.Remember(PickBuyAllPlan.Read(Plugin.PickBuyAllPresets.Value), usable, shown, Pressed));
+            if (value != Plugin.PickBuyAllPresets.Value) Plugin.PickBuyAllPresets.Value = value;
+            Plugin.Diagnostics.Write("shopBulk.remember presets=" + (value.Length == 0 ? "none" : value));
+        }
+        catch (Exception ex) { Plugin.Logger.LogWarning("[골라서 구매] 프리셋 기억 실패: " + ex.GetType().Name); }
     }
 
     // What a press at this pointer would act on: the first of our targets on its hit path.
@@ -770,6 +935,19 @@ internal static class PickBuyAllUi
     // Presses are read from the hit path (no listener on native objects): a press counts when it starts and ends on one item.
     private static void HandleInput()
     {
+        // Esc closes the card as 취소 does; during a purchase it is 중지 (2026-12-15). The store's own Esc is held meanwhile.
+        // An Esc that just closed a window on top (the reward window hides on Esc) may reach Input a frame after the window took
+        // it, so one in the frame after a block is not the card's.
+        if (_card != null && _closingAt < 0f && Input.GetKeyDown(KeyCode.Escape) && Time.frameCount > _blockedFrame + 1)
+        {
+            if (_mode == CardMode.Pick) BeginClose();
+            else if (_cardBatch is { Stop: false } stopping)
+            {
+                stopping.Stop = true;
+                Plugin.Diagnostics.Write(FormattableString.Invariant($"shopBulk.stop done={stopping.Done}; count={stopping.Count}; key=esc"));
+            }
+            return;
+        }
         var hit = GameUi.PointerPath(hitTest: Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0));
         if (Input.GetMouseButtonDown(0)) { _down = Match(hit); return; }
         if (!Input.GetMouseButtonUp(0)) return;
@@ -798,6 +976,7 @@ internal static class PickBuyAllUi
         {
             var goods = Order(Shelf.Where(g => Chosen.Contains(g.Id)));
             if (goods.Count == 0 || goods.Sum(g => g.Price) > _coins) return;
+            RememberPresets(); // before the goods leave the shelf: a preset the purchase empties then keeps this state
             Start(goods, true);
             return;
         }
@@ -807,6 +986,7 @@ internal static class PickBuyAllUi
                 var goods = Tier(preset.Tier);
                 if (goods.Count == 0) return;
                 var on = goods.All(g => Chosen.Contains(g.Id));
+                Pressed.Add(preset.Tier);
                 foreach (var g in goods) { if (on) Chosen.Remove(g.Id); else Chosen.Add(g.Id); } // its own goods only
                 return;
             }
@@ -816,9 +996,10 @@ internal static class PickBuyAllUi
 
     internal static void Clear()
     {
+        ReturnEsc(force: true);
         CloseCard();
         GameUi.Dispose(_layer);
-        _ui = _layer = null;
+        _ui = _layer = _group = null;
         _free = _bulk = null; _face = null;
         _batch = null; _down = IntPtr.Zero;
         Shelf.Clear();

@@ -20,7 +20,9 @@ internal static class FieldZoomUi
     // How far the rendered camera sits from where the native view would put it: the same native camera without our
     // zoom, or (free view) the current player's native camera at its own follow offset. Zero at the native view.
     internal static Vector3 DiceViewDelta => _fieldVisible ? _viewDelta : default;
-    private static Vector3 _viewDelta;
+    // The rendered camera's position, the pivot a turned free view's dice turn about (FieldDiceUi).
+    internal static Vector3 DiceViewPosition => _fieldVisible ? _viewPosition : default;
+    private static Vector3 _viewDelta, _viewPosition;
     // Which native view DiceViewDelta was measured from this frame, for the dice diagnostics.
     internal static string DiceViewSource { get; private set; } = "hidden";
     internal static float IndicatorScale => _owned && _fieldVisible && UnityMath.Magnitude(_applied) > 0
@@ -93,12 +95,19 @@ internal static class FieldZoomUi
         // While a PIP holds the field with the free view (FightPip.HoldsField) the return button shows only for a view the
         // player moved or zoomed (FieldFreeCamera.Moved); the hold alone is no free view of theirs.
         FieldCameraReturnUi.Tick(FieldFreeCamera.Holding && !blocked && (!FightPip.HoldsField || FieldFreeCamera.Moved));
+        FreeCameraResetUi.Tick(FieldCameraReturnUi.Visible && FreeCameraRotation.Turning);
         RuntimeObject.Lap("zoom.return", ref freeLap);
         var wheel = Input.mouseScrollDelta.y;
         var wheelAllowed = wheel == 0 && _pendingWheel == 0 && Same(_target, _applied)
             || FieldInputAllowed(root) && !FieldCameraReturnUi.ConsumedInput
                 && !Input.GetMouseButton(0) && !Input.GetMouseButton(1) && !Input.GetMouseButton(2);
         if (!wheelAllowed) { _pendingWheel = 0; WheelState("input-owned"); }
+        // The wheel button turns the view (FreeCameraRotation) where and when the wheel zooms it (user-requested 2026-12-15): over
+        // a window that scrolls nothing, such as the monster entrance's card, and pressed while a native camera blends too. A
+        // draggable under it (a hand card) starts its own drag, since FairyGUI's takes any button.
+        if (Input.GetMouseButtonDown(2) && FreeCameraRotation.Enabled)
+            FreeCameraRotation.Press(FieldInputAllowed(root) && !FieldCameraReturnUi.ConsumedInput,
+                GameUi.PointerPath(refresh: true, hitTest: true).Any(item => item.Get<bool>("draggable")));
         if (owned && !Compatibility.Allowed("FieldCameraReturn")) { Reset(); return; }
         if (held && !FieldFreeCamera.Holding) { _pendingWheel = 0; return; }
         if (blocked || FieldFreeCamera.Holding && !owned)
@@ -112,8 +121,10 @@ internal static class FieldZoomUi
             || !owned && active.Pointer != scene.Field("freeCamera")?.Pointer && active.Pointer != player?.Pointer)
         { WheelState("camera-unsupported"); Reset(); return; }
         var body = active.Call("GetCinemachineComponent", 0); // Audited Cinemachine Stage.Body.
+        // World space (4), or for the owned view turned by FreeCameraRotation its anchor's space (3, LockToTarget).
         if (!Alive(body) || body!.TypeName != "CinemachineTransposer" || !body.Get<bool>("IsValid")
-            || body.Field("m_BindingMode")!.Value<int>() != 4 || active.Get("LookAt") != null
+            || body.Field("m_BindingMode")!.Value<int>() != 4 && !(owned && body.Field("m_BindingMode")!.Value<int>() == 3)
+            || active.Get("LookAt") != null
             || active.Call("GetCinemachineComponent", 1) != null) { WheelState("camera-body"); Reset(); return; }
         var follow = active.Get("Follow");
         if (!Alive(follow)) { _pendingWheel = 0; WheelState("camera-follow"); return; }
@@ -144,6 +155,7 @@ internal static class FieldZoomUi
             DiceViewSource = nativeView != null ? "native-zoom" : "native";
         }
         _viewDelta = nativeView is { } view ? UnityMath.Sub(camera.transform.position, view) : default;
+        _viewPosition = camera.transform.position;
         if (!owned)
         {
             var frames = brain!.Field("mFrameStack");
@@ -185,6 +197,18 @@ internal static class FieldZoomUi
             && !FieldCameraReturnUi.ConsumedInput
             && PointerOnFieldIndicator(logic);
         FieldFreeCamera.Pan(free!, inputAllowed && !FieldCameraReturnUi.ConsumedInput, onUi, indicator && Input.GetMouseButtonDown(0));
+        // A wheel-button drag turns the free view, entering it the way a wheel tick does.
+        if (FreeCameraRotation.Drag(inputAllowed && !FieldCameraReturnUi.ConsumedInput) && !FieldFreeCamera.Holding)
+        {
+            FieldCameraReturnUi.Tick(true);
+            if (FieldCameraReturnUi.Visible)
+            {
+                FieldFreeCamera.Enter(scene, brain!, active, body, camera);
+                Restore();
+                WheelState("turn-entered");
+                return;
+            }
+        }
         if (wheel == 0 && _pendingWheel == 0 && Same(_target, offset)) return;
         if (!wheelAllowed) { _target = offset; return; }
         var transform = camera.transform;
@@ -200,13 +224,16 @@ internal static class FieldZoomUi
                 // Fit around the same rendered-pose anchor that Enter will create, not a damping native Follow.
                 if (FieldCameraReturnUi.Visible) target = transform.position - offset;
             }
-            // Fit the requested pose, not the still-damping rendered camera; retain every wheel tick.
-            var position = target + _target;
+            // Fit the requested pose, not the still-damping rendered camera; retain every wheel tick. A turned free view
+            // (FreeCameraRotation) carries the offset in its anchor's rotation: fitting the unturned one refused zoom-outs
+            // at 90 and 180 degrees as past the field (dev.12, user-reported).
+            var turned = FreeCameraRotation.Rotated(_target);
+            var position = target + turned;
             var right = transform.right; var up = transform.up; var forward = transform.forward;
             FieldZoomGeometry.Point Project(Vector3 v) => new(Vector3.Dot(v, right), Vector3.Dot(v, up), Vector3.Dot(v, forward));
             BoardCorners(position, right, up, forward, target.y);
-            if (_target.sqrMagnitude != 0 && FieldZoomGeometry.TryStep(Corners, Project(_target), Project(target - position), camera.fieldOfView,
-                camera.aspect, camera.nearClipPlane, camera.farClipPlane, _original.magnitude / _target.magnitude, wheel * Math.Clamp(Plugin.ZoomSensitivity.Value, .1f, 3f), out var scale, out var maximum))
+            if (_target.sqrMagnitude != 0 && FieldZoomGeometry.TryStep(Corners, Project(turned), Project(target - position), camera.fieldOfView,
+                camera.aspect, FreeCameraRotation.Near(camera.nearClipPlane), camera.farClipPlane, _original.magnitude / _target.magnitude, wheel * Math.Clamp(Plugin.ZoomSensitivity.Value, .1f, 3f), out var scale, out var maximum))
             {
                 // Max Zoom-Out keeps a share of the travel to the field-fit stop; indicators normalize against it too.
                 _zoomOutLimit = FieldZoomGeometry.CappedLimit(_original.magnitude, maximum > 0 ? _target.magnitude * maximum : 0, Plugin.ZoomOutLimit.Value);
@@ -233,7 +260,7 @@ internal static class FieldZoomUi
                 WheelState("geometry-limit");
                 if (Plugin.Diagnostics.IsRecording)
                 {
-                    var projected = Project(_target);
+                    var projected = Project(turned);
                     var span = Corners.Count == 0 ? new FieldZoomGeometry.Point() : new FieldZoomGeometry.Point(
                         Corners.Max(p => p.X) - Corners.Min(p => p.X), Corners.Max(p => p.Y) - Corners.Min(p => p.Y),
                         Corners.Max(p => p.Z) - Corners.Min(p => p.Z));
@@ -514,7 +541,7 @@ internal static class FieldZoomUi
     {
         Exception? failure = null;
         void Attempt(Action action) { try { action(); } catch (Exception ex) { failure ??= ex; } }
-        Attempt(Restore); Attempt(FieldFreeCamera.Clear); Attempt(FieldCameraReturnUi.Clear); Attempt(FieldIndicatorOpacity.Clear); Attempt(FieldMonsterPlates.Clear); Attempt(FieldStatePlates.Clear);
+        Attempt(Restore); Attempt(FieldFreeCamera.Clear); Attempt(FieldCameraReturnUi.Clear); Attempt(FreeCameraResetUi.Clear); Attempt(FieldIndicatorOpacity.Clear); Attempt(FieldMonsterPlates.Clear); Attempt(FieldStatePlates.Clear);
         _fieldVisible = _switching = false; _zoomOutLimit = 0;
         _scene = null; _camera = null; Renderers.Clear(); Corners.Clear(); _nodes = IntPtr.Zero; _nodeCount = 0; _scanAt = 0;
         _pendingWheel = 0; _wheelBrain = _wheelCamera = _wheelFrame = IntPtr.Zero;

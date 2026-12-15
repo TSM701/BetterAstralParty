@@ -11,7 +11,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string Guid = "kr.betterastralparty.mod";
     public const string Name = "BetterAstralParty";
-    public const string Version = "2026.12.4-dev.24";
+    public const string Version = "2026.12.5-dev.22";
     public const int InstallBundleProtocol = 1;
     public const string UpdateProtocol = "5";
     public const string SettingsSchema = "1";
@@ -33,6 +33,7 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<int> CustomFrame { get; private set; } = null!;
     internal static ConfigEntry<bool> SendAllLikes { get; private set; } = null!;
     internal static ConfigEntry<bool> PickBuyAll { get; private set; } = null!;
+    internal static ConfigEntry<string> PickBuyAllPresets { get; private set; } = null!;
     internal static ConfigEntry<bool> RoomCopy { get; private set; } = null!;
     internal static ConfigEntry<bool> RememberRoom { get; private set; } = null!;
     internal static ConfigEntry<string> RememberedRoom { get; private set; } = null!;
@@ -67,7 +68,9 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<bool> SuppressNotices { get; private set; } = null!;
     internal static ConfigEntry<bool> PingFocus { get; private set; } = null!;
     internal static ConfigEntry<bool> ReplaySaveLimit { get; private set; } = null!;
+    internal static ConfigEntry<bool> BlacklistLimit { get; private set; } = null!;
     internal static ConfigEntry<bool> OldReplays { get; private set; } = null!;
+    internal static ConfigEntry<bool> FreeCameraRotation { get; private set; } = null!;
     internal static ConfigEntry<bool> FightPip { get; private set; } = null!;
     internal static ConfigEntry<bool> FightPipStartFull { get; private set; } = null!;
     internal static ConfigEntry<bool> FightPipOwnStartFull { get; private set; } = null!;
@@ -236,6 +239,7 @@ public sealed class Plugin : BasePlugin
         SendAllLikes = Config.Bind("편의", "좋아요 일괄 전송", true, "[설정 창: 좋아요 일괄 전송 / Settings: Send All Likes] 게임 결과 화면의 확인 버튼 위 버튼을 누르면 다른 플레이어 모두에게 좋아요를 보냅니다. / A button above Confirm on the results screen sends likes to every other player when pressed.");
         ReceivedLikes = Config.Bind("편의", "받은 좋아요 표시", true, "[설정 창: 받은 좋아요 표시 / Settings: Received Likes] 게임 결과 화면 카드마다 받은 좋아요를 보낸 사람의 캐릭터 아이콘으로 표시합니다. / Shows each results card's received likes as their senders' character icons.");
         PickBuyAll = Config.Bind("편의", "스타 코인 상점 일괄 구매", true, "[설정 창: 골라서 일괄 구매 / Settings: Pick & Buy All] 스타 코인 상점 오른쪽 아래에 무료 일괄 수령과 골라서 구매 버튼을 둡니다. 골라서 구매는 상품 목록에서 고른 상품을 한 번에 사고, 무료 일괄 수령은 무료 상품을 바로 받습니다. / Adds Claim All Free and Pick & Buy at the Star Coin Shop's lower right: Pick & Buy buys the goods ticked in its list at once, Claim All Free takes the free goods.");
+        PickBuyAllPresets = Config.Bind("편의", "골라서 구매 기억", "", "[내부 / Internal] 골라서 구매 카드에서 켜 둔 프리셋(1 무료, 2 배지, 3 50% 이상 할인, 4 전부)입니다. 다음 카드는 이 프리셋의 상품을 미리 체크합니다. 그날 상품이 없는 프리셋은 그대로 둡니다. 비어 있으면 아무것도 체크하지 않습니다. 모든 설정 초기화 때 비워집니다. / The presets (1 Free, 2 Badges, 3 50%+ Off, 4 All) turned on in the Pick & Buy card; the next card ticks their goods. A preset with no goods that day keeps its value. Empty ticks nothing. Reset All Settings clears it.");
         RoomCopy = Config.Bind("편의", "방 ID·비밀번호 복사", true, "[설정 창: 방 ID·비밀번호 복사 / Settings: Copy Room ID & Password] 방 대기 화면의 방 ID와 비밀번호 옆에 복사 버튼을 둡니다. / Puts copy buttons next to the room ID and the password on the room screen.");
         RememberRoom = Config.Bind("편의", "방 설정 기억", true, "[설정 창: 방 설정 기억 / Settings: Remember Room Settings] 방을 만들 때 고른 비밀번호, 맵, 생각 시간, 난이도, 방 태그를 기억해 다음 실행 때 채웁니다. / Remembers the password, map, time, difficulty and room tag chosen for a room and fills them in on the next start.");
         RememberedRoom = Config.Bind("편의", "기억한 방 설정", "", "[내부 / Internal] 방 설정 기억이 저장한 마지막 방 설정(맵, 생각 시간, 게임 속도, 방 태그, 강화, 난이도, 비밀번호)입니다. 비어 있으면 게임 기본값입니다. 모든 설정 초기화 때 비워집니다. / The last room settings Remember Room Settings saved (map, time, game speed, room tag, upgrade, difficulty, password); empty is the game's defaults. Reset All Settings clears it.");
@@ -271,8 +275,10 @@ public sealed class Plugin : BasePlugin
         CounterAnimation = Config.Bind("화면", "반격 표시 애니메이션", true, "[설정 창: 반격 아이콘 > 애니메이션 / Settings: Counter Icons > Animation] 반격 아이콘을 애니메이션으로 표시합니다. OFF는 정적인 아이콘입니다. / Animates counter icons; OFF shows static icons.");
         SuppressNotices = Config.Bind("편의", "시작 공지 자동 열기 방지", true, "[설정 창: 시작 공지 끄기 / Settings: Skip Startup Notice] 로그인 공지가 자동으로 열리지 않게 합니다. / Prevents login notices from opening automatically.");
         ReplaySaveLimit = Config.Bind("편의", "리플레이 보관", true, "[설정 창: 리플레이 저장 한도 해제 / Settings: Remove Replay Save Limit] 리플레이를 개수 제한 없이 저장하고, 저장한 리플레이 사본을 %LOCALAPPDATA%\\BetterAstralParty\\Replays에 따로 둡니다. 게임의 캐시 정리로 지워진 리플레이는 다음 실행 때 사본에서 되살립니다. / Saves replays without a count limit and keeps copies in %LOCALAPPDATA%\\BetterAstralParty\\Replays; replays the game's cache cleanup deleted come back from them on the next start.");
+        BlacklistLimit = Config.Bind("편의", "차단 목록 한도 해제", true, "[설정 창: 차단 목록 한도 해제 / Settings: Remove Blacklist Limit] 차단 목록이 가득 차도 차단할 수 있게 합니다. 추가로 차단한 사람은 %LOCALAPPDATA%\\BetterAstralParty\\Blacklist에 계정별로 저장합니다. / Lets you blacklist players past the game's limit; the extra players are kept per account in %LOCALAPPDATA%\\BetterAstralParty\\Blacklist.");
         PingFocus = Config.Bind("편의", "창 전환 후 핑 모드 해제", true, "[설정 창: Alt+Tab 핑 모드 해제 / Settings: Clear Ping Mode on Alt+Tab] Alt+Tab 후 남은 핑 선택 모드를 전송 없이 해제합니다. / Cancel lingering ping mode after task switching without sending a ping.");
         OldReplays = Config.Bind("실험", "구버전 리플레이 재생", false, "[설정 창: 구버전 리플레이 재생 / Settings: Old Version Replays] 전적의 버전이 다른 리플레이도 재생 버튼을 켭니다. 규칙이 달라 도중에 멈추거나 화면이 틀릴 수 있습니다. / Enables the play button for replays from other game versions; they may stop midway or show wrong results.");
+        FreeCameraRotation = Config.Bind("실험", "자유 시점 회전", false, "[설정 창: 자유 시점 회전 / Settings: Free Camera Rotation] 자유 시점에서 휠 버튼을 누른 채 끌면 시점을 좌우로 돌리거나 위아래로 기울입니다. 턴 바의 '회전 시점 초기화'나 자유 시점 종료로 원래 각도로 돌아갑니다. / In the free camera, dragging with the wheel button held turns the view or tilts it up and down; Reset Angle on the turn bar or leaving the free camera returns the game's angle.");
         FightPip = Config.Bind("화면", "전투 PIP", true, "[설정 창: 전투 PIP / Settings: Fight PiP] 전투를 작은 창으로 보여주고 필드는 계속 보고 조작할 수 있게 합니다. 창은 끌어서 옮기고 모서리를 끌어 크기를 바꾸며, 누르면 전체 화면이 됩니다. / Shows fights in a small window while the field stays in view and in your hands; drag it to move it, drag a corner to size it, click it for full screen.");
         FightPipStartFull = Config.Bind("화면", "전투 PIP 전체 화면으로 시작", true, "[설정 창: 관전 전투 시작 화면 / Settings: Watched Fight Start View] 켜면 경기마다 관전 전투를 전체 화면으로, 끄면 작은 창으로 시작합니다. / ON starts the watched fights of each match full screen, OFF in the small window.");
         FightPipOwnStartFull = Config.Bind("화면", "전투 PIP 내 전투 전체 화면으로 시작", true, "[설정 창: 내 전투 시작 화면 / Settings: My Fight Start View] 켜면 경기마다 내가 공격하거나 방어하는 전투를 전체 화면으로, 끄면 작은 창으로 시작합니다. / ON starts the fights you attack or defend in of each match full screen, OFF in the small window.");
@@ -284,7 +290,7 @@ public sealed class Plugin : BasePlugin
         FightPipOpacity = Config.Bind("화면", "전투 PIP 불투명도", 1f, new ConfigDescription(
             "[설정 창: PIP 불투명도 / Settings: PiP Opacity] 작은 창 안 전투 장면의 불투명도입니다. 100%는 원래대로 보입니다. / Opacity of the fight inside the small window; 100% shows it as it is.",
             new AcceptableValueRange<float>(0.2f, 1f)));
-        UpdateNotifications = Config.Bind("업데이트", "업데이트 알림 팝업", true, "새 버전 알림과 변경 내역을 표시합니다. / Shows new-version alerts and release notes.");
+        UpdateNotifications = Config.Bind("업데이트", "업데이트 알림 팝업", true, "새 버전 알림과 변경 내역을 표시합니다. 자동으로 설치할 수 없는 새 버전은 처음 한 번 윈도우 경고창으로 알립니다. / Shows new-version alerts and release notes. A new version that cannot install automatically is announced once in a Windows warning.");
         AutomaticChecks = Config.Bind("업데이트", "자동 업데이트 확인", true, "주기적으로 새 버전을 확인합니다. / Periodically checks for new versions.");
         PlayerIndicators = Config.Bind("화면", "필드 버프 표시", true, "[설정 창: 플레이어 인디케이터 / Settings: Player Indicators] 필드 플레이어의 이름·HP·공개 효과를 표시합니다. 아이콘을 클릭하면 효과 설명을 엽니다. / Shows field player names, HP and public effects. Click an icon for effect details.");
         WalkDirection = Config.Bind("화면", "이동 방향 강조", "Arrows",
@@ -510,7 +516,7 @@ public sealed class Plugin : BasePlugin
          Diagnostics.State("settings",
         FormattableString.Invariant($"advice={ActionAdvice.Value}; details={AdviceDetails.Value}; koMinimum={KoDiceTarget.Value}; names={UseRealNames.Value}; cardPopups={PingDetails.Value}; battleStatus={BattleStatus.Value}; shushuShield={ShushuShield.Value}; fieldBuffs={PlayerIndicators.Value}; fieldZoom={FieldZoom.Value}; matchFocus={MatchFocus.Value}; muteUnfocused={MuteUnfocused.Value}; inputAttention={InputAttention.Value}; scale={UiScale.Value:F2}; opacity={Opacity.Value:F2}"));
         Diagnostics.State("settings.features",
-            FormattableString.Invariant($"autoThanks={AutoThanks.Value}; autoThanksDelay={AutoThanksDelay.Value}; autoThanksRange={AutoThanksMinDelay.Value:0.0}-{AutoThanksMaxDelay.Value:0.0}; customFrame={(CustomFrameOn.Value ? CustomFrame.Value : 0)}; sendAllLikes={SendAllLikes.Value}; shopBulkBuy={PickBuyAll.Value}; receivedLikes={ReceivedLikes.Value}; keepReplays={ReplaySaveLimit.Value}; characterGuide={PrepSkillInfo.Value}; characterRoles={CharacterRoles.Value}; indicatorFade={IndicatorFade.Value}; indicatorHide={IndicatorHide.Value}; indicatorDisplay={IndicatorDisplay.Value}; diceLock={DicePin.Value}; counterSound={CounterSound.Value}; counterAnimation={CounterAnimation.Value}; suppressNotices={SuppressNotices.Value}; pingFocus={PingFocus.Value}; oldReplays={OldReplays.Value}; fightPip={FightPip.Value}; fightPipStartFull={FightPipStartFull.Value}; fightPipOwnStartFull={FightPipOwnStartFull.Value}; updateNotifications={UpdateNotifications.Value}; automaticChecks={AutomaticChecks.Value}; shushuShieldRestrictions={ShushuDefendLock.Value}; finalDamage={FinalDamage.Value}; encounterAdvice={EncounterAdvice.Value}; defenseAdvice={DefenseAdvice.Value}; cardAdvice={CardAdvice.Value}; shootingStar={ShootingStarShow.Value}; koCardPreview={KoCardHover.Value}; koSpectator={KoSpectator.Value}; statusHand={StatusHand.Value}; statusEffects={StatusEffects.Value}; counterIcons={CounterIcons.Value}; shushuMaster={ShushuMaster.Value}; playerTab={PlayerTab.Value}; playerTabHand={PlayerTabHand.Value}; playerTabRole={PlayerTabRole.Value}; playerTabSkill={PlayerTabSkill.Value}; botMarker={BotMarker.Value}; walkDirection={WalkDirection.Value}; roomCopy={RoomCopy.Value}; rememberRoom={RememberRoom.Value}"));
+            FormattableString.Invariant($"autoThanks={AutoThanks.Value}; autoThanksDelay={AutoThanksDelay.Value}; autoThanksRange={AutoThanksMinDelay.Value:0.0}-{AutoThanksMaxDelay.Value:0.0}; customFrame={(CustomFrameOn.Value ? CustomFrame.Value : 0)}; sendAllLikes={SendAllLikes.Value}; shopBulkBuy={PickBuyAll.Value}; receivedLikes={ReceivedLikes.Value}; keepReplays={ReplaySaveLimit.Value}; blacklistLimit={BlacklistLimit.Value}; characterGuide={PrepSkillInfo.Value}; characterRoles={CharacterRoles.Value}; indicatorFade={IndicatorFade.Value}; indicatorHide={IndicatorHide.Value}; indicatorDisplay={IndicatorDisplay.Value}; diceLock={DicePin.Value}; counterSound={CounterSound.Value}; counterAnimation={CounterAnimation.Value}; suppressNotices={SuppressNotices.Value}; pingFocus={PingFocus.Value}; oldReplays={OldReplays.Value}; fightPip={FightPip.Value}; fightPipStartFull={FightPipStartFull.Value}; fightPipOwnStartFull={FightPipOwnStartFull.Value}; updateNotifications={UpdateNotifications.Value}; automaticChecks={AutomaticChecks.Value}; shushuShieldRestrictions={ShushuDefendLock.Value}; finalDamage={FinalDamage.Value}; encounterAdvice={EncounterAdvice.Value}; defenseAdvice={DefenseAdvice.Value}; cardAdvice={CardAdvice.Value}; shootingStar={ShootingStarShow.Value}; koCardPreview={KoCardHover.Value}; koSpectator={KoSpectator.Value}; statusHand={StatusHand.Value}; statusEffects={StatusEffects.Value}; counterIcons={CounterIcons.Value}; shushuMaster={ShushuMaster.Value}; playerTab={PlayerTab.Value}; playerTabHand={PlayerTabHand.Value}; playerTabRole={PlayerTabRole.Value}; playerTabSkill={PlayerTabSkill.Value}; botMarker={BotMarker.Value}; walkDirection={WalkDirection.Value}; roomCopy={RoomCopy.Value}; rememberRoom={RememberRoom.Value}"));
     }
 
     private static ReleaseUpdateResult? _diagnosticRelease;

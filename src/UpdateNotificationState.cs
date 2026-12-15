@@ -1,7 +1,11 @@
 namespace BetterAstralParty;
 
 // Session-only presentation state. No settings, IO or updater commands.
-internal sealed record UpdateNotificationTarget(ReleaseUpdate Release, string Key);
+internal sealed record UpdateNotificationTarget(ReleaseUpdate Release, string Key)
+{
+    // A release that cannot install automatically (ManualInstallPlan): the window with its download page, never the toast.
+    internal bool Manual { get; init; }
+}
 internal readonly record struct UpdateNotificationHome(bool Known, bool HomeVisible, bool CurrentHome,
     bool ControlsReady, bool Blocked, long TeamId, int RoomState, long ConnectRoomId)
 {
@@ -24,7 +28,9 @@ internal sealed class UpdateNotificationState
     internal UpdateNotificationTarget? Active { get; private set; }
     internal UpdateNotificationTarget? Next => Active == null && _fresh ? _pending : null;
 
-    internal void Observe(ReleaseUpdateResult result, ReleaseChannel channel, int generation = -1)
+    // manual: the manual install target's key; manualWindow: this run shows it in the window (an earlier run's warning box
+    // announced it). Without the window the target gets no notice here at all: the warning box speaks instead.
+    internal void Observe(ReleaseUpdateResult result, ReleaseChannel channel, int generation = -1, string? manual = null, bool manualWindow = false)
     {
         if (_channel != channel) { ClearContext(); ContextGeneration++; _channel = channel; }
         if (result.Status is ReleaseUpdateStatus.NotConfigured or ReleaseUpdateStatus.NotChecked
@@ -40,8 +46,8 @@ internal sealed class UpdateNotificationState
         if (result.Release is not { } release) { ClearContext(); return; }
         if (release.TransitionCandidate || generation >= 0 && release.Generation != generation
             || !ReleaseUpdates.TryVersion(release.Version, out _)) { ClearContext(); return; }
-        var key = (release.Version.StartsWith('v') ? release.Version[1..] : release.Version).Split('+')[0];
-        _pending = _shown.Contains(key) ? null : new(release, key);
+        var key = ReleaseUpdates.VersionKey(release.Version);
+        _pending = _shown.Contains(key) || key == manual && !manualWindow ? null : new(release, key) { Manual = key == manual };
     }
 
     internal bool Shown(string key)
@@ -58,11 +64,17 @@ internal sealed class UpdateNotificationState
         if (_pending?.Key != key) return;
         _shown.Add(key); _pending = null;
     }
-    // Update Settings showed this release: closing them must not announce it again.
+    // Update Settings showed this release: closing them must not announce it again. A manual install window still opens
+    // after them, since it is that run's only notice.
     internal void Seen()
     {
-        if (Next is not { } target) return;
+        if (Next is not { Manual: false } target) return;
         _shown.Add(target.Key); _pending = null;
+    }
+    // A manual install warning box announced this release in this run.
+    internal void Announced(string key)
+    {
+        _shown.Add(key); if (_pending?.Key == key) _pending = null;
     }
     private void ClearContext()
     {
@@ -71,7 +83,7 @@ internal sealed class UpdateNotificationState
     }
 }
 
-internal enum UpdateNoticeAction { None, Close, Settings, ConfirmTransition, ExitGame, Retry }
+internal enum UpdateNoticeAction { None, Close, Settings, ConfirmTransition, ExitGame, Retry, DownloadPage }
 
 // A press must start and finish on the same owned control. One dispatch per frame.
 internal sealed class UpdateNotificationInput

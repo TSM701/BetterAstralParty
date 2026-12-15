@@ -40,8 +40,8 @@ internal static class MenuLayout
         ("카메라", false, new[] { "FieldZoom", "ZoomSensitivity", "ZoomOutLimit", "FreeCameraSpeed", "DicePin" }),
         ("손패·카드", false, new[] { "GroupHand", "FoldedHandOpacity", "PingDetails" }),
         ("캐릭터", false, new[] { "NameStyle", "CharacterRoles", "PrepSkillInfo", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "BotMarker" }),
-        ("편의 기능", false, new[] { "AutoThanks", "AutoThanksDelay", "AutoThanksRange", "SendAllLikes", "ReceivedLikes", "PickBuyAll", "RoomCopy", "RememberRoom", "ReplaySaveLimit", "PingFocus" }),
-        ("실험 기능", false, new[] { "OldReplays" }),
+        ("편의 기능", false, new[] { "AutoThanks", "AutoThanksDelay", "AutoThanksRange", "SendAllLikes", "ReceivedLikes", "PickBuyAll", "RoomCopy", "RememberRoom", "ReplaySaveLimit", "BlacklistLimit", "PingFocus" }),
+        ("실험 기능", false, new[] { "OldReplays", "FreeCameraRotation" }),
         ("언어", true, new[] { "Language" }),
         ("화면", true, new[] { "Scale", "Opacity", "WindowRatio", "WindowSize" }),
         ("알림·소리", true, new[] { "MuteUnfocused", "InputAttention", "InputAttentionSound", "MatchFocus", "SuppressNotices" }),
@@ -270,7 +270,7 @@ internal static class MenuLayout
     // artifacts/cc/replay-folder-drafts): each opens a folder, and the rows that only did that are gone. They take the
     // pointer before their row (ModUi.Inline) and their texts find the row in a search.
     internal static readonly (string Row, string Action)[] InlineButtons =
-        { ("ReplaySaveLimit", "ReplayCopiesFolder"), ("SettingsAutoKeep", "SettingsFolder"), ("Diagnostics", "DiagnosticsOpen") };
+        { ("ReplaySaveLimit", "ReplayCopiesFolder"), ("BlacklistLimit", "BlacklistFolder"), ("SettingsAutoKeep", "SettingsFolder"), ("Diagnostics", "DiagnosticsOpen") };
 
     internal static string? Subtitle(string action) => action switch
     {
@@ -298,6 +298,7 @@ internal static class MenuLayout
         "IndicatorHeight" => "필드 캐릭터 위",
         "WalkDirection" => "필드 캐릭터 발밑",
         "FieldZoom" => "필드",
+        "FreeCameraRotation" => "자유 시점",
         "IndicatorFade" => "필드 인디케이터",
         "IndicatorDisplay" or "IndicatorDetails" => "필드 인디케이터",
         "DicePin" => "필드 주사위",
@@ -314,6 +315,7 @@ internal static class MenuLayout
         "RememberRoom" => "방 만들기 화면",
         "PingFocus" => "핑 선택 모드",
         "OldReplays" or "ReplaySaveLimit" or "ReplayCopiesFolder" => "전적 리플레이",
+        "BlacklistLimit" or "BlacklistFolder" => "친구 화면 차단 목록",
         "FightPip" or "FightPipOpacity" => "전투 화면",
         "FightPipStart" => "관전 전투",
         "FightPipOwnStart" => "내 전투",
@@ -479,11 +481,13 @@ internal static class MenuLayout
         "CounterAnimation" when !enabled => "반격 아이콘을 멈춘 채 보여줍니다.",
         "PingFocus" when !enabled => "핑 선택 모드를 그대로 둡니다.",
         "ReplaySaveLimit" when !enabled => "게임 기본 개수까지만 저장하고\n사본을 만들지 않습니다.",
+        "BlacklistLimit" when !enabled => "게임 기본 한도까지만 차단합니다.\n추가로 차단한 사람은\n다시 켤 때까지 차단되지 않습니다.",
         "OldReplays" when !enabled => "버전이 다른 리플레이는\n게임 기본처럼 재생하지 않습니다.",
+        "FreeCameraRotation" when !enabled => "자유 시점을 게임 기본 각도로만 봅니다.",
         "FightPip" when !enabled => "전투를 게임 기본처럼\n전체 화면으로 보여줍니다.",
         "FinalDamage" when !enabled => "피해 숫자를 보여주지 않습니다.",
         "SuppressNotices" when !enabled => "공지가 자동으로 열립니다.",
-        "UpdateNotifications" when !enabled => "알림을 띄우지 않고\n모드 설정 버튼에만 표시합니다.",
+        "UpdateNotifications" when !enabled => "새 버전 알림을 띄우지 않고\n모드 설정 버튼에 표시합니다.\n자동 설치가 안 되는 버전은 경고창으로 한 번 알립니다.",
         "InputAttention" => mode switch { "Off" => "알리지 않습니다.", "Windows" => "내 입력을 기다리면\nWindows 알림을 보냅니다.", _ => "내 입력을 기다리면\n작업 표시줄 아이콘을 깜빡입니다." },
         "AutoUpdate" => mode switch
         {
@@ -556,6 +560,7 @@ internal static class MenuLayout
         "DicePin" => ("주사위 화면 고정", "줌·자유 시점에서도 굴린 주사위를\n기본 시점과 같은 위치·크기로 보여줍니다."),
         "CounterSound" => ("소리", "반격 아이콘이 나타날 때\n알림음을 냅니다."),
         "CounterAnimation" => ("애니메이션", "인카운트·전투 반격 아이콘을\n움직여 보여줍니다."),
+        "FreeCameraRotation" => ("자유 시점 회전", "자유 시점에서 휠 버튼을 누른 채 끌면\n좌우로 돌리거나 위아래로 기울입니다.\n턴 바의 '회전 시점 초기화'로\n원래 각도로 돌아갑니다."),
         "OldReplays" => ("구버전 리플레이 재생", "버전이 다른 리플레이도 재생합니다.\n지금 게임과 규칙이 달라 도중에\n멈추거나 화면이 틀릴 수 있습니다."),
         "FightPip" => ("전투 PIP", "전투를 작은 창으로 보여줍니다.\n끌어서 옮기고 모서리로 크기를 바꾸며\n누르면 전체 화면이 됩니다.\n전체 화면에서 Esc를 누르면\n작은 창으로 돌아갑니다."),
         // Each row is only the view a match starts that role's fights in: Esc or a click changes it for the rest of the match
@@ -565,7 +570,9 @@ internal static class MenuLayout
         "FightPipOpacity" => ("PIP 불투명도", "작은 창 안 전투 장면의 불투명도입니다.\n100%는 원래대로 보입니다."),
         "MiniSlimeOpacity" => ("미니 슬라임 불투명도", "루루의 잠재력으로 칸 위에 생기는\n미니 슬라임의 불투명도입니다.\n100%는 원래대로 보입니다."),
         "ReplaySaveLimit" => ("리플레이 저장 한도 해제", "리플레이를 개수 제한 없이 저장하고\n사본을 따로 보관합니다.\n캐시 정리로 지워진 리플레이는\n다음 실행 때 되살립니다.\n사본 위치:\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"),
+        "BlacklistLimit" => ("차단 목록 한도 해제", "30명을 넘어도 차단할 수 있습니다.\n추가로 차단한 사람도 채팅이 꺼지고\n방 목록에 차단 표시가 나옵니다."),
         "ReplayCopiesFolder" => ("사본 폴더 열기", "리플레이 사본이 있는 폴더를\n파일 탐색기로 엽니다.\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"),
+        "BlacklistFolder" => ("차단 목록 폴더 열기", "추가로 차단한 사람을 저장한 폴더를\n파일 탐색기로 엽니다.\n모드를 제거해도 남습니다.\n%LOCALAPPDATA%\\\nBetterAstralParty\\Blacklist"),
         "PingFocus" => ("Alt+Tab 핑 모드 해제", "Alt+Tab 후 남은 핑 선택 모드를\n핑을 보내지 않고 끕니다."),
         "FinalDamage" => ("최종 피해", "양쪽 선택이 끝나면\n서버가 정한 피해를 보여줍니다."),
         "SuppressNotices" => ("시작 공지 끄기", "공지가 자동으로 열리지 않습니다."),

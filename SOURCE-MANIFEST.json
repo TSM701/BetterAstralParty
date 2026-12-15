@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "2026.12.4",
-  "buildSourceManifestSha256": "2527E1CBBEA3B19DF5D13DA518812E1C01DA036490C2D9AA5C771E9A09050714",
+  "version": "2026.12.5",
+  "buildSourceManifestSha256": "4325907C31BC602293B71C2A1996E936459D1D0F9E9FD4C8A7BEBA0EDA722BE3",
   "files": [
     {
       "path": "Create-Diagnostics.cmd",
@@ -45,8 +45,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 67862,
-      "sha256": "096A232BB16966976A73B4C385BBC4777EBF3C2384EFF217C365F865B6718BEE"
+      "bytes": 71677,
+      "sha256": "477D3FCF966D3DAE8D732037058C5793F324D9F625B916FDB67C06838921CF68"
     },
     {
       "path": "THIRD-PARTY-NOTICES/AsmResolver-LICENSE.txt",
@@ -275,8 +275,8 @@
     },
     {
       "path": "developer-tools/TestCommands.Abi.cs",
-      "bytes": 61775,
-      "sha256": "35E7139026983DB36B4BD2662DF12071BB68B9C7ABDFEB212D9BD52AD24192B0"
+      "bytes": 61984,
+      "sha256": "D7B06E96648A99885F7552CA7A7EDCE127D1DC48002A25DFCF2092B3298978EF"
     },
     {
       "path": "developer-tools/TestCommands.AbiBattle.cs",
@@ -292,6 +292,11 @@
       "path": "developer-tools/TestCommands.AbiStartup.cs",
       "bytes": 13417,
       "sha256": "BE803DE93614D00BCA9DB38BA1C27F3BB280E63057C83E5E12DB8F65D584CB81"
+    },
+    {
+      "path": "developer-tools/TestCommands.Blacklist.cs",
+      "bytes": 8582,
+      "sha256": "17613A5836CFFE2C7390853F7685DB6119CC068522325B08BDD25D0528A97F8F"
     },
     {
       "path": "developer-tools/TestCommands.BuildVersion.cs",
@@ -335,8 +340,8 @@
     },
     {
       "path": "developer-tools/TestCommands.FieldBuffs.cs",
-      "bytes": 42888,
-      "sha256": "0DA8781FEAEC3739D3C0F818FD1D69B4502AB74B2973CDBC70D776E9CF383F85"
+      "bytes": 43938,
+      "sha256": "1977F08DF91C8DD64BCC3B0703850A1F4DC2F50A096BFA9F4B14DAEBC4ABBF10"
     },
     {
       "path": "developer-tools/TestCommands.FieldFreeCamera.cs",
@@ -351,7 +356,7 @@
     {
       "path": "developer-tools/TestCommands.FieldIndicators.cs",
       "bytes": 9282,
-      "sha256": "361842D1E7D1133909AED8C4A8CB4341B66380600361D08C7E6A0CCE3398E6D0"
+      "sha256": "75ADDA2E6803E382F16AFB70DD787E541BA01FA3C4899760A7A804844AB3AC90"
     },
     {
       "path": "developer-tools/TestCommands.FieldReturn.cs",
@@ -360,8 +365,8 @@
     },
     {
       "path": "developer-tools/TestCommands.FieldZoom.cs",
-      "bytes": 13562,
-      "sha256": "63F57380C7C1C141615B27A3F7D7689D5E1D2A713A810D7F5D13A167D37100F5"
+      "bytes": 14199,
+      "sha256": "E29C74CD9370CDE63F58A782D298850C0D3FD06B598CC88CDF65C1D47A142B17"
     },
     {
       "path": "developer-tools/TestCommands.Fixtures.cs",
@@ -376,7 +381,7 @@
     {
       "path": "developer-tools/TestCommands.GeneralRuntime.cs",
       "bytes": 42605,
-      "sha256": "FD1097916A7A30E0646AAA0F27D71C329E71FA3C71616EC721CB7E9F6F046BD0"
+      "sha256": "A343FAF221FD014AA350F7B7C6842E70421D1759B52A3FF7036999AE53798874"
     },
     {
       "path": "developer-tools/TestCommands.GeneralRuntimeTemplates.cs",
@@ -440,8 +445,8 @@
     },
     {
       "path": "developer-tools/TestCommands.SourceChecks.cs",
-      "bytes": 64068,
-      "sha256": "E4F258C1DCC59904A2D801015D9A0FEEC7019459CB32CF7C7FFD5BAC5357E360"
+      "bytes": 64341,
+      "sha256": "F70C9ED7E2FFC211FDC16E37BA546A00CF3069F3A365427C18A01C81C5D991D7"
     },
     {
       "path": "developer-tools/TestCommands.UpdateCompiler.cs",
@@ -455,8 +460,8 @@
     },
     {
       "path": "developer-tools/TestCommands.UpdateNotification.cs",
-      "bytes": 21092,
-      "sha256": "CF6CC3C5A96B984DEEAA802D0B49178BF7C8E42F4318BA13A1D0B925373232B7"
+      "bytes": 21364,
+      "sha256": "511D565CDC60D7507BB058B750E243FD46F7DD6D2B78A1726532B43A4450326D"
     },
     {
       "path": "developer-tools/TestCommands.UpdatePending.cs",
@@ -510,8 +515,8 @@
     },
     {
       "path": "diagnostics/DiagnosticBundle.cs",
-      "bytes": 155381,
-      "sha256": "4E62CF9CB7EC1B58D4C862FE2730529A0111409676C05A32115B770DACD728F8"
+      "bytes": 155635,
+      "sha256": "595F91EA499D01151894378FE0C6AE3DE5CB8D9AD3ABF89D10BB636EE480CB35"
     },
     {
       "path": "diagnostics/README.md",
@@ -739,6 +744,11 @@
       "sha256": "1CEFBE49EFCFA720AA829CF9C3F2CF3D61C5C63C7402DA715C241E54CFEA7596"
     },
     {
+      "path": "focus-tests/blacklist/RuntimeFixture.template.cs",
+      "bytes": 19492,
+      "sha256": "CDAB83FAFBA15BEE4C4FE8D1056107D4537627A2A8ED8CD555BB6176E9A24CF0"
+    },
+    {
       "path": "focus-tests/bootstrap-lifetime/NativeFixture.cs",
       "bytes": 15330,
       "sha256": "23E0EE85BECCD969665F741471CFB4BDECA1D94C066B35693A79A1A8D2A790EA"
@@ -865,8 +875,8 @@
     },
     {
       "path": "focus-tests/diagnostics-structured/Program.Engine.cs",
-      "bytes": 14082,
-      "sha256": "EC539C4CE4AC711C17AF17C9A1AA2D0439245EC1A08ABF6635BE4282266CA74A"
+      "bytes": 14414,
+      "sha256": "767F91BE9DF25D6475A3F0DC052A9D8E8AD0A3E4F965E2142F798BF3C095D94C"
     },
     {
       "path": "focus-tests/diagnostics-structured/Program.FullLogs.cs",
@@ -890,8 +900,8 @@
     },
     {
       "path": "focus-tests/field-camera-return/RuntimeFixture.cs",
-      "bytes": 58972,
-      "sha256": "B3EBB11BCC97FA79800EE0FDF8B2D201933098292E9D0ABAA82296BED0C15A98"
+      "bytes": 59111,
+      "sha256": "CAB0B37CEF1FE10AD91900283B0DAF53C8E7A48C38EE782A1C4DDF379AD5A401"
     },
     {
       "path": "focus-tests/field-indicator/CounterFixture.cs",
@@ -905,18 +915,18 @@
     },
     {
       "path": "focus-tests/field-zoom/RuntimeFixture.template.cs",
-      "bytes": 95090,
-      "sha256": "2FC72FF7926FE4050A7424E1C4A791F69D009C72F767A789C3C6178955903D82"
+      "bytes": 98643,
+      "sha256": "984D24E625AB70CDE764AE6B9A3293EB23DE040D90F1FB9340EF0E2AB38CB883"
     },
     {
       "path": "focus-tests/font-fallback/RuntimeFixture.cs",
-      "bytes": 10980,
-      "sha256": "74C5D9A5E5D094DE5D5920863317761275A73E70C64FA125A8983309525AFB47"
+      "bytes": 11097,
+      "sha256": "C47667CB7C5508CA9802A810339F0BE0328D96DDF6F731D2F1386487AED07A49"
     },
     {
       "path": "focus-tests/free-camera/FieldFreeCameraFixture.cs",
-      "bytes": 44107,
-      "sha256": "BC900AD469CCC5FC51BDC847A6B1AA07991BF80584FBDB2D4C46979156058949"
+      "bytes": 44853,
+      "sha256": "AA75D1433B0CC956B6F8FF8EDDA960525A8734009B281BBCA287C4C502ABAA4F"
     },
     {
       "path": "focus-tests/handoff-start-failure/Metadata.cs",
@@ -1150,8 +1160,8 @@
     },
     {
       "path": "focus-tests/update-notification/NativeFixture.cs",
-      "bytes": 23079,
-      "sha256": "053E7D61151E6E1F98DFA60494C7941AD4C3C84682A5D3674DA84F020737B688"
+      "bytes": 24203,
+      "sha256": "DA02E1E9E542DA343A723F4E973E6B0A1AE1ADA676713D1ACA12F33D41EF6E67"
     },
     {
       "path": "focus-tests/update-notification/PopupFixtures.csproj",
@@ -1160,8 +1170,8 @@
     },
     {
       "path": "focus-tests/update-notification/Program.cs",
-      "bytes": 55210,
-      "sha256": "25893C932F97E223787254132ECE9EA3E2AF2A73B4335E02F3193AEF9861B4FE"
+      "bytes": 59507,
+      "sha256": "113DE8BA3031C4C9A34B8E9DAE51C0F2E47F73A8AAC9E1FC40559B60BDDF1004"
     },
     {
       "path": "focus-tests/update-notification/offline-nuget.config",
@@ -1175,8 +1185,8 @@
     },
     {
       "path": "focus-tests/update-runtime-isolation/RuntimeFixture.template.cs",
-      "bytes": 29002,
-      "sha256": "6FFE0E67C5BCCBC7EF84313D3E3712A6B4FE1D86BF216C75A6D33933E36A9273"
+      "bytes": 30819,
+      "sha256": "7EA84C36EB96ECEFA8981C09498F498C0D91584929EC60BCCBC524D2A5D5707A"
     },
     {
       "path": "focus-tests/update-runtime-isolation/SharedLoaderFixture.cs",
@@ -1215,8 +1225,13 @@
     },
     {
       "path": "self-test/BetterAstralParty.SelfTest.csproj",
-      "bytes": 4351,
-      "sha256": "BDC20E153D415A21C2CA72E53E5B4907B1C0A4383782F8A8FD05AE8810324216"
+      "bytes": 4653,
+      "sha256": "4D158B711BD7984C6EBEDBE38BDFAC0B1A012D5834902DF91EE43D02C9DD609A"
+    },
+    {
+      "path": "self-test/BlacklistKeeperCheck.cs",
+      "bytes": 2021,
+      "sha256": "F5879B3839BB0010701E7A102CD0AFB081EF786A6725945885E43F6E99B7C32B"
     },
     {
       "path": "self-test/BotMarkerCheck.cs",
@@ -1247,6 +1262,11 @@
       "path": "self-test/CustomFrameRateCheck.cs",
       "bytes": 1351,
       "sha256": "12AEC6A7B92FCBB6C64CE0CA673A4BA322C089E0EE432EE543B35A044D825889"
+    },
+    {
+      "path": "self-test/DevMenuCheck.cs",
+      "bytes": 2929,
+      "sha256": "D5E2786DDD1D1429F0D74260F67A9483EF410C05832D31BA98BF2F494F29FC1C"
     },
     {
       "path": "self-test/FeedIdentityCheck.cs",
@@ -1280,8 +1300,8 @@
     },
     {
       "path": "self-test/LanguageCheck.cs",
-      "bytes": 33440,
-      "sha256": "F6425E3871F623533C14FE495EBA0D5931D1DCDA5A9D23C61F6DBB3468A3B79D"
+      "bytes": 33480,
+      "sha256": "C819B389C352A27A14BA3B4C5E6AA8442B48A50536F91D3C18882CB8B2367B27"
     },
     {
       "path": "self-test/LoaderSwapCheck.cs",
@@ -1289,9 +1309,19 @@
       "sha256": "46FA6F6BE13551F1CB913DD9C38D21159D68141FD09F9FF40298C87C3169E1CA"
     },
     {
+      "path": "self-test/ManualInstallCheck.cs",
+      "bytes": 14706,
+      "sha256": "70C3CBAE9792083F3E0BA2D8AA66F116F758BEB55B9B29C8B180D161C8C852F0"
+    },
+    {
+      "path": "self-test/PickBuyAllCheck.cs",
+      "bytes": 4043,
+      "sha256": "70FEEF682FD33AA5FB166C4825369B85A8F89010825505AB93CACB7C6211937F"
+    },
+    {
       "path": "self-test/Program.cs",
-      "bytes": 91501,
-      "sha256": "4C93C508E8444941AAF6B1DB14BBC4837F55469E2172F27B884402EB28D2FF40"
+      "bytes": 91628,
+      "sha256": "C71BB1C205B53B63C42145F878B8A6F21B655743D93D97AB4482ABADCF1A8E73"
     },
     {
       "path": "self-test/PublicCombatEffectsCheck.cs",
@@ -1335,8 +1365,8 @@
     },
     {
       "path": "self-test/ShapeRasterCheck.cs",
-      "bytes": 11009,
-      "sha256": "54929061FCF1AF26A313D27DD96286090A8C1BF1B6ACCFA6858701F8762D2CF5"
+      "bytes": 11507,
+      "sha256": "93D5E1DDEE16570EA806493A30D983FE35535DB3FB118B5AFDC9142F3BA351A7"
     },
     {
       "path": "self-test/ThanksRangeCheck.cs",
@@ -1365,8 +1395,8 @@
     },
     {
       "path": "src/AprilFools.cs",
-      "bytes": 12705,
-      "sha256": "DFEEB42F51D91F7B1E7620C7AF23012F6DF3C8F7EF974CB14F728C2E470BDCA3"
+      "bytes": 12604,
+      "sha256": "FBCE397624227413A8A890C5FC21A5D1D4540F48154EA1EF2703D52B806BAB4A"
     },
     {
       "path": "src/AprilFoolsImage.cs",
@@ -1414,14 +1444,24 @@
       "sha256": "1C3ABCD4201E8FC1F509C71DE4D8D46CCA5B4A6C06B670883428E7A9DC3A3F3E"
     },
     {
+      "path": "src/BlacklistKeeper.cs",
+      "bytes": 19829,
+      "sha256": "9E50835879B6A48A15954D79AE8146CC9B744C9BB6A3516AD1AF3EDC816899F3"
+    },
+    {
+      "path": "src/BlacklistPlan.cs",
+      "bytes": 2332,
+      "sha256": "CFA70DE8F479E03EC774C306B495FC904536FD6033BCA74E6B0376C5E9E6FCC3"
+    },
+    {
       "path": "src/BotMarkerPlan.cs",
       "bytes": 10603,
       "sha256": "CBF03DA320E27AB912FCA55207D7C885FCD84FB20BFDB99E397912FBABC76B36"
     },
     {
       "path": "src/BotMarkerUi.cs",
-      "bytes": 20169,
-      "sha256": "717B52BC407FA46BB03DD14688202CAA3A47BFB1FF8F3A9B6AA22BD19CB8C05B"
+      "bytes": 20107,
+      "sha256": "C3E4B96CC5AB4D1D37F56AAB5A4AF718D09BAF8AA11EBF119884168BFDE015C6"
     },
     {
       "path": "src/CardAdvisor.cs",
@@ -1500,8 +1540,8 @@
     },
     {
       "path": "src/Compatibility.cs",
-      "bytes": 3328,
-      "sha256": "96ABFC20B72EB1193C29410E7309E778F60F7C46F6A9227B1E8D754B22FD3081"
+      "bytes": 3462,
+      "sha256": "5613566A834060DE0941D2A28DC92BF89C5CA6AAD6492AFD94A94DAA529C6FF2"
     },
     {
       "path": "src/CustomFrameRate.cs",
@@ -1512,6 +1552,16 @@
       "path": "src/CustomFrameRatePlan.cs",
       "bytes": 865,
       "sha256": "B632A027096A7CD69A262AD70F907ADDE529960F83CBEE445A404DA1E1314FA8"
+    },
+    {
+      "path": "src/DevMenu.cs",
+      "bytes": 10217,
+      "sha256": "3F83F2BFE5E3D5F7E52F7A3A4315FF4A496946AEB2606F010080A2C8004B47C4"
+    },
+    {
+      "path": "src/DevMenuPlan.cs",
+      "bytes": 2410,
+      "sha256": "8FAEB49B57F82EBE1F134AF49BC06DD2CF56FBAB3CAEC072B884A79665F46198"
     },
     {
       "path": "src/DiagnosticActions.cs",
@@ -1540,18 +1590,18 @@
     },
     {
       "path": "src/FieldCameraReturnUi.cs",
-      "bytes": 11438,
-      "sha256": "D8BD870FA2F642BE4B9936A413D4E6B86A8B6110C8D738387299DAF4AC1A160F"
+      "bytes": 11565,
+      "sha256": "A81220808DFFD60C4ED54DD658209C81130B0A37AE6F114BDDDF1E6532EFB0EC"
     },
     {
       "path": "src/FieldDiceUi.cs",
-      "bytes": 4615,
-      "sha256": "A1BBDBA47F1D6160B6A9F4542DEEF41077EF3DCE716308477603DB927C6A66F9"
+      "bytes": 6119,
+      "sha256": "11EFE7F2987A017AC4EF75FE2B86F6FF6FC55747067B19DE5D4E077BC62AFCB4"
     },
     {
       "path": "src/FieldFreeCamera.cs",
-      "bytes": 18772,
-      "sha256": "4538F55E062448D3FB13FE6CD4497256D2D20D8A10895EC562B49F4C50962150"
+      "bytes": 19628,
+      "sha256": "4EFBAC84CE1906BA404E01ED4B8A3086A7BD14AA42099213FF2D1A72B961E3FA"
     },
     {
       "path": "src/FieldIndicatorOpacity.cs",
@@ -1560,8 +1610,8 @@
     },
     {
       "path": "src/FieldMonsterPlates.cs",
-      "bytes": 14452,
-      "sha256": "DF55FF76BB0582488323BB1B8BB5CA073450D92D1F8B9237F92BC234CBB7384C"
+      "bytes": 14376,
+      "sha256": "129B5174C66378321F08014F8CACF96F897207CC678C12818C09B9120606F46B"
     },
     {
       "path": "src/FieldNameFont.cs",
@@ -1580,13 +1630,13 @@
     },
     {
       "path": "src/FieldZoomGeometry.cs",
-      "bytes": 7248,
-      "sha256": "9767B6DDA5BF73E68F168651A4800A5A91E32E843BB0EA80285543650C57EFAD"
+      "bytes": 7709,
+      "sha256": "B8F3FD08037B33BC9B61BD81A2B529491863FFB06DAA19A9F60C3AF6E41C6B62"
     },
     {
       "path": "src/FieldZoomUi.cs",
-      "bytes": 32323,
-      "sha256": "95917F0D348BFDFC7FBD86618ADDEAFF83DEBB2258D8D6329E1E1FA67B2FF39C"
+      "bytes": 34356,
+      "sha256": "5817D544428B0DC67969D57B3E611688AFE69C5B25794C26C5B6EEC9EC4C9EEC"
     },
     {
       "path": "src/FightDataProbe.cs",
@@ -1595,8 +1645,8 @@
     },
     {
       "path": "src/FightPip.cs",
-      "bytes": 92613,
-      "sha256": "19F26ED2C84681C402967B3E6006184BF952BAA797EBDB8031B8B20F6CD0EE20"
+      "bytes": 92625,
+      "sha256": "E436D8B7E197EA7DEE170DB001BADEB8BF30B58B1F573F62397B30F4464F18EB"
     },
     {
       "path": "src/FightPipLayout.cs",
@@ -1605,8 +1655,8 @@
     },
     {
       "path": "src/FightPipTutorial.cs",
-      "bytes": 19654,
-      "sha256": "A86A38B0D23885894A770E172967EF89F871EDA6D56C608E74C00471FC1D9DEF"
+      "bytes": 19682,
+      "sha256": "891C5830ADAE8E0C6BAF2F2D6C3C2C07561F75A152187B17A35A6EC9AE13BF3B"
     },
     {
       "path": "src/FightPipTutorialImage.cs",
@@ -1630,13 +1680,23 @@
     },
     {
       "path": "src/FrameProbe.cs",
-      "bytes": 20277,
-      "sha256": "011A43981A5629049AF8AE7D6AC76537FF6EE6AA34A2EBBD4D1FA7CE78B43129"
+      "bytes": 20135,
+      "sha256": "85897F7BCFB02BD98E329D240C88BAEF09A5514EA47E5EA7545A61CF794A17A0"
+    },
+    {
+      "path": "src/FreeCameraResetUi.cs",
+      "bytes": 8346,
+      "sha256": "5280D86328BAD8997F034BED4738558F6C3CDAF0001BB851A4A85C0C976B6D0F"
+    },
+    {
+      "path": "src/FreeCameraRotation.cs",
+      "bytes": 16282,
+      "sha256": "11EEDEE74F7AF25E0E030D5C1456B78BF816A0E7350A8F20048599D3C40681DE"
     },
     {
       "path": "src/GameUi.cs",
-      "bytes": 70224,
-      "sha256": "3340F0E5222D7094CEFCBC38DDD29DFF88EAA507FAFCFABCAD7ABBE2CF9F6CFB"
+      "bytes": 70301,
+      "sha256": "25C5C4789EA75B6DD7B772F5835E039216024078E53E41C1B9CC1019C7E0274D"
     },
     {
       "path": "src/GameWindow.cs",
@@ -1714,6 +1774,16 @@
       "sha256": "A94BD41779A3682A4FE1B4702C91AC792137DDB9A0D247E5ADC1BCD97F208F9F"
     },
     {
+      "path": "src/ManualInstallNotice.cs",
+      "bytes": 9684,
+      "sha256": "DFD745996F06F44EB601DD5324C4EE479159A98729BEC25F5C50E15113239CDC"
+    },
+    {
+      "path": "src/ManualInstallPlan.cs",
+      "bytes": 7032,
+      "sha256": "CF4C0362019734BB1A290B12A9075522853889CF05285956137D2EE7FEA07E9D"
+    },
+    {
       "path": "src/MatchFocus.cs",
       "bytes": 3174,
       "sha256": "CD2654C754AD9865F5A915D15C80EF294AD695CC7AEAEC34F57E2C9942A111FC"
@@ -1730,8 +1800,8 @@
     },
     {
       "path": "src/MenuLayout.cs",
-      "bytes": 56295,
-      "sha256": "43FD59410F9302360575F7EBAF58EFB4D109655FA2633E0DB41B6532331654B9"
+      "bytes": 57548,
+      "sha256": "44EC1D78A89777500755A155E97A5B07B71E7B529418023BCD68F8EA137326C5"
     },
     {
       "path": "src/MiniSlimeOpacity.cs",
@@ -1740,13 +1810,13 @@
     },
     {
       "path": "src/ModFont.cs",
-      "bytes": 6114,
-      "sha256": "2A07669220C0A562A03E79E1BDCA96A260F4811F1714E3B613A7F042187C942A"
+      "bytes": 6777,
+      "sha256": "B6B2DCE4D350E0E20441CFBE6B993C43860788EDDBCFE1AC891E6949D3D0C8FC"
     },
     {
       "path": "src/ModText.cs",
-      "bytes": 80594,
-      "sha256": "69D02A740409DDAEF0C9FBD0D4458AED6AA8645ABABDA0F5DA1A7D8F0DD0A70D"
+      "bytes": 88389,
+      "sha256": "FA06E9B1AD98C545D4581609DBFE96123373B1700FBAFC7E5C11BB82D1EA1453"
     },
     {
       "path": "src/ModUi.HelpPictures.cs",
@@ -1765,8 +1835,8 @@
     },
     {
       "path": "src/ModUi.cs",
-      "bytes": 157372,
-      "sha256": "4AB9D6BB5388572108B3FB3E3192B3B56BFA4B48CFE0D4C8F8B092E724491496"
+      "bytes": 160032,
+      "sha256": "6DB331F31CBBF061DB94994769DE9401C5890F72CB9A9BE1439046115EB7CA51"
     },
     {
       "path": "src/NancyProbe.cs",
@@ -1844,9 +1914,14 @@
       "sha256": "4FFFBC82A496D9C6861D48FB0B985E3645190B004536CFB24A121036A2A4C98B"
     },
     {
+      "path": "src/PickBuyAllPlan.cs",
+      "bytes": 3311,
+      "sha256": "4ED4DF9FF0BC0CB1D433127FCB6270D802F9711A05875272FCC4D4FF2332DD0A"
+    },
+    {
       "path": "src/PickBuyAllUi.cs",
-      "bytes": 47747,
-      "sha256": "F3A1810BF7A951186AAEC594DB5E60C50EEB398B91929E8B9B3A9823CB30E5CC"
+      "bytes": 59856,
+      "sha256": "7F4E75DC57C5F2602ADCFB0A34429645AFDB1692EDF6815B6A33C0B97D7EA349"
     },
     {
       "path": "src/PingDetailsLayout.cs",
@@ -1880,8 +1955,8 @@
     },
     {
       "path": "src/Plugin.cs",
-      "bytes": 61474,
-      "sha256": "5EC2E4A3ED4E8B42599FE3158CDF76835FBCAD599D48F401BD2D18FD30782C89"
+      "bytes": 63648,
+      "sha256": "82DBD4F6CE8B799F5924B817F19732C5A01F69C67335F23009312E9FFFBC567A"
     },
     {
       "path": "src/PrepSkillInfoUi.cs",
@@ -1925,8 +2000,8 @@
     },
     {
       "path": "src/ReleaseUpdates.cs",
-      "bytes": 35942,
-      "sha256": "5EC8257EB87716EA0DBC6CB02084101C9D33422A84B57E360B1365A4F6BB0435"
+      "bytes": 37954,
+      "sha256": "8910C6DE35BA32F939C47953F851159C943F29E0802FABB25888CF3FC5660AF9"
     },
     {
       "path": "src/ReleaseWatch.cs",
@@ -1970,13 +2045,13 @@
     },
     {
       "path": "src/SafeModeNotice.cs",
-      "bytes": 7582,
-      "sha256": "6F1C5F54195EE985D09DB506A79000AAE728A62B5B0AF65DCDB315038AA011C2"
+      "bytes": 8751,
+      "sha256": "DC0EFD3391706CC7D6D78A00CB58FFF44F2321C5E356AACC4E2F917AB963C5EC"
     },
     {
       "path": "src/SafeModeUpdater.cs",
-      "bytes": 3572,
-      "sha256": "1A8EA858B5685196AA7333B4AC88614FBD4064BD80E1C80B889ECBD901530195"
+      "bytes": 4244,
+      "sha256": "A2CF4A3E523BD9EBEFD1FEFE2E50AC80FB9D23D8E80D2416AFD774D1D81574BF"
     },
     {
       "path": "src/SendAllLikesUi.cs",
@@ -2000,8 +2075,8 @@
     },
     {
       "path": "src/ShapeRaster.cs",
-      "bytes": 10780,
-      "sha256": "9FA90540E1654B80FA92105A6B4B6CE1A4A98077233D5CD00545551A5E755335"
+      "bytes": 12790,
+      "sha256": "53DA5A45CFC720A87FBC1E9E509EE6834126CCF37B7EB2D9E24CADAF43F120F9"
     },
     {
       "path": "src/ShootingStar.cs",
@@ -2020,8 +2095,8 @@
     },
     {
       "path": "src/SmoothShape.cs",
-      "bytes": 21686,
-      "sha256": "A387A6C80B56EA112817B57FE6CD6EBA718C28E1FA54BB271E9DA4BDE1E4F60B"
+      "bytes": 21224,
+      "sha256": "FCF097F3B79C3EC333520468896E1828950B6B08F8F1CD8AA13045AE7E7321EA"
     },
     {
       "path": "src/StallWatch.cs",
@@ -2045,8 +2120,8 @@
     },
     {
       "path": "src/UiMeasure.cs",
-      "bytes": 12542,
-      "sha256": "E3BC39367A82BC852EEE49F62892D10875962006E56C29354C5C7C6487F87158"
+      "bytes": 11352,
+      "sha256": "63D14AFC1D1DE14548441943ED2E8C62F8C445E97D4818ACDBA3140E6C877494"
     },
     {
       "path": "src/UnityLogTap.cs",
@@ -2080,13 +2155,13 @@
     },
     {
       "path": "src/UpdateNotificationState.cs",
-      "bytes": 5320,
-      "sha256": "7937B49C6B31A2A7BDBBDEFF7ABCE375CEA2A49059247ACDDFEEC91EF81BF522"
+      "bytes": 6111,
+      "sha256": "6AD18CDFB7B6438C4F90F46850749F3594EBB0BD75C4EFFF83FE885AC4243B2A"
     },
     {
       "path": "src/UpdateNotificationUi.cs",
-      "bytes": 34806,
-      "sha256": "B2DD6849A40D7DC706D8404B0ECB8CB1C22B10B72623D29D6507F6A37A7987F1"
+      "bytes": 36597,
+      "sha256": "93F3C42B455455BF814173ED6DB386DAC09DA2E648A9C0BE5F36C44FC886E237"
     },
     {
       "path": "src/UpdatePreferencesBridge.cs",

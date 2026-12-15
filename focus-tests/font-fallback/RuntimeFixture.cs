@@ -6,6 +6,7 @@ using System.Reflection;
 namespace UnityEngine
 {
     internal static class Time { internal static float unscaledTime; }
+    internal struct Vector2 { internal static Vector2 zero => default; } // ModFont.Gothic clears the shadow offset.
     internal sealed class Font
     {
         internal Font(IntPtr pointer) { if (pointer != FontFallbackState.OsFont.Pointer) throw new Exception("Unexpected OS font"); }

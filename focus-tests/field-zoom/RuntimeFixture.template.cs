@@ -145,6 +145,12 @@ static class FieldCameraReturnUi {
     public static void Tick(bool visible)=>Visible=visible&&Available;
     public static void Clear(){Visible=false;ConsumedInput=false;}
 }
+static class FreeCameraRotation {
+    public static bool Enabled,Pressed; internal static Vector3 Rotated(Vector3 offset)=>offset; internal static bool Turning=>false; internal static float Near(float rendered)=>rendered;
+    internal static void Press(bool allowed,bool draggable)=>Pressed=allowed&&!draggable;
+    internal static bool Drag(bool allowed){if(!allowed||!Enabled||!Input.GetMouseButton(2))Pressed=false;return Pressed;}
+}
+static class FreeCameraResetUi { internal static void Tick(bool visible) { } internal static void Clear() { } } // unturned: the zoom fits the offset as it was
 static class SubMapSwitch { public static bool Value; public static IntPtr LastLands; internal static bool Running(IntPtr lands){LastLands=lands;return Value;} }
 static class FieldMonsterPlates { public static int Ticks, Clears; public static float LastScale=1f; internal static void Tick(float scale){Ticks++;LastScale=scale;} internal static void Clear(){Clears++;} }
 static class FieldStatePlates { internal static void Tick(float scale){} internal static void Clear(){} }
@@ -241,6 +247,7 @@ public static class Check {
         public RuntimeObject Attributes=new(),PlayerAttributes=new(),BattleUi;
         public Scene(bool clear=true){
             if(clear)FieldZoomUi.Clear(); Compatibility.Reset(); GameUi.FightWindowPresent=GameUi.EncounterHidden=false;GameUi.SettingsWindow=null; PvpSafety.Suspended=false; ModUi.IsOpen=false; Plugin.FieldZoom.Value=true; Plugin.FreeCameraSpeed.Value=1f;
+            FreeCameraRotation.Enabled=FreeCameraRotation.Pressed=false;
             Input.Buttons=new bool[3];Input.Down=new bool[3];Input.Up=new bool[3];Input.touchCount=0;Input.mouseScrollDelta=new();Application.isFocused=true;RuntimeObject.OnUi=false;RuntimeObject.Dragging=false;Time.unscaledTime=0;Time.unscaledDeltaTime=1f/60;
             GameUi.Path.Clear();GameUi.CachedPath.Clear();GameUi.FreshReads=GameUi.CachedReads=0;
             Plugin.Diagnostics.States.Clear();Plugin.Diagnostics.Geometry.Clear();Plugin.Diagnostics.MapSwitch.Clear();Plugin.Diagnostics.IsRecording=false;SubMapSwitch.Value=false;
@@ -264,6 +271,7 @@ public static class Check {
         public void Windows(params RuntimeObject[] items){WindowStack.Items=items;WindowStack.Data["Count"]=items.Length;}
         public void Settle(){Camera.CameraTransform.position=Offset;}
         public void Wheel(float value){Input.mouseScrollDelta=new(0,value);FieldZoomUi.Tick();Input.mouseScrollDelta=new();}
+        public void TurnPress(){FreeCameraRotation.Enabled=true;Input.Buttons[2]=Input.Down[2]=true;FieldZoomUi.Tick();Input.Down[2]=false;}
         public void Finish(){for(var i=0;i<120;i++){Time.unscaledTime+=Time.unscaledDeltaTime;FieldZoomUi.Tick();}Settle();}
     }
     static void Geometry(){
@@ -288,6 +296,13 @@ public static class Check {
             var moved=points.Select(p=>P(p.X+x,p.Y+y,p.Z+z)).ToArray();
             Assert(FieldZoomGeometry.TryStep(moved,P(0,0,-10),P(0,0,10),90,16f/9,.1f,1000,1,-100,out s,out maximum)&&s==full&&maximum==full);
         }
+        // Free Camera Rotation's near plane in a Fight PiP fight (logged on dev.16: the view about 1098 up looking straight down, the
+        // fight stage at 990 to 1018, the board below): past the stage, short of the board and what stands on it.
+        var plane=FieldZoomGeometry.NearestDepth(P(-165,0,-165),P(165,20,165),P(0,1098,0),P(0,-1,0))-150;
+        Assert(plane>1098-990&&plane<1098-100);
+        // Looking along a slope, the nearest corner is the one towards the camera, whichever way it faces.
+        Assert(Math.Abs(FieldZoomGeometry.NearestDepth(P(-10,0,-10),P(10,0,10),P(0,100,-100),P(0,-.6,.8))-132)<1e-9
+            &&Math.Abs(FieldZoomGeometry.NearestDepth(P(-10,0,-10),P(10,0,10),P(0,100,100),P(0,-.6,-.8))-132)<1e-9);
         // Near protects Follow rather than rejecting large fields outside the current close-up frustum.
         Assert(FieldZoomGeometry.TryStep(new[]{P(-40,0,-2),P(40,0,10)},P(0,0,-10),P(0,0,10),90,16f/9,.1f,1000,1,1,out s,out _)&&s<1);
         // An impossible whole-field stop must not reject a near/far-safe inward step.
@@ -527,6 +542,7 @@ public static class Check {
             var after=FieldFreeCamera.Camera!.Get("body")!.Field<Vector3>("m_FollowOffset").magnitude;
             Assert(direction>0?after<before:after>before);NonScrollUiCases++;
         }
+        TurnUi();
         foreach(var touch in new[]{false,true})foreach(var wheel in new[]{false,true})foreach(var ancestor in new[]{0,1}){
             var s=new Scene();ScrollPath(s,touch,wheel,ancestor);s.Wheel(1);
             Assert(FieldFreeCamera.Holding==!(touch&&wheel)&&s.Body.Writes==0);ConsumerCases++;
@@ -572,6 +588,27 @@ public static class Check {
             Assert(!FieldFreeCamera.Holding&&s.Body.Writes==0&&FieldFreeCamera.Enters==enters&&Scans==scans);FrameCases++;
         }
         var known=new Scene();known.Wheel(1);Assert(FieldFreeCamera.Holding&&known.Body.Writes==0);FrameCases++;
+    }
+    // Free Camera Rotation's wheel-button press is taken where and when the wheel zooms (user-requested 2026-12-15), except on a
+    // draggable, whose native drag any button starts.
+    static void TurnUi(){
+        foreach(var type in new[]{"LandEventWindow","CardWindow","WorldOverlay"}){
+            var s=new Scene();s.Windows(new RuntimeObject{TypeName=type});RuntimeObject.OnUi=true;
+            GameUi.Path.AddRange(new[]{new RuntimeObject{TypeName=type},s.Root});s.TurnPress();
+            Assert(FreeCameraRotation.Pressed&&FieldFreeCamera.Holding&&s.Body.Writes==0);FieldZoomUi.Tick();Assert(FreeCameraRotation.Pressed);
+            Input.Buttons[2]=false;FieldZoomUi.Tick();Assert(!FreeCameraRotation.Pressed);
+        }
+        foreach(var refuse in new Action<Scene>[]{a=>ScrollPath(a,true,true),a=>TextInputPath(a,true,true),a=>GameUi.Path.Add(Obj(("draggable",true))),
+            a=>RuntimeObject.Dragging=true,a=>ModUi.IsOpen=true,a=>Application.isFocused=false,a=>a.Root.Data["modalWaiting"]=true,
+            a=>GameUi.FightWindowPresent=true,a=>GameUi.SettingsWindow="SettingWindow",a=>FieldCameraReturnUi.ConsumedInput=true}){
+            var s=new Scene();FieldZoomUi.Tick();refuse(s);s.TurnPress();Assert(!FreeCameraRotation.Pressed&&!FieldFreeCamera.Holding);FieldCameraReturnUi.ConsumedInput=false;
+        }
+        // Pressed while a native camera blends, the held drag enters once the blend is done, as a wheel tick does.
+        var blend=new Scene();blend.Brain.Data["IsBlending"]=true;blend.TurnPress();Assert(FreeCameraRotation.Pressed&&!FieldFreeCamera.Holding);
+        blend.Brain.Data["IsBlending"]=false;FieldZoomUi.Tick();Assert(FreeCameraRotation.Pressed&&FieldFreeCamera.Holding);
+        // Setting off: no press is read.
+        var off=new Scene();off.TurnPress();off=new Scene();Input.Buttons[2]=Input.Down[2]=true;FieldZoomUi.Tick();Assert(!FreeCameraRotation.Pressed&&!FieldFreeCamera.Holding);
+        FieldZoomUi.Clear();
     }
     static void TurnTransitions(){
         FieldCameraReturnUi.Available=true;

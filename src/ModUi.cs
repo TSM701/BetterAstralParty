@@ -30,7 +30,7 @@ internal static partial class ModUi
         internal RuntimeObject? Fill, Divider, Track, Knob;
         internal UpdateParts? Update;
         internal Color Base;
-        internal bool Top;
+        internal bool Top, GitHub;
         internal (bool Switch, bool Capsule, bool Line)? Layout; // null until the first refresh lays out the row.
         internal float KnobAt = -1, KnobX, KnobTravel;
         internal (bool Visible, float Alpha, bool On, bool Hot, bool Switch, float Knob)? Painted;
@@ -173,7 +173,7 @@ internal static partial class ModUi
         GameUi.Stop, PingDetailsUi.Reset, BattleStatusUi.Clear, EncounterCounterUi.Clear, ShushuShieldUi.Clear,
         PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, FieldZoomUi.Clear, () => PlayerIndicatorUi.Clear("pvp-safety"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear,
         CharacterNameUi.RestoreAll, InputAttention.Stop, PingFocusGuard.Reset, AutoThanksUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, RoomCopyUi.Clear, RoomMemory.Clear, BattleMenuUi.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
-        UiMeasure.Clear,
+        UiMeasure.Clear, DevMenu.Clear,
         () => Plugin.Diagnostics.EndCombat(),
         () => { ClosePanel(true); GameUi.Dispose(_modal); _modal = null; }
     };
@@ -198,7 +198,9 @@ internal static partial class ModUi
     {
         StallWatch.Focus(Application.isFocused);
         StallWatch.Enter(StallWatch.ModStart);
-        // Development builds: the frame bottleneck test (Ctrl+Shift+F3) times this tick, and its BAP-paused step skips it.
+        // Development builds: the development menu first, so its pick reaches every action in the next frame whatever their
+        // order; then the frame bottleneck test (its menu item 1) times this tick, and its BAP-paused step skips it.
+        DevMenu.Tick();
         FrameProbe.Tick();
         if (FrameProbe.PausesMod) { StallWatch.Enter(-1); return; }
         var started = FrameProbe.Running ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
@@ -208,8 +210,10 @@ internal static partial class ModUi
     }
 
     // A game update that renames the home panel finds no home and throws nothing, so no breaker lets the update check run.
-    // One frame at a time, so the first home entry of a late login still starts its own check.
-    private static float _homelessCheck = 300f;
+    // One frame at a time, so the first home entry of a late login still starts its own check. The first comes at the
+    // healthy-start time (2026-12-14, was five minutes), so a player who quits sooner still hears of a manual install;
+    // a login that took longer meets the ten-minute freshness at its home entry.
+    private static float _homelessCheck = StartupGuard.HealthySeconds;
     private static bool HomelessCheck()
     {
         if (GameUi.HomeSeen || Time.realtimeSinceStartup < _homelessCheck) return false;
@@ -237,6 +241,13 @@ internal static partial class ModUi
             Plugin.ObserveUpdateDiagnostics();
         }
         catch (Exception ex) { DiagnosticHub.Failure(DiagnosticFeature.Coordinator, DiagnosticPhase.None, DiagnosticCode.Unknown, ex); try { Plugin.Updates.FrameFailed(); } catch { } } // Updater failure cannot stop the UI frame.
+        // Outside the update block, whose catch would clear the release result every frame, and before the shared UI gate:
+        // a run whose shared UI broke needs the manual install notice most.
+        if (Compatibility.Allowed(ManualInstallNotice.Feature))
+        {
+            try { ManualInstallNotice.Tick(); }
+            catch (Exception ex) { Compatibility.Block(ManualInstallNotice.Feature, ex, ManualInstallNotice.Clear); }
+        }
         // These observers do not depend on the shared FairyGUI controls.
         MatchFocus.Tick();
         // A display setting, so it holds in PvP too (user-decided 2026-11-19).
@@ -257,6 +268,8 @@ internal static partial class ModUi
             return;
         }
         CustomFrameRate.TickUi();
+        // Blacklisted players stay blacklisted in PvP too (user-decided 2026-12-15).
+        BlacklistKeeper.Tick();
         // The home button and the settings window also draw and save while gameplay is paused.
         SmoothShape.Tick();
         TickSettingsBackup();
@@ -423,7 +436,7 @@ internal static partial class ModUi
         PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, FieldZoomUi.Clear,
         () => PlayerIndicatorUi.Clear("compatibility"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear, CharacterNameUi.RestoreAll, BattleMenuUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, RoomCopyUi.Clear, RoomMemory.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
         // As in PvpCleanup: the input-attention tray icon and the latches of features the blocked frame no longer ticks.
-        InputAttention.Stop, AutoThanksUi.Clear, PingFocusGuard.Reset,
+        InputAttention.Stop, AutoThanksUi.Clear, PingFocusGuard.Reset, BlacklistKeeper.Release,
         () => { ClosePanel(true); GameUi.Dispose(_modal); _modal = null; });
 
     private static void FailSettings(Exception error) => Compatibility.Block("SettingsUi", error,
@@ -463,10 +476,9 @@ internal static partial class ModUi
         if (!CanOpen && IsOpen) ClosePanel(true);
         if (GameUi.HomeAvailable && !UpdateNotificationUi.ConsumedInput && Input.GetKeyDown(KeyCode.F8)) TogglePanel();
         if (!Compatibility.Allowed("SettingsUi") || !IsOpen) return;
-        // Development builds only: Ctrl+Shift+F10 shows the hovered setting as unavailable, and again brings it back.
-        if (DevelopmentBuild && Input.GetKeyDown(KeyCode.F10) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
-            && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
-            && Controls.TryGetValue(_hovered, out var previewed) && !MenuLayout.FixedControl(previewed.Action))
+        // Development builds only: the development menu's settingUnavailable shows the hovered setting as unavailable, and again brings it back.
+        if (DevelopmentBuild && Controls.TryGetValue(_hovered, out var previewed) && !MenuLayout.FixedControl(previewed.Action)
+            && DevMenu.Pressed("settingUnavailable"))
             Compatibility.TogglePreview(previewed.Action);
         if (_updateRevision != Plugin.Updates.Revision || _automaticRevision != Plugin.Automatic.Revision || _sessionRevision != (Plugin.UpdateSession?.Revision ?? -1))
         {
@@ -950,7 +962,9 @@ internal static partial class ModUi
         AddToggle("RoomCopy", MenuLayout.ToggleY(47));
         AddToggle("RememberRoom", MenuLayout.ToggleY(48));
         AddToggle("FightPipOwnStart", MenuLayout.ToggleY(49));
-        AddToggle("IssueReport", MenuLayout.ToggleY(50));
+        AddToggle("FreeCameraRotation", MenuLayout.ToggleY(50));
+        AddToggle("BlacklistLimit", MenuLayout.ToggleY(51));
+        AddToggle("IssueReport", MenuLayout.ToggleY(52));
         TraceSettingsOpen(DiagnosticPhase.SettingsReparent);
         foreach (var (button, action) in Controls.Values)
             if (!MenuLayout.FixedControl(action)) MoveIntoSettings(button, MenuLayout.SettingY(action) + MenuLayout.ChildOffsetY(action));
@@ -966,11 +980,11 @@ internal static partial class ModUi
             var top = MenuLayout.Parent(action) == null;
             var chip = MenuLayout.SubParent(action) != null;
             var line = top ? 3f : chip ? 1.5f : 2.5f;
-            row.Top = top; row.Base = top ? TopOn : chip ? Color.white : RowCream;
+            row.Top = top; row.GitHub = GitHubRow(action); row.Base = row.GitHub ? IssueFace : top ? TopOn : chip ? Color.white : RowCream;
             var (tw, th) = MenuLayout.TrackSize(action);
             float tx = x + w - MenuLayout.TrackInset(action) - tw, ty = y + (h - th) / 2, inset = th <= 24 ? 3.5f : 4f, knob = th - 2 * inset, edge = chip ? 2f : 2.5f;
             var head = MenuLayout.Head(action);
-            row.Fill = Shape(_settingsContent!, x, y, w, head ? MenuLayout.HeadHeight(action) : h, row.Base, r, r, r, r, line, chip ? ChipLine : Color.black);
+            row.Fill = Shape(_settingsContent!, x, y, w, head ? MenuLayout.HeadHeight(action) : h, row.Base, r, r, r, r, line, row.GitHub ? IssueYellow : chip ? ChipLine : Color.black);
             if (head) row.Divider = Shape(_settingsContent!, x + 14, y + h - 0.75f, w - 28, 1.5f, Divider, 0f, 0f, 0f, 0f);
             row.Track = Shape(_settingsContent!, tx, ty, tw, th, ChildOn, th / 2, th / 2, th / 2, th / 2, edge, Color.black);
             row.Knob = Shape(_settingsContent!, tx + inset, ty + inset, knob, knob, Color.white, knob / 2, knob / 2, knob / 2, knob / 2, edge, Color.black);
@@ -1053,8 +1067,8 @@ internal static partial class ModUi
                 part.Set("visible", state.Item1 && (state.Item5 || part != row.Track && part != row.Knob));
                 part.Set("alpha", state.Item2);
             }
-            var fill = row.Top ? on ? TopOn : TopOff : row.Base;
-            SmoothShape.Fill(row.Fill, state.Item4 ? Color.Lerp(fill, RowOn, 0.15f) : fill);
+            var fill = row.GitHub ? IssueFace : row.Top ? on ? TopOn : TopOff : row.Base;
+            SmoothShape.Fill(row.Fill, state.Item4 ? row.GitHub ? IssueFaceHover : Color.Lerp(fill, RowOn, 0.15f) : fill);
             SmoothShape.Fill(row.Track!, on ? row.Top ? RowOn : ChildOn : ChildOff);
             row.Knob!.Set("x", row.KnobX + knob * row.KnobTravel);
         }
@@ -1294,7 +1308,7 @@ internal static partial class ModUi
         if (MenuLayout.IsDropdown(action)) Labels["Arrow." + action] = Chevron(toggle, width - 38, height / 2);
         if (action == "Update") AddUpdateParts(row, width, height);
         foreach (var (owner, inline) in MenuLayout.InlineButtons) if (owner == action) AddInline(toggle, action, inline, width, height);
-        if (action == "IssueReport") AddGitHubMark(toggle, width, height);
+        if (GitHubRow(action)) AddGitHubParts(toggle, action, width, height);
     }
 
     // A round white button with a black ring and a folder, InlineGap left of the row's switch, inside the row so it moves,
@@ -1316,18 +1330,29 @@ internal static partial class ModUi
 
     // The issue tracker the Issue Report row opens (user-requested 2026-12-13); issues live in the public repository only.
     private static readonly string IssuePage = "https://github.com/" + BetterAstralParty.Updating.ReleaseFeedPolicy.StableRepository + "/issues";
-    // The GitHub mark (Octicons mark-github in its 16-unit box, flattened and simplified to 136 points with
-    // artifacts/cc/issue-link-drafts) where a switch would sit, over a white disc so the cat shows white (draft 가,
-    // user-chosen 2026-12-13). It takes no pointer: the whole row opens the page.
+    // The GitHub mark: Octicons mark-github in its 16-unit box, flattened and simplified to 136 points with
+    // artifacts/cc/issue-link-drafts.
     private const string GitHubMarkPoints = "8,0 5.87,0.29 3.96,1.09 2.34,2.34 1.09,3.96 0.29,5.87 0,8 0.18,9.72 0.71,11.31 1.54,12.73 2.64,13.94 3.96,14.91 5.47,15.59 5.65,15.60 5.79,15.57 5.89,15.51 5.97,15.42 6.01,15.32 6.02,15.21 6.01,13.72 5.12,13.81 4.45,13.74 3.97,13.56 3.64,13.31 3.44,13.03 3.14,12.43 2.84,11.98 2.67,11.78 2.22,11.45 2.14,11.33 2.13,11.23 2.24,11.15 2.49,11.12 2.79,11.16 3.06,11.27 3.29,11.44 3.47,11.62 4.11,12.42 4.54,12.70 4.98,12.80 5.40,12.79 5.77,12.71 6.05,12.60 6.10,12.35 6.16,12.14 6.25,11.95 6.34,11.78 6.56,11.53 5.67,11.38 4.83,11.10 4.07,10.63 3.47,9.92 3.07,8.92 2.92,7.58 2.95,7.16 3.02,6.76 3.14,6.39 3.30,6.04 3.50,5.72 3.74,5.43 3.63,5.04 3.58,4.71 3.59,4.30 3.66,3.84 3.82,3.31 4.05,3.29 4.35,3.33 4.77,3.46 5.33,3.71 6.02,4.13 6.34,4.05 7.01,3.93 7.34,3.89 8.02,3.86 8.70,3.89 9.03,3.93 9.70,4.05 10.02,4.13 10.71,3.71 11.27,3.46 11.69,3.33 11.99,3.29 12.22,3.31 12.38,3.84 12.45,4.30 12.46,4.71 12.41,5.04 12.30,5.43 12.54,5.72 12.74,6.04 12.90,6.38 13.02,6.76 13.09,7.15 13.12,7.58 12.97,8.92 12.57,9.92 11.96,10.63 11.21,11.10 10.36,11.38 9.47,11.53 9.61,11.67 9.74,11.86 9.85,12.08 9.93,12.35 9.99,12.66 10.01,13.01 10,15.21 10.01,15.32 10.05,15.42 10.12,15.51 10.23,15.57 10.37,15.60 10.55,15.59 11.07,15.39 11.57,15.16 12.06,14.90 12.53,14.60 12.97,14.27 13.39,13.91 13.79,13.52 14.16,13.11 14.50,12.67 14.80,12.21 15.08,11.73 15.32,11.23 15.52,10.72 15.69,10.19 15.83,9.65 15.92,9.10 15.98,8.55 16,8 15.71,5.87 14.91,3.96 13.66,2.34 12.04,1.09 10.13,0.29";
-    private static void AddGitHubMark(RuntimeObject row, float width, float height)
+
+    // The rows that open a GitHub page (user-chosen 2026-12-15, draft 마 of artifacts/cc/github-link-drafts), drawn like the
+    // 버그 제보 button under the tabs: a dark face in a yellow outline, a yellow title, the yellow mark before the title and an
+    // external-link mark where a switch would sit. Neither mark takes the pointer: the whole row opens the page. A Smooth
+    // Shapes failure leaves the row without its marks. The marks sit in a plain component: the row's GButton (downEffect 1)
+    // sets every IColorGear child's colour to white on each state change, hover included, which turned them white in dev.6.
+    private static bool GitHubRow(string action) => action is "IssueReport" or "UpdateDownload";
+    private const float LinkMark = 24, LinkArrow = 22, LinkGap = 8;
+    private static void AddGitHubParts(RuntimeObject row, string action, float width, float height)
     {
-        var mark = NativeUi.Component(row, InlineSize, InlineSize);
-        mark.Call("SetXY", width - MenuLayout.TrackInset("IssueReport") - InlineSize, (height - InlineSize) / 2);
-        mark.Set("touchable", false);
-        const float disc = InlineSize - 3f;
-        SmoothShape.Create(mark, 1.5f, 1.5f, disc, disc, Color.white, disc / 2, disc / 2, disc / 2, disc / 2);
-        GitHubMark(mark, InlineSize, Color.black);
+        var marks = NativeUi.Component(row, width, height);
+        marks.Set("touchable", false);
+        GitHubMark(marks, LinkMark, IssueYellow)?.Call("SetXY", MenuLayout.TextX(action), (height - LinkMark) / 2);
+        const int mask = 48;
+        var arrow = SmoothShape.MaskImage("external.link", mask, () => ShapeRaster.ExternalLink(mask));
+        if (arrow == null) return;
+        marks.Call("AddChild", arrow);
+        arrow.Call("SetSize", LinkArrow, LinkArrow);
+        arrow.Set("color", IssueYellow);
+        arrow.Call("SetXY", width - MenuLayout.TrackInset(action) - (InlineSize + LinkArrow) / 2, (height - LinkArrow) / 2);
     }
 
     // The mark's circle in the colour given; the cat is a hole that shows what lies under it. Null when Smooth Shapes failed.
@@ -1686,6 +1711,7 @@ internal static partial class ModUi
         "RememberRoom" => Plugin.RememberRoom.Value,
         "ReceivedLikes" => Plugin.ReceivedLikes.Value,
         "ReplaySaveLimit" => Plugin.ReplaySaveLimit.Value,
+        "BlacklistLimit" => Plugin.BlacklistLimit.Value,
         "CharacterRoles" => Plugin.CharacterRoles.Value,
         "PrepSkillInfo" => Plugin.PrepSkillInfo.Value,
         "PlayerTab" => Plugin.PlayerTab.Value,
@@ -1711,6 +1737,7 @@ internal static partial class ModUi
         "CounterAnimation" => Plugin.CounterAnimation.Value,
         "PingFocus" => Plugin.PingFocus.Value,
         "OldReplays" => Plugin.OldReplays.Value,
+        "FreeCameraRotation" => Plugin.FreeCameraRotation.Value,
         "FightPip" => Plugin.FightPip.Value,
         "SuppressNotices" => Plugin.SuppressNotices.Value,
         "AutoUpdate" => AutoUpdateMode() != "Off",
@@ -1769,7 +1796,9 @@ internal static partial class ModUi
             _helpTagFill!.Call("SetSize", width, MenuLayout.HelpTagHeight);
         }
         Labels["HelpBody"].Set("text", action is "UpdateAuth" or "UpdateSignOut" ? ModText.SessionDetails(Plugin.UpdateSession?.Status ?? ReleaseSessionStatus.NotConfigured) : action == "UpdateCheck"
-            ? ModText.UpdateDetails(Plugin.Updates.Result, Plugin.Version) : action is "UpdateGet" or "UpdateApply" or "UpdateCancel" or "UpdateSwitch"
+            ? ManualInstallNotice.Target is { } manual ? ModText.ManualInstallHelp(Plugin.Version, manual.Release.Version) : ModText.UpdateDetails(Plugin.Updates.Result, Plugin.Version)
+            : action == "UpdateGet" && ManualInstallNotice.Target is { } missing ? ModText.ManualInstallHelp(Plugin.Version, missing.Release.Version)
+            : action is "UpdateGet" or "UpdateApply" or "UpdateCancel" or "UpdateSwitch"
                 ? ModText.AutomaticDetails(Plugin.Automatic.Status, Plugin.Automatic.RecoveryStage, Plugin.Automatic.Fault, Plugin.Updates.Channel, Plugin.Automatic.TransitionWaiting) : ModText.Text(body));
         ShowRangeHelp(action == RangeAction && option == null && Compatibility.Reason(action) == null);
         ShowPictureHelp(action, option);
@@ -1990,6 +2019,17 @@ internal static partial class ModUi
     private static string OwnStartMode => Plugin.FightPipOwnStartFull.Value ? "Full" : "Small";
     private static string TargetMode => Plugin.KoBestCase.Value ? "Best" : "Sure";
 
+    private static void OpenFolder(string folder, string action)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+        }
+        catch (Exception ex) { Plugin.Logger.LogWarning($"[{action}] 폴더 열기 실패: " + ex.GetType().Name); }
+        Refresh(); _helpAction = null; SetHelp(action);
+    }
+
     private static void ApplyCore(string action)
     {
         if (!Compatibility.Allowed(action) || MenuLayout.IsSlider(action)) return; // Sliders apply their own value.
@@ -2048,22 +2088,9 @@ internal static partial class ModUi
                 Plugin.ResetAllSettings();
                 Isolated("InputAttention", InputAttention.Stop); Isolated("FieldZoom", FieldIndicatorOpacity.Clear);
                 break;
-            case "ReplayCopiesFolder":
-                try
-                {
-                    Directory.CreateDirectory(ReplayKeeper.Folder);
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ReplayKeeper.Folder) { UseShellExecute = true });
-                }
-                catch (Exception ex) { Plugin.Logger.LogWarning("[리플레이 저장 한도 해제] 폴더 열기 실패: " + ex.GetType().Name); }
-                Refresh(); _helpAction = null; SetHelp(action); return;
-            case "SettingsFolder":
-                try
-                {
-                    Directory.CreateDirectory(SettingsBackup.Folder);
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SettingsBackup.Folder) { UseShellExecute = true });
-                }
-                catch (Exception ex) { Plugin.Logger.LogWarning("[설정 보관] 폴더 열기 실패: " + ex.GetType().Name); }
-                Refresh(); _helpAction = null; SetHelp(action); return;
+            case "ReplayCopiesFolder": OpenFolder(ReplayKeeper.Folder, action); return;
+            case "BlacklistFolder": OpenFolder(BlacklistKeeper.Folder, action); return;
+            case "SettingsFolder": OpenFolder(SettingsBackup.Folder, action); return;
             case "ActionAdvice": Plugin.ActionAdvice.Value = !Plugin.ActionAdvice.Value; break;
             case "AdviceDetails": Plugin.AdviceDetails.Value = !Plugin.AdviceDetails.Value; break;
             case "KoDiceTarget": Plugin.KoDiceTarget.Value = !Plugin.KoDiceTarget.Value; if (!Plugin.KoDiceTarget.Value) CardDiceUi.Clear(); break;
@@ -2078,6 +2105,7 @@ internal static partial class ModUi
             case "RoomCopy": Plugin.RoomCopy.Value = !Plugin.RoomCopy.Value; break;
             case "RememberRoom": Plugin.RememberRoom.Value = !Plugin.RememberRoom.Value; break;
             case "ReceivedLikes": Plugin.ReceivedLikes.Value = !Plugin.ReceivedLikes.Value; break;
+            case "BlacklistLimit": Plugin.BlacklistLimit.Value = !Plugin.BlacklistLimit.Value; break; // BlacklistKeeper takes its players out or in on its next tick.
             case "ReplaySaveLimit": Plugin.ReplaySaveLimit.Value = !Plugin.ReplaySaveLimit.Value; break; // ReplayKeeper puts the limit back on its next pass.
             case "CharacterRoles": Plugin.CharacterRoles.Value = !Plugin.CharacterRoles.Value; break;
             case "PrepSkillInfo": Plugin.PrepSkillInfo.Value = !Plugin.PrepSkillInfo.Value; break;
@@ -2087,6 +2115,7 @@ internal static partial class ModUi
             case "PlayerTabSkill": Plugin.PlayerTabSkill.Value = !Plugin.PlayerTabSkill.Value; break;
             case "BotMarker": Plugin.BotMarker.Value = !Plugin.BotMarker.Value; break;
             case "OldReplays": Plugin.OldReplays.Value = !Plugin.OldReplays.Value; break;
+            case "FreeCameraRotation": Plugin.FreeCameraRotation.Value = !Plugin.FreeCameraRotation.Value; break;
             case "FightPip": Plugin.FightPip.Value = !Plugin.FightPip.Value; break;
             case "IndicatorFade": Plugin.IndicatorFade.Value = !Plugin.IndicatorFade.Value; Isolated("FieldZoom", FieldIndicatorOpacity.Clear); break;
             case "DicePin": Plugin.DicePin.Value = !Plugin.DicePin.Value; FieldDiceUi.Clear(); break;
@@ -2178,11 +2207,11 @@ internal static partial class ModUi
         if (row.Layout != layout)
         {
             row.Layout = layout;
-            float width = button.Get<float>("width"), height = button.Get<float>("height"), text = MenuLayout.TextX(action);
+            float width = button.Get<float>("width"), height = button.Get<float>("height"), text = MenuLayout.TextX(action) + (GitHubRow(action) ? LinkMark + LinkGap : 0);
             var right = Labels.ContainsKey("Arrow." + action) ? 46f : 14f;
-            var value = layout.Item1 || layout.Item2 || action == "IssueReport" ? 0 : (width - text - right) * 0.5f;
+            var value = layout.Item1 || layout.Item2 || GitHubRow(action) ? 0 : (width - text - right) * 0.5f;
             var reserve = layout.Item1 ? MenuLayout.TrackSize(action).Width + MenuLayout.TrackInset(action) + 8 : layout.Item2 ? CapsuleWidth + 20 : right + value + 8;
-            if (MenuLayout.InlineButtons.Any(inline => inline.Row == action) || action == "IssueReport") reserve += InlineSize + InlineGap;
+            if (MenuLayout.InlineButtons.Any(inline => inline.Row == action) || GitHubRow(action)) reserve += InlineSize + InlineGap;
             var label = button.Call("GetChild", "title")!;
             label.Call("SetXY", text, pills != null ? 5f : 0f);
             label.Call("SetSize", width - text - reserve, pills != null ? 32f : height);
@@ -2363,7 +2392,7 @@ internal static partial class ModUi
             var label = button.Call("GetChild", "title")!;
             GameUi.StyleText(label, size, align: 0);
             NativeUi.InheritText(label, dark: false);
-            Plain(label);
+            Plain(label, GitHubRow(Controls[button.Pointer].Action) ? IssueYellow : null);
             label.Set("verticalAlign", 1);
         }
         Titles[button.Pointer] = (text, size);
@@ -2415,6 +2444,7 @@ internal static partial class ModUi
                 if (role == "UpdateCheck")
                 {
                     var (first, second) = ModText.CheckPills(Plugin.Updates.Result, DateTimeOffset.Now);
+                    if (ManualInstallNotice.Target != null) first = ModText.ManualInstallStatus;
                     RowText(button, action, ModText.Text(MenuLayout.Help(role).Title), "", new Pills(first, second), CapsuleMode.Check);
                 }
                 else RowText(button, action, ModText.Text(MenuLayout.Help(role).Title), state);
@@ -2445,7 +2475,7 @@ internal static partial class ModUi
                 var available = role == "UpdateGet" ? Plugin.Automatic.CanDownload || Plugin.Automatic.CanReactivate || Plugin.Automatic.CanRecheck : Plugin.Automatic.CanCancel;
                 button.Set("grayed", !available); ToggleBackgrounds[action].Set("grayed", !available);
                 RowText(button, action, role == "UpdateGet" && Plugin.Automatic.CanReactivate ? ModText.Korean ? "다시 사용" : "Re-enable Updates" : role == "UpdateGet" && Plugin.Automatic.CanRecheck ? ModText.Korean ? "상태 다시 확인" : "Recheck Installation" : ModText.Text(MenuLayout.Help(role).Title),
-                    ModText.AutomaticStatus(Plugin.Automatic.Status, Plugin.Automatic.TransitionWaiting));
+                    role == "UpdateGet" && ManualInstallNotice.Target != null ? ModText.ManualInstallStatus : ModText.AutomaticStatus(Plugin.Automatic.Status, Plugin.Automatic.TransitionWaiting));
                 continue;
             }
             if (action == "Language")

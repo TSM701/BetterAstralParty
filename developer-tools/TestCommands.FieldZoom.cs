@@ -68,6 +68,10 @@ internal static partial class TestCommands
         // Board switch: Magic Academy's controller derives from the one looked up, whose IsPlaying spans the switch.
         ExactField(native, "GameLogic.SubMapSwitchController", "IsPlaying", "System.Boolean");
         Check(native.MainModule.GetType("GameLogic.SubMapSwitchController017").BaseType.FullName == "GameLogic.SubMapSwitchController", "Magic Academy board switch controller");
+        // Free Camera Rotation turns Magic Academy's pond girl with the characters: the game builds her apart from PlayerDatas.
+        ExactField(native, "Core.Unit.LandManager", "MapGimmickManager", "Core.Unit.MapGimmickManager");
+        Check(native.MainModule.GetType("Core.Unit.MapGimmickManager017").Fields.Single(field => field.Name == "_CheongsamGirl").FieldType.FullName == "UnityEngine.GameObject", "Pond girl object");
+        Contains(Operands(NativeMethod(native, "Core.Unit.MapGimmickManager017", "ShowCheongsam")), new[] { "_CheongsamGirl", "GetChild", "LookAt" }, "Pond girl faces the camera through her first child");
         Contains(ReadSource(context, "src/FieldZoomUi.cs"), new[] { "var switching = SubMapSwitch.Running(", "var blocked = switching ||", "if (switching) FieldFreeCamera.Clear();" }, "Zoom yields to a board switch");
         Contains(ReadSource(context, "src/SubMapSwitch.cs"), new[] { "FindClass(\"GameLogic\", \"SubMapSwitchController\")", "FindAnyObjectByType(type)", "Field<bool>(\"IsPlaying\")", "_failed = true;" }, "Board switch detection fails soft");
         foreach (var name in new[] { "ExpressionWindow", "ExpressionListWindow", "OperateTimeWindow", "TipsWindow" }) Check(native.MainModule.GetType("UI." + name).BaseType.FullName == "UI.BaseWindow", "Native passive window: " + name);

@@ -56,6 +56,7 @@ internal static partial class Program
         Put(Path.Combine(runtime, "stages-current.log"), "2026-10-18T10:00:00.0000000Z session=" + new string('a', 32) + " version=1.4.0 stage=PluginLoad outcome=Begin\n2026-10-18T10:00:01.0000000Z stage=HomeMenu outcome=Completed\n2026-10-18T10:00:02Z stage=Home FAKE_STAGE_TEXT\n");
         Put(Path.Combine(runtime, "safe-mode.state"), "failures=2\nmode=safe\nnote=FAKE STATE WITH SPACES\n");
         Put(Path.Combine(runtime, "launch-decision.state"), "time=2026-10-19T03:00:00Z\nactive=false\nroute=none\nrequest=request-stale\nnote=FAKE DECISION TEXT\n");
+        Put(Path.Combine(runtime, "manual-install-notice.state"), "version=2027.1.0\nnote=FAKE NOTICE TEXT\n");
         Put(Path.Combine(runtime, "mod-launch.request"), "");
         Put(Path.Combine(runtime, "Logs", "current.log"), "2026-10-19T03:00:01Z | phase=3 from C:\\Users\\FAKE_PERSON\\x.log for FakeWinUser\n2026-10-19T03:00:02Z | card={FAKE_HAND_PREVIEW}\n");
         Put(Path.Combine(r.Game, "doorstop_config.ini"), "[General]\nenabled = true\ntarget_assembly = x\n[Il2Cpp]\nenabled = false\n");
@@ -81,6 +82,8 @@ internal static partial class Program
         Check(runtimeLog.Contains("phase=3") && !runtimeLog.Contains("FAKE_HAND_PREVIEW") && runtimeLog.Contains("[name]") && !runtimeLog.Contains("FAKE_PERSON"), "per-user BAP runtime log kept as redacted full text");
         var decision = i.Entries["logs/runtime-launch-decision-state.log"];
         Check(decision.Contains("active=false") && decision.Contains("request=request-stale") && !decision.Contains("FAKE"), "launch decision keeps fixed key-values only");
+        var manual = i.Entries["logs/runtime-manual-install-notice-state.log"];
+        Check(manual.Contains("version=2027.1.0") && !manual.Contains("FAKE"), "manual install notice record keeps its version line only");
         Check(Text(FileRow(i, "runtime/mod-launch-request"), "status") == "pending" && Text(FileRow(i, "loader/doorstop-enabled"), "status") == "enabled-true", "pending Mod request and loader switch observed");
         Check(Text(FileRow(i, "game/build/GameAssembly.dll"), "status") == "observed" && FileRow(i, "game/build/GameAssembly.dll").GetProperty("inputBytes").GetInt64() == 23 && !i.All.Contains("FORBIDDEN_GAME_ASSEMBLY") && FileRow(i, "game/build/steam-manifest").ValueKind == JsonValueKind.Object, "game build observed by size/time and Steam manifest");
         Check(Text(FileRow(i, "crash/01/dump"), "status") == "metadata-only" && FileRow(i, "crash/01/dump").GetProperty("inputBytes").GetInt64() == 20 && !i.All.Contains("FORBIDDEN_DUMP") && !i.All.Contains("FORBIDDEN_OTHER_FOLDER"), "dump size only and non-crash folders ignored");

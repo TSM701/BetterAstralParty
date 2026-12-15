@@ -326,7 +326,7 @@ Case("w2 snapshot mismatch avoids target-specific ready and queued statements",(
     foreach(var status in new[]{AutomaticUpdateStatus.Ready,AutomaticUpdateStatus.Queued}) {
         Plugin.Automatic.Status=status;Plugin.Automatic.Revision++;Frame();
         var text=Body().Get<string>("text");
-        Check(text.Contains("No operation status matches this release") && !text.Contains("Waiting for the game") && !text.Contains("The download is ready"),"stale target assertion");
+        Check(text.Contains("No operation status matches this release") && !text.Contains("Waiting for the game") && !text.Contains("Press Apply Update"),"stale target assertion");
     }
     Plugin.Automatic.SnapshotMismatch=false;Frame(()=>UInput.Escape=true);
 });
@@ -429,13 +429,55 @@ Case("only a development build previews the toast and red point, without update 
     Check(UpdateNotificationUi.Toast?.Release.Version==Plugin.Version && UpdateNotificationUi.PreviewMark==Plugin.Version,"preview toast and mark, even with notices OFF");
     for(var i=0;i<20;i++) Frame(); Check(UpdateNotificationUi.Toast!=null,"no release state ends the preview");
     UpdateNotificationUi.OpenToast(); Frame();
-    Check(Live()==1 && Body().Get<string>("text").Contains("Ctrl+Shift+F9"),"its click opens the window with the preview notes");
+    Check(Live()==1 && (Body().Get<string>("text").Contains("개발 메뉴 1") || Body().Get<string>("text").Contains("Dev menu 1")),"its click opens the window with the preview notes");
     for(var i=0;i<5;i++) Frame(); Check(Live()==1,"the preview window stays without a real release");
     Frame(()=>UInput.Escape=true); Check(Live()==0 && UpdateNotificationUi.PreviewMark!=null,"closing keeps the mark until the settings open");
     UpdateNotificationUi.CloseForSettings(); Check(UpdateNotificationUi.PreviewMark==null,"opening the settings clears the mark");
     Frame(()=>UInput.Preview=true); for(var i=0;i<200 && UpdateNotificationUi.Toast!=null;i++) Frame();
     Check(UpdateNotificationUi.Toast==null && Live()==0,"a preview toast runs out like a real one");
     UpdateNotificationUi.CloseForSettings(); dev.SetValue(null,false); Plugin.UpdateNotifications.Value=true; GameUi.ToastAvailable=false;
+});
+// The manual install notice (2026-12-14): a release that cannot install itself never gets the toast; a run after its
+// warning box shows the window with the download page, once, and only with notices ON.
+Case("a manual install target gets the window instead of the toast, once a run, and its page button keeps it open",()=>{
+    Compatibility.Blocked.Clear(); UpdateNotificationUi.Clear(); GameUi.ToastAvailable=true; GameUi.ToastShown=true; ManualInstallNotice.Calls.Clear();
+    ManualInstallNotice.Key="3.1.0"; ManualInstallNotice.Window=false;
+    Inject(Available("3.1.0")); Frame(); Frame(); Frame();
+    Check(UpdateNotificationUi.Toast==null && Live()==0,"the run whose warning box speaks shows neither toast nor window");
+    ManualInstallNotice.Window=true; Frame(); Frame();
+    Check(UpdateNotificationUi.Toast==null && Live()==1 && ManualInstallNotice.Calls.Contains("shown:3.1.0"),"a later run opens the window, not the toast, and reports it shown");
+    Check(Body().Get<string>("text").Contains("Install.cmd") && Body().Get<string>("text").Contains("3.1.0"),"the window names the version and the install steps");
+    var opens=ModUi.Opens;
+    Click("Button_ConfirmRounded",true); Click("Button_ConfirmRounded",false);
+    Check(Live()==1 && ManualInstallNotice.Calls.Contains("page:https://github.com/Fixture/Repo/releases/tag/3.1.0") && ModUi.Opens==opens,
+        "Download Page opens the release page and keeps the window");
+    Frame(()=>UInput.Escape=true); Check(Live()==0,"Esc closes it");
+    for(var i=0;i<4;i++) Frame(); Check(Live()==0 && UpdateNotificationUi.Toast==null,"not again in this run");
+    UpdateNotificationUi.Clear(); ManualInstallNotice.Key="3.2.0"; Plugin.UpdateNotifications.Value=false;
+    Inject(Available("3.2.0")); Frame(); Frame(); Check(Live()==0 && UpdateNotificationUi.Toast==null,"notices OFF: no window");
+    Plugin.UpdateNotifications.Value=true; ManualInstallNotice.Key=null; ManualInstallNotice.Window=false; GameUi.ToastAvailable=false; UpdateNotificationUi.Clear();
+});
+// Development builds' manual install simulation (2026-12-15, the development menu's manualInstall): the simulated answer stands in for the real check's, here an up-to-date one.
+Case("a development simulation's answer opens the manual install window over an up-to-date check",()=>{
+    Compatibility.Blocked.Clear(); UpdateNotificationUi.Clear(); GameUi.ToastAvailable=true; GameUi.ToastShown=true; ManualInstallNotice.Calls.Clear();
+    Inject(new(ReleaseUpdateStatus.UpToDate)); ManualInstallNotice.Key="3.3.0"; ManualInstallNotice.Window=true;
+    ManualInstallNotice.Simulated=new(ReleaseUpdateStatus.Available,Release("3.3.0") with{Generation=Plugin.Updates.Generation}); // as Simulate stamps it
+    Frame(); Frame();
+    Check(UpdateNotificationUi.Toast==null && Live()==1 && ManualInstallNotice.Calls.Contains("shown:3.3.0"),"the simulated release opens the window, not the toast");
+    ManualInstallNotice.Simulated=null; Frame();
+    Check(Live()==0,"ending the simulation closes it with the real up-to-date answer");
+    ManualInstallNotice.Key=null; ManualInstallNotice.Window=false; GameUi.ToastAvailable=false; UpdateNotificationUi.Clear();
+});
+Case("a second preview press shows the manual install window and box, a third the toast again",()=>{
+    var dev=typeof(UpdateNotificationUi).GetField("_developmentBuild",BindingFlags.Static|BindingFlags.NonPublic)!;
+    dev.SetValue(null,true); Compatibility.Blocked.Clear(); UpdateNotificationUi.Clear(); GameUi.ToastAvailable=true; ManualInstallNotice.Calls.Clear();
+    Inject(new(ReleaseUpdateStatus.UpToDate)); Frame();
+    Frame(()=>UInput.Preview=true); Check(UpdateNotificationUi.Toast!=null && Live()==0,"first press: the toast");
+    Frame(()=>UInput.Preview=true);
+    Check(UpdateNotificationUi.Toast==null && Live()==1 && ManualInstallNotice.Calls.Contains("preview:"+Plugin.Version) && Body().Get<string>("text").Contains("Install.cmd"),
+        "second press: the manual install window and the box preview");
+    Frame(()=>UInput.Preview=true); Check(UpdateNotificationUi.Toast!=null && Live()==0,"third press: the toast again");
+    UpdateNotificationUi.CloseForSettings(); dev.SetValue(null,false); GameUi.ToastAvailable=false;
 });
 
 var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

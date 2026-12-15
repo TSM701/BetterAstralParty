@@ -37,7 +37,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 | 카드·칩 핑 상세 팝업 | 캐릭터 역할·준비 설명 | 게임 안에서 적용되는 자동 업데이트 |
 
 > [!NOTE]
-> PvP 방·경기가 감지되면 모드 편의 기능이 일시 중지되고, PvP에서 나오면 저장된 설정대로 다시 작동합니다. 업데이트와 진단, 사용자 정의 프레임, 창 비율 고정과 창 크기 기억은 PvP에서도 계속됩니다.
+> PvP 방·경기가 감지되면 모드 편의 기능이 일시 중지되고, PvP에서 나오면 저장된 설정대로 다시 작동합니다. 업데이트와 진단, 사용자 정의 프레임, 창 비율 고정과 창 크기 기억, 차단 목록 한도 해제는 PvP에서도 계속됩니다.
 
 ### 지원 환경
 
@@ -130,14 +130,16 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 - 감사합니다 자동 전송: 기본 ON. 게임 기본 감사합니다 추천이 전송 가능할 때 추천 한 건당 한 번 전송합니다. PvP·관전·재생에서는 전송하지 않습니다. 하위 옵션 무작위 지연은 기본 ON이며, 켜 두면 자동 전송을 지연 범위 안에서 무작위로 늦춥니다. 지연 범위는 감사합니다 추천이 뜬 뒤 0~4.8초 사이에서 두 손잡이로 정하며 기본값은 0.8~3초입니다.
 - 좋아요 일괄 전송: 기본 ON. PvE 게임 결과 화면의 확인 버튼 위에 좋아요 버튼을 둡니다. 누르면 아직 좋아요를 보내지 않은 다른 플레이어 모두에게 게임의 좋아요 버튼을 차례로 눌러 보냅니다. 자동으로는 보내지 않고, 보낼 사람이 없으면 회색으로 바뀝니다. 버튼이 보이는 동안 채팅 말풍선은 버튼 왼쪽으로 비켜 납니다. PvP·관전·재생에서는 나오지 않습니다.
 - 받은 좋아요 표시: 기본 ON. PvE 게임 결과 화면의 각 카드 오른쪽 위에 그 플레이어가 받은 좋아요를 하나에 도장 하나씩 찍습니다. 도장은 보낸 사람의 캐릭터 아이콘에 작은 좋아요 배지를 붙인 모양입니다. 내가 이모티콘을 차단한 플레이어가 보낸 좋아요는 게임이 받지 않아 세지 않고, 그 플레이어의 카드에 "보낸 좋아요 미표시"를 붙입니다. 마우스를 올리면 이유가 나옵니다. 친구 목록에서 차단한 플레이어는 게임이 경기마다 이모티콘을 자동으로 차단합니다.
-- 골라서 일괄 구매: 기본 ON. 스타 코인 상점 오른쪽 아래, 게임의 Buy All 버튼 위에 무료 일괄 수령과 골라서 구매 버튼을 둡니다. 무료 일괄 수령은 누르면 무료 상품을 바로 받고, 받을 것이 없으면 회색으로 바뀝니다. 골라서 구매는 살 수 있는 상품 목록을 열고, 무료·배지·50% 이상 할인·전부 버튼으로 해당 상품을 한꺼번에 넣고 빼거나 상품마다 체크한 뒤 합계와 남을 스타 코인을 보고 구매를 누르면 그 상품만 삽니다. 구매는 목록 창 안에서 하나씩 진행되며 중간에 중지할 수 있고, 끝나면 목록으로 돌아갑니다. 구매가 실패로 멈췄을 때만 그 결과를 잠깐 보여 줍니다. 여러 개를 사도 획득 창은 한 번에 모아서 뜹니다.
+- 골라서 일괄 구매: 기본 ON. 스타 코인 상점 오른쪽 아래, 게임의 Buy All 버튼 위에 무료 일괄 수령과 골라서 구매 버튼을 둡니다. 무료 일괄 수령은 누르면 무료 상품을 바로 받고, 받을 것이 없으면 회색으로 바뀝니다. 골라서 구매는 살 수 있는 상품 목록을 열고, 무료·배지·50% 이상 할인·전부 버튼으로 해당 상품을 한꺼번에 넣고 빼거나 상품마다 체크한 뒤 합계와 남을 스타 코인을 보고 구매를 누르면 그 상품만 삽니다. 목록에서 켜 둔 무료·배지·50% 이상 할인·전부 버튼을 기억해 다음에 열 때 그 상품을 미리 체크합니다. 그 상품 중 하나라도 빼면 그 버튼은 기억에서 빠지고, 그날 해당 상품이 없는 버튼은 기억을 그대로 둡니다. 구매는 목록 창 안에서 하나씩 진행되며 중간에 중지할 수 있고, 끝나면 목록으로 돌아갑니다. Esc는 상점을 나가지 않고 목록만 닫으며, 구매 중에는 중지합니다. 구매가 실패로 멈췄을 때만 그 결과를 잠깐 보여 줍니다. 여러 개를 사도 획득 창은 한 번에 모아서 뜹니다.
 - 방 ID·비밀번호 복사: 기본 ON. PvE 방 대기 화면에서 방 ID 옆과 비밀번호 칸 오른쪽에 게임의 복사 아이콘을 둡니다. 누르면 그 값을 클립보드에 복사합니다. 비밀번호가 없는 방에는 비밀번호 버튼이 없습니다.
 - 방 설정 기억: 기본 ON. 방을 만들 때 고른 비밀번호, 맵, 생각 시간, 게임 속도, 난이도, 방 태그를 설정 파일에 기억해 두었다가, 게임을 다시 켜면 방 만들기 화면에 그대로 채웁니다. 게임에서 더 이상 고를 수 없는 값은 게임 기본값으로 돌아갑니다.
 - 리플레이 저장 한도 해제: 기본 ON. 전적의 리플레이를 개수 제한 없이 저장하고, 저장한 리플레이의 사본을 `%LOCALAPPDATA%\BetterAstralParty\Replays`에 따로 둡니다. 로그인 화면의 캐시 정리는 저장한 리플레이도 함께 지우는데, 지워진 리플레이는 다음 실행 때 사본에서 되살립니다. 스위치 왼쪽 폴더 버튼은 사본 폴더를 엽니다. 게임에서 리플레이를 하나 지우면 그 사본도 지웁니다. 끄거나 모드를 제거해도 저장한 리플레이와 사본은 남고, 게임 기본 개수보다 많으면 그보다 적어질 때까지 새로 저장할 수 없습니다.
+- 차단 목록 한도 해제: 기본 ON. 친구 화면의 차단 목록이 게임 한도인 30명으로 가득 차도 프로필과 전적의 차단 버튼으로 계속 차단할 수 있습니다. 차단 목록의 인원은 `9/∞`처럼 한도 없이 표시됩니다. 추가로 차단한 사람도 차단 목록에 함께 나오고, 다음 경기부터 채팅과 이모티콘이 꺼지며 방 목록에 차단 표시가 나옵니다. 해제도 게임과 똑같이 프로필에서 합니다. 추가로 차단한 사람은 게임 서버가 아니라 이 PC의 `%LOCALAPPDATA%\BetterAstralParty\Blacklist`에 계정별로 저장하므로, 모드를 제거했다가 다시 설치해도 이어집니다. 스위치 왼쪽 폴더 버튼은 이 폴더를 엽니다. 끄거나 모드를 제거한 동안에는 게임 서버에 저장된 30명만 차단됩니다.
 - Alt+Tab 핑 모드 해제: 기본 ON. Alt+Tab 후 남은 핑 선택 모드를 전송 없이 해제합니다.
 - 홈 화면에서 Esc를 누르면 게임의 종료 확인 창이 열립니다.
 
 실험 기능 (BETA)
+- 자유 시점 회전: 기본 OFF. 자유 시점에서 휠 버튼을 누른 채 끌면 시점을 좌우로 돌리거나 위아래로 기울입니다. 턴 바의 '회전 시점 초기화'를 누르거나 자유 시점을 나가면 원래 각도로 돌아갑니다.
 - 구버전 리플레이 재생: 기본 OFF. 전적에서 게임 버전이 달라 재생할 수 없던 리플레이의 재생 버튼을 켭니다. 리플레이는 지금 게임으로 재생되므로 규칙이 바뀐 부분에서 도중에 멈추거나 화면이 틀릴 수 있습니다.
 
 </details>
@@ -172,7 +174,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 업데이트
 - 업데이트: 지금 할 수 있는 작업 하나를 보여주는 버튼입니다. 상황에 따라 업데이트 확인, 받기, 적용, 취소, 채널 전환 승인으로 바뀝니다. 업데이트 확인일 때는 이름 아래에 결과와 마지막 확인 시각이 보이고, 오른쪽 다시 확인 버튼으로 새 버전을 다시 확인합니다.
 - 자동 업데이트: 끄기·확인만·자동 받기·자동 적용 중 선택하며 기본은 자동 적용입니다. 자동 받기는 받아 두기만 하고, 업데이트 버튼을 눌러 적용합니다. 이전 버전에서 따로 저장한 조합은 사용자 지정으로 보이고 그대로 유지됩니다.
-- 업데이트 알림 팝업: 기본 ON. 새 버전이 나오면 홈 화면 위쪽에 잠깐 알림을 띄우고, 누르면 변경 내역이 열립니다. OFF는 알림 없이 모드 설정 버튼에만 표시합니다. 새 버전이 있으면 모드 설정 버튼에 빨간 점이 붙고, 그 뒤 처음 열면 업데이트 항목으로 이동합니다.
+- 업데이트 알림 팝업: 기본 ON. 새 버전이 나오면 홈 화면 위쪽에 잠깐 알림을 띄우고, 누르면 변경 내역이 열립니다. OFF는 알림 없이 모드 설정 버튼에만 표시하고, 자동으로 설치할 수 없는 버전만 Windows 경고창으로 한 번 알립니다. 새 버전이 있으면 모드 설정 버튼에 빨간 점이 붙고, 그 뒤 처음 열면 업데이트 항목으로 이동합니다.
 - 다운로드 페이지: 선택한 채널의 GitHub 릴리스 목록을 엽니다.
 - 업데이트 채널: 릴리즈·프리 릴리즈·비공개 베타 중 선택하며 기본은 릴리즈입니다. 프리 릴리즈는 더 새로운 릴리즈 버전도 함께 받습니다. 비공개 베타를 고르면 그 아래에 토큰 인증·로그아웃이 나타납니다.
 - 진단 ZIP 만들기는 실행 버튼입니다.
@@ -185,6 +187,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 
 - 자동 업데이트는 1.4.0 설치부터 지원합니다. 자동 업데이트를 자동 적용으로 두면 검증된 업데이트를 게임 실행 중에 적용하고 다음 실행부터 새 버전을 사용합니다. 게임을 종료할 필요가 없고 별도 창도 열리지 않습니다.
 - 수동 업데이트는 게임을 종료한 뒤 상위 버전 전체 패키지의 `Install.cmd`를 실행하세요. 설정은 유지합니다.
+- 자동으로 설치할 수 없는 새 버전이 나오면 설치할 때까지 실행마다 알려 줍니다. 처음 알리는 실행과 안전 모드에서는 Windows 경고창으로, 그 밖에는 홈 화면의 창으로 알립니다. `예`나 `다운로드 페이지`를 누르면 그 버전의 릴리스 페이지가 열리니, 게임을 닫고 설치 ZIP의 `Install.cmd`로 설치하세요.
 - BepInEx 고장: 게임 업데이트로 BepInEx가 시작되지 않아 모드가 모두 꺼져도 BetterAstralParty는 업데이트를 받습니다. 새 BepInEx가 필요하면 바꿀지 먼저 묻고, `아니요`를 누르면 아무것도 바꾸지 않습니다.
 - 안전 모드: 지난번 실행이 홈 화면까지 가지 못했으면 게임 화면이 나오기 전에 안전 모드로 실행할지 묻습니다. `예`를 누르면 모드 기능을 끄고 업데이트만 동작하고, `아니요`를 누르면 평소처럼 다시 시도합니다. 안전 모드에서 새 버전을 적용하면 확인 창으로 알려 주고, 다음 실행부터 원래대로 동작합니다.
 
@@ -209,7 +212,7 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 
 ### 제거
 
-최신 전체 패키지의 `Uninstall.cmd`를 실행하면 제거 창이 열립니다. 지울 파일 수를 확인한 뒤 제거를 누르세요. 모드 파일과 설정은 `%LOCALAPPDATA%/BetterAstralParty/Backups/v5`에 백업한 뒤 제거하며, 백업은 가장 최근 것 하나만 남습니다. 공용 BepInEx 파일과 로더 설정, 다른 모드, 한국어 패치는 유지합니다. `%LOCALAPPDATA%\BetterAstralParty`의 설정·리플레이 사본도 남습니다. 1.2.x 이하 버전은 사용하던 패키지의 제거기를 사용하세요.
+최신 전체 패키지의 `Uninstall.cmd`를 실행하면 제거 창이 열립니다. 지울 파일 수를 확인한 뒤 제거를 누르세요. 모드 파일과 설정은 `%LOCALAPPDATA%/BetterAstralParty/Backups/v5`에 백업한 뒤 제거하며, 백업은 가장 최근 것 하나만 남습니다. 공용 BepInEx 파일과 로더 설정, 다른 모드, 한국어 패치는 유지합니다. `%LOCALAPPDATA%\BetterAstralParty`의 설정·리플레이 사본과 추가로 차단한 사람 목록도 남습니다. 1.2.x 이하 버전은 사용하던 패키지의 제거기를 사용하세요.
 
 > [!CAUTION]
 > 정상 제거가 실패하면 `Force-Uninstall.cmd`를 실행하세요. 강제 제거 창에서 지울 파일 수를 확인하고, 전체 목록은 자세히 보기에서 볼 수 있습니다. 되돌릴 수 없다는 확인란을 선택한 뒤 영구 삭제를 누르면 BetterAstralParty 파일·설정·해당 설치의 복구 백업을 백업 없이 삭제합니다. 공용 로더와 다른 모드는 보존합니다.
@@ -276,7 +279,7 @@ BetterAstralParty 자체 코드는 [MIT 라이선스](LICENSE)로 제공합니�
 | Card/chip ping detail popups | Character roles and preparation details | Automatic updates applied in game |
 
 > [!NOTE]
-> When a PvP room or match is detected, mod conveniences pause and resume with your saved settings after leaving PvP. Updates, diagnostics, the custom frame rate, Keep 16:9 Window and Remember Window Size continue during PvP.
+> When a PvP room or match is detected, mod conveniences pause and resume with your saved settings after leaving PvP. Updates, diagnostics, the custom frame rate, Keep 16:9 Window, Remember Window Size and Remove Blacklist Limit continue during PvP.
 
 ### Requirements
 
@@ -368,15 +371,17 @@ Characters
 Convenience
 - Auto Thanks: ON by default. Sends the game's Thanks suggestion once each time it appears. Never sends in PvP, spectating or replays. Its Random Delay option, ON by default, delays each automatic send by a random time in the Delay Range, which you set with two handles anywhere from 0 to 4.8 s after the suggestion appears (0.8-3 s by default).
 - Send All Likes: ON by default. Adds a like button above Confirm on the PvE results screen. Pressing it presses the game's own like button for every other player you have not liked yet. It never sends on its own and turns gray when no one is left. While it shows, chat bubbles move to its left. Hidden in PvP, spectating and replays.
-- Received Likes: ON by default. Stamps one stamp per received like at the top right of each card on the PvE results screen: its sender's character icon with a small like badge. Likes from players whose emojis you blocked are not counted, since the game drops their messages, and that player's card shows "Sent Likes Hidden"; hover it for why. The game blocks the emojis of players blocked in your friend list in every match.
-- Pick & Buy All: ON by default. Adds Claim All Free and Pick & Buy at the Star Coin Shop's lower right, above the game's own Buy All. Claim All Free takes the free goods at once and turns gray when there is nothing to claim. Pick & Buy opens a list of the goods you can buy; tick them one by one or add and remove a group at once with the Free, Badges, 50%+ Off and All buttons, check the total and the Star Coins left, and press Buy to buy only those. The purchase runs one item at a time inside the list, Stop ends it before the next item, and the list then comes back. Only a purchase stopped by a failure shows its result for a moment. Several items bought at once share one reward window.
+- Received Likes: ON by default. Stamps one stamp per received like at the top right of each card on the PvE results screen: its sender's character icon with a small like badge. Likes from players whose emojis you blocked are not counted, since the game drops their messages, and that player's card shows "Sent Likes Hidden"; hover it for why. The game blocks the emojis of blacklisted players in every match.
+- Pick & Buy All: ON by default. Adds Claim All Free and Pick & Buy at the Star Coin Shop's lower right, above the game's own Buy All. Claim All Free takes the free goods at once and turns gray when there is nothing to claim. Pick & Buy opens a list of the goods you can buy; tick them one by one or add and remove a group at once with the Free, Badges, 50%+ Off and All buttons, check the total and the Star Coins left, and press Buy to buy only those. The Free, Badges, 50%+ Off and All buttons you turn on are remembered and their goods are ticked the next time the list opens; unticking one of their goods forgets that button, and a button with no goods that day keeps what it remembered. The purchase runs one item at a time inside the list, Stop ends it before the next item, and the list then comes back. Esc closes only the list without leaving the shop, and stops a running purchase. Only a purchase stopped by a failure shows its result for a moment. Several items bought at once share one reward window.
 - Copy Room ID & Password: ON by default. On the PvE room screen, puts the game's copy icon next to the room ID and right of the password box. Pressing one copies that value to the clipboard. A room without a password has no password button.
 - Remember Room Settings: ON by default. Keeps the password, map, time, game speed, difficulty and room tag you chose when creating a room in the settings file and fills them in on the room creation screen after the game restarts. A value the game no longer offers goes back to the game's default.
 - Remove Replay Save Limit: ON by default. Saves match record replays without a count limit and keeps copies of the saved replays in `%LOCALAPPDATA%\BetterAstralParty\Replays`. The login screen's cache cleanup also deletes saved replays; those come back from the copies on the next start. The folder button left of its switch opens the copies folder. Deleting a replay in the game deletes its copy too. Turned off or with the mod removed, saved replays and copies stay, and with more than the game allows, new replays cannot be saved until there are fewer.
+- Remove Blacklist Limit: ON by default. When the blacklist on the friends screen is full at the game's 30 players, the Blacklist buttons of a profile and a match record keep working. The blacklist's count shows no limit, as in `9/∞`. The extra players show in the same blacklist, their chat and emojis are muted from the next match on, and the room list marks their rooms. Remove them from their profile, as in the game. They are kept per account on this PC, in `%LOCALAPPDATA%\BetterAstralParty\Blacklist`, not on the game server, so they are still there after removing and reinstalling the mod. The folder button left of its switch opens that folder. While this is OFF or the mod is removed, only the 30 players on the game server stay blacklisted.
 - Clear Ping Mode on Alt+Tab: ON by default. Cancels lingering ping selection after Alt+Tab without sending a ping.
 - Press Esc on the home screen to open the game's exit confirmation.
 
 Experimental (BETA)
+- Free Camera Rotation: OFF by default. In the free camera, drag with the wheel button held to turn the view or tilt it up and down. Reset Angle on the turn bar or leaving the free camera returns the game's angle.
 - Old Version Replays: OFF by default. Enables the play button for match record replays from another game version, which the game otherwise refuses. The replay plays through the current game, so it may stop midway or show the wrong outcome where the rules have changed.
 
 </details>
@@ -411,7 +416,7 @@ Settings Backup
 Updates
 - Update: one button showing the action available now. Depending on the state it checks for, downloads, applies or cancels an update, or confirms a channel switch. While it checks, the result and the time of the last check show under its name, and Check Again on the right checks for a new version again.
 - Automatic Updates: Off, Check Only, Download Automatically or Apply Automatically; the default is Apply Automatically. Download Automatically only downloads; press Update to apply. A combination saved separately by an earlier version shows as Custom and is kept.
-- Update Notification Popups: ON by default. A new version shows a short notice at the top of the home screen; click it to see the release notes. OFF shows no notice, only a mark on the Mod Settings button. While a new version is available, the Mod Settings button shows a red dot, and the first open after it appears jumps to the update rows.
+- Update Notification Popups: ON by default. A new version shows a short notice at the top of the home screen; click it to see the release notes. OFF shows no notice, only a mark on the Mod Settings button; a version that cannot install automatically is still announced once in a Windows warning. While a new version is available, the Mod Settings button shows a red dot, and the first open after it appears jumps to the update rows.
 - Download Page: opens the GitHub release list for the selected channel.
 - Update Channel: Release, Pre-release or Private Beta; the default is Release. Pre-release also receives newer Release versions. Choosing Private Beta shows Connect and Sign Out below it.
 - Create Diagnostics ZIP is an action button.
@@ -424,6 +429,7 @@ The mod adds Custom at the bottom of the game's Display > Refresh Rate list. Cho
 
 - Automatic updates are supported from the 1.4.0 installation. With Automatic Updates set to Apply Automatically, a verified update is applied while the game runs and used from the next launch. You do not need to close the game, and no separate window opens.
 - For manual updates, close the game and run `Install.cmd` from a newer complete package. Settings are kept.
+- A new version that cannot install automatically is announced on every start until you install it: in a Windows warning on the first start that announces it and in safe mode, otherwise in a window on the home screen. `Yes` or `Download Page` opens that version's release page; close the game and install it with `Install.cmd` from the installation ZIP.
 - Broken BepInEx: if a game update keeps BepInEx from starting, every mod is off but BetterAstralParty still receives updates. When a newer BepInEx is needed, it asks before replacing it; `No` changes nothing.
 - Safe mode: if the last start did not reach the home screen, a window asks before the game shows its first screen whether to start in safe mode. `Yes` turns mod features off and keeps only updates working; `No` tries again as usual. When safe mode applies a new version, a message box says so, and the next start runs normally.
 
@@ -448,7 +454,7 @@ The mod adds Custom at the bottom of the game's Display > Refresh Rate list. Cho
 
 ### Uninstall
 
-Run `Uninstall.cmd` from the latest complete package; a removal window opens. Check how many files it removes, then press Uninstall. Mod files and settings are backed up under `%LOCALAPPDATA%/BetterAstralParty/Backups/v5` before removal, and only the newest backup is kept. Shared BepInEx files and loader settings, other mods and Korean patches are preserved. Settings and replay copies under `%LOCALAPPDATA%\BetterAstralParty` stay as well. Installations of 1.2.x or earlier must use their previous package's uninstaller.
+Run `Uninstall.cmd` from the latest complete package; a removal window opens. Check how many files it removes, then press Uninstall. Mod files and settings are backed up under `%LOCALAPPDATA%/BetterAstralParty/Backups/v5` before removal, and only the newest backup is kept. Shared BepInEx files and loader settings, other mods and Korean patches are preserved. Settings, replay copies and the extra blacklisted players under `%LOCALAPPDATA%\BetterAstralParty` stay as well. Installations of 1.2.x or earlier must use their previous package's uninstaller.
 
 > [!CAUTION]
 > If normal removal fails, run `Force-Uninstall.cmd`. The force-uninstall window shows how many files it deletes, and Details shows the full list. Tick the box confirming that deleted files cannot be restored, then press Delete permanently; it deletes the BetterAstralParty files, settings and recovery backups for that installation without a backup. Shared loader files and other mods are preserved.

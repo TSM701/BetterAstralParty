@@ -107,6 +107,42 @@ internal static class ShapeRaster
         return pixels;
     }
 
+    // The external-link mark (2026-12-15, draft 마 of artifacts/cc/github-link-drafts): a rounded box open at its top right
+    // and an arrow leaving it there, in a size x size mask with 2 pixels of margin.
+    internal static byte[] ExternalLink(int size)
+    {
+        var pixels = new byte[size * size * 4];
+        float s = size - 4f, line = .12f * s;
+        float P(float v) => 2f + v * s;
+        var head = new[] { (P(.5f), P(.06f)), (P(.94f), P(.06f)), (P(.94f), P(.5f)) };
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                float px = x + .5f, py = y + .5f;
+                var box = Math.Abs(BoxDistance(px, py, P(.06f), P(.2f), P(.8f), P(.94f), .14f * s)) - line / 2;
+                var gap = BoxDistance(px, py, P(.42f), P(.12f), P(.9f), P(.58f), 0f);
+                var shaft = SegmentDistance(px, py, P(.38f), P(.62f), P(.86f), P(.14f)) - line / 2;
+                White(pixels, size, x, y, Coverage(Math.Min(Math.Min(Math.Max(box, -gap), shaft), PolygonDistance(head, px, py))));
+            }
+        return pixels;
+    }
+
+    // Signed distance (negative inside) to a rounded box from (left, top) to (right, bottom).
+    private static float BoxDistance(float x, float y, float left, float top, float right, float bottom, float radius)
+    {
+        float halfX = (right - left) / 2, halfY = (bottom - top) / 2;
+        float dx = Math.Abs(x - left - halfX) - (halfX - radius), dy = Math.Abs(y - top - halfY) - (halfY - radius);
+        return MathF.Sqrt(Math.Max(dx, 0) * Math.Max(dx, 0) + Math.Max(dy, 0) * Math.Max(dy, 0)) + Math.Min(Math.Max(dx, dy), 0) - radius;
+    }
+
+    private static float SegmentDistance(float x, float y, float ax, float ay, float bx, float by)
+    {
+        float dx = bx - ax, dy = by - ay;
+        var t = Math.Clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
+        float ex = x - ax - t * dx, ey = y - ay - t * dy;
+        return MathF.Sqrt(ex * ex + ey * ey);
+    }
+
     // Any polygon (points in mask pixels, y down), grown all round by `grow` pixels: the Delay Range's paper plane (2026-12-13).
     internal static byte[] Polygon(int size, (float X, float Y)[] points, float grow)
     {

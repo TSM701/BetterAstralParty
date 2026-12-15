@@ -9,6 +9,7 @@ if (args.Contains("--settings-only"))
 if (args.Contains("--release-updates-only"))
 {
     ReleaseUpdateCheck.Run();
+    ManualInstallCheck.Run();
     return;
 }
 LanguageCheck.Run();
@@ -23,8 +24,12 @@ CustomFrameRateCheck.Run();
 GameWindowCheck.Run();
 BotMarkerCheck.Run();
 RoomMemoryCheck.Run();
+BlacklistKeeperCheck.Run();
 AprilFoolsCheck.Run();
 ThanksRangeCheck.Run();
+ManualInstallCheck.Run();
+PickBuyAllCheck.Run();
+DevMenuCheck.Run();
 
 if (Array.IndexOf(args, "--compare-assembly") is var comparison && comparison >= 0)
 {

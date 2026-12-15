@@ -13,13 +13,13 @@ internal static class GameUi
     private static bool _settingsHomeTouchable;
     private static RuntimeObject? _menuAnchor, _menuPlate;
     private static float _menuOffsetX;
-    // Development builds only (user-requested 2026-11-14): Ctrl+Shift+F11 on the home steps the progress capsule through
+    // Development builds only (user-requested 2026-11-14): the development menu's progressPreview on the home steps the progress capsule through
     // downloading, done and stopped, then off, from a private UpdateProgress; no update state changes and its clicks do nothing.
     private static readonly bool DevelopmentBuild = Plugin.Version.Contains("-dev.", StringComparison.Ordinal);
     private static UpdateProgress? _previewProgress;
     private static int _previewStep;
     private static int _menuLanguageRevision = -1;
-    private static (IntPtr Menu, int Language, string? Version)? _releaseNotice;
+    private static (IntPtr Menu, int Language, string? Version, bool Manual)? _releaseNotice;
     // Progress capsule hung under the Mod Settings button while an update runs; it moves and fades with the button.
     private static RuntimeObject? _progressCap, _progressLabel, _progressFill, _progressDoor, _progressShadow, _progressReason, _progressCode;
     private static RuntimeObject? _progressIconLoad, _progressIconDone, _progressIconStop;
@@ -431,12 +431,13 @@ internal static class GameUi
         if (!Compatibility.Allowed("HomeMenu")) return;
         if (_menu == null || _menu.Get<bool>("isDisposed")) return;
         RefreshUpdateToast();
-        var version = Plugin.Updates.NotificationVersion ?? UpdateNotificationUi.PreviewMark;
-        var state = (_menu.Pointer, ModText.Revision, version);
+        var version = Plugin.Updates.NotificationVersion ?? UpdateNotificationUi.PreviewMark ?? ManualInstallNotice.SimulatedVersion;
+        var manual = version != null && ManualInstallNotice.Key == ReleaseUpdates.VersionKey(version);
+        var state = (_menu.Pointer, ModText.Revision, version, manual);
         if (_releaseNotice == state) return;
         _menuButton!.Field("redPoint")!.Set("selectedIndex", version == null ? 0 : 1);
         var tooltip = ModText.Text("BetterAstralParty · 모드 설정 (F8)");
-        if (version != null) tooltip += "\n" + ModText.Text("새 버전") + ": " + version;
+        if (version != null) tooltip += "\n" + ModText.Text("새 버전") + ": " + version + (manual ? " " + ModText.ManualInstallMark : "");
         _menu.Set("tooltips", tooltip);
         _releaseNotice = state;
     }
@@ -749,9 +750,7 @@ internal static class GameUi
     private static (int Row, int Column) _zone = (-1, -1);
     private static (float X, float Y) _toastAt = (-ToastWidth - 24f, -12f);
 
-    private static bool PreviewKey() => DevelopmentBuild && Input.GetKeyDown(KeyCode.F11)
-        && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
-        && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
+    private static bool PreviewKey() => DevelopmentBuild && DevMenu.Pressed("progressPreview");
 
     // Downloading at 45 %, then done, then stopped on the network (BAP-UPD-FAILED), then the real state again.
     private static void PreviewProgress()

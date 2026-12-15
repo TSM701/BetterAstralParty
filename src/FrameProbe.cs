@@ -9,7 +9,7 @@ namespace BetterAstralParty;
 // thread and GPU medians when the build has frame timing stats on (FrameTimingManager.IsFeatureEnabled), and what was on
 // screen: the map, the zoom scale range, the most monster plates, and the share of frames in a fight and with the PiP small.
 // Frame times go into fixed 0.05 ms bins, so no list grows or is sorted.
-// On demand: Ctrl+Shift+F3 on the field runs a bottleneck test of seven steps, each changing one thing against the same still
+// On demand: the development menu's frameProbe on the field runs a bottleneck test of seven steps, each changing one thing against the same still
 // view and putting it back afterwards: base, render scale 50 %, shadows off (URP shadowDistance 0), post-processing off on
 // the field camera, MSAA 1x, BAP's tick paused (ModUi.Tick skipped), base again. Each step settles 2 s and logs
 // `frameProbe.step` from 10 sampled seconds. A fight, the mod settings or the game losing focus pauses the step (its change
@@ -162,8 +162,7 @@ internal static class FrameProbe
 
     private static void TickCore()
     {
-        var key = Input.GetKeyDown(KeyCode.F3) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
-            && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
+        var key = DevMenu.Pressed("frameProbe");
         var now = Time.unscaledTime;
         Indicator.Tick(now);
         if (_step < 0) { if (key) Start(now); return; }

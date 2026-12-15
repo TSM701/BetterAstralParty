@@ -110,6 +110,12 @@ internal static partial class TestCommands
         Contains(ReadSource(context, "src/PickBuyAllUi.cs"), new[] { "panel?.TypeName == \"StoreExchangePanel\" && panel.Field(\"curShopData\")?.Field<int>(\"tabType\") == StarShopTab",
             "if (change == null || next.Field(\"Item2\") != null || !next.Field<bool>(\"Item3\")) break;", "window.Call(\"ShowReward\", change);\n            pending.Call(\"Dequeue\");\n            bag.Call(\"ApplyBagItemChange\", change);" },
             "Pick & Buy All finds tab 2 and takes only shown bag changes, in the game's order");
+        // Pick & Buy All's card holds the store's Esc (2026-12-15): StorePanel.OnKeyDown leaves the shop on Esc (27) only while its
+        // _FocusStatus is set and it is UIManager.storePanel, and BasePanel.Show and ResumeFocus set the flag again.
+        Pattern(Body(NativeMethod(native, "UI.StorePanel", "OnKeyDown")), @"ldfld System.Boolean UI.BasePanel`1<UI.UIStorePanel>::_FocusStatus\n[\s\S]*UIManager::get_storePanel\(\)[\s\S]*ldc.i4.s 27\n[\s\S]*UIStorePanel::btn_Return[\s\S]*StorePanel::ReturnPanel\(\)", "The store leaves on Esc only while its focus flag is set");
+        Pattern(Body(NativeMethod(native, "UI.BasePanel`1", "ResumeFocus")), @"ldc.i4.1\nIL_[0-9a-f]+: stfld System.Boolean UI.BasePanel`1<T>::_FocusStatus", "A panel's ResumeFocus sets its focus flag");
+        Contains(ReadSource(context, "src/PickBuyAllUi.cs"), new[] { "?.Get(\"storePanel\");", "store.SetField(\"_FocusStatus\", false);", "if (_card != null) HoldEsc(); else ReturnEsc();" },
+            "Pick & Buy All holds the store's Esc while its card shows");
         // Copy Room ID & Password and Remember Room Settings (issue #23, 2026-12-10).
         var roomDefaults = native.MainModule.GetType("GameLogic.RoomDefaultSetting"); var roomSetting = native.MainModule.GetType("UI.UICom_RoomSetting");
         Check(FieldType(native.MainModule.GetType("GameLogic.RoomLogic"), "roomController") == "GameLogic.RoomController"

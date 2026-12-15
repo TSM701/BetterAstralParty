@@ -9,7 +9,7 @@ namespace BetterAstralParty;
 // %LOCALAPPDATA%\BetterAstralParty\UiMeasure (clicks-<start>.jsonl, the newest 10 sessions kept, 8 MB each at most): the
 // object under the pointer, its ancestors and, since hit tests return touchable objects only, the descendants whose screen
 // rect holds the pointer, each with its type, name, resource URL, screen rect, size, scale, pivot, rotation and alpha, and
-// for text fields the text format and the text's length (never the text: player names). Ctrl+Shift+F12 turns a measure mode
+// for text fields the text format and the text's length (never the text: player names). The development menu's uiMeasure turns a measure mode
 // on and off; while it is on, each recorded click also saves a screenshot of that frame (click-<time>.png, the newest 30
 // kept). A failure turns the tool off for the session with one log line and never reaches the mod's other features. The
 // diagnostics collector does not take this folder.
@@ -18,28 +18,23 @@ internal static class UiMeasure
     private static readonly bool DevelopmentBuild = Plugin.Version.Contains("-dev.", StringComparison.Ordinal);
     private const int ShotsKept = 30, SessionsKept = 10, MaxItems = 120, MaxDepth = 6, MaxUnder = 40;
     private const long MaxFileBytes = 8L << 20;
-    private const float NoteWidth = 700f, NoteHeight = 44f, NoteTop = 92f, NoteSeconds = 2f;
     private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BetterAstralParty", "UiMeasure");
     private static readonly JsonSerializerOptions Json = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
     private static string? _file, _pendingShot;
     private static bool _off, _shots, _full;
     private static int _clicks, _pendingFrame;
-    private static RuntimeObject? _note;
-    private static float _noteUntil = -1f;
 
     internal static void Tick()
     {
         if (!DevelopmentBuild || _off) return;
         try
         {
-            if (_noteUntil >= 0f && Time.unscaledTime >= _noteUntil) HideNote();
             if (_pendingShot != null && Time.frameCount > _pendingFrame + 2) CheckShot();
-            if (Input.GetKeyDown(KeyCode.F12) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
-                && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)))
+            if (DevMenu.Pressed("uiMeasure"))
             {
                 _shots = !_shots;
                 Plugin.Diagnostics.Write("uiMeasure mode " + (_shots ? "on" : "off") + " folder=%LOCALAPPDATA%\\BetterAstralParty\\UiMeasure");
-                ShowNote(ModText.UiMeasureMode(_shots));
+                DevMenu.Note(ModText.UiMeasureMode(_shots));
             }
             if (Input.GetMouseButtonDown(0) && !_full) Record();
         }
@@ -47,16 +42,11 @@ internal static class UiMeasure
         {
             _off = true;
             Plugin.Diagnostics.Write("uiMeasure off: " + ex.GetType().Name + ": " + ex.Message);
-            try { HideNote(); } catch { }
         }
     }
 
-    // PvP and cleanup: the capsule goes and measure mode ends; the numbers file stays for the session.
-    internal static void Clear()
-    {
-        HideNote();
-        _shots = false;
-    }
+    // PvP and cleanup: measure mode ends (DevMenu.Clear takes the capsule); the numbers file stays for the session.
+    internal static void Clear() => _shots = false;
 
     private static void Record()
     {
@@ -175,7 +165,7 @@ internal static class UiMeasure
     // ScreenCapture writes the file at the end of this frame; a later tick reports whether it arrived.
     private static string? Shoot()
     {
-        HideNote();
+        DevMenu.HideForShot();
         Directory.CreateDirectory(Folder);
         Prune("click-*.png", ShotsKept - 1);
         var name = "click-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".png";
@@ -205,27 +195,6 @@ internal static class UiMeasure
             try { File.Delete(old); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-    }
-
-    private static void ShowNote(string text)
-    {
-        HideNote();
-        var root = GameUi.Root;
-        if (root == null) return;
-        var box = _note = NativeUi.Component(root, NoteWidth, NoteHeight);
-        box.Set("touchable", false);
-        _ = new NativeUi.Surface(box, NoteWidth, NoteHeight, fixedOpacity: true);
-        var label = NativeUi.Label(box, text, 0, 0, NoteWidth, NoteHeight, 22, dark: true);
-        label.Set("verticalAlign", 1);
-        box.Call("SetXY", (root.Get<float>("width") - NoteWidth) / 2f, NoteTop);
-        _noteUntil = Time.unscaledTime + NoteSeconds;
-    }
-
-    private static void HideNote()
-    {
-        GameUi.Dispose(_note);
-        _note = null;
-        _noteUntil = -1f;
     }
 
     private static float R(float value) => MathF.Round(value, 1);

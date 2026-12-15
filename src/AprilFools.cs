@@ -8,7 +8,7 @@ namespace BetterAstralParty;
 // to take the click, and the settings window's title, help box and search row are drawn in Paint, the help box with a doodle
 // under its default text. Only mod-owned looks change. The home
 // menu and the settings window are built again whenever it turns on or off (ModUi), so turning off is the ordinary build.
-// Drafts in artifacts/cc/april-fools-drafts. Development builds: Ctrl+Shift+F7 while the home shows turns it on or off on any
+// Drafts in artifacts/cc/april-fools-drafts. Development builds: the development menu's homePreview while the home shows turns it on or off on any
 // date, and each turn on lets the button hop again.
 internal static class AprilFools
 {
@@ -26,12 +26,11 @@ internal static class AprilFools
     {
         try
         {
-            if (DevelopmentBuild && GameUi.HomeAvailable && Input.GetKeyDown(KeyCode.F7)
-                && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
-                && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)))
+            if (DevelopmentBuild && GameUi.HomeAvailable && DevMenu.Pressed("homePreview"))
             {
                 _preview = !_preview;
                 if (_preview) _dodged = false;
+                DevMenu.Toggled("homePreview", _preview);
             }
             if (Time.unscaledTime >= _checkAt)
             {

@@ -93,6 +93,13 @@ internal static class FieldZoomGeometry
     internal static float CappedLimit(float native, float fit, float share) =>
         fit > native && native > 0 ? native + (fit - native) * Math.Clamp(share, 0f, 1f) : fit;
 
+    // The depth along `forward` of the corner of a box nearest the camera.
+    internal static double NearestDepth(Point min, Point max, Point camera, Point forward)
+    {
+        static double Near(double min, double max, double camera, double along) => Math.Min((min - camera) * along, (max - camera) * along);
+        return Near(min.X, max.X, camera.X, forward.X) + Near(min.Y, max.Y, camera.Y, forward.Y) + Near(min.Z, max.Z, camera.Z, forward.Z);
+    }
+
     private static float CeilingFloat(double value)
     {
         var result = (float)value;

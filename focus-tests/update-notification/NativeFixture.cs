@@ -7,14 +7,15 @@ namespace UnityEngine
     internal enum KeyCode { Escape, Return, F8, F9, LeftControl, RightControl, LeftShift, RightShift }
     internal static class Input
     {
-        internal static bool Down, Up, Escape, Enter, Settings, Preview; // Preview: Ctrl+Shift+F9
+        internal static bool Down, Up, Escape, Enter, Settings, Preview; // Preview: the development menu's updatePreview (DevMenu below)
         internal static bool Held; // the left button stays down across frames
         internal static bool GetMouseButton(int button) => button == 0 && (Down || Held);
-        internal static bool anyKeyDown => Escape || Enter || Settings || Preview;
+        // A development menu pick arrives the frame after its digit, with no key down (DevMenu below).
+        internal static bool anyKeyDown => Escape || Enter || Settings;
         internal static bool GetMouseButtonDown(int button) => button == 0 && Down;
         internal static bool GetMouseButtonUp(int button) => button == 0 && Up;
-        internal static bool GetKeyDown(KeyCode key) => key switch { KeyCode.Escape => Escape, KeyCode.Return => Enter, KeyCode.F9 => Preview, _ => Settings };
-        internal static bool GetKey(KeyCode key) => Preview && key is KeyCode.LeftControl or KeyCode.LeftShift;
+        internal static bool GetKeyDown(KeyCode key) => key switch { KeyCode.Escape => Escape, KeyCode.Return => Enter, _ => Settings };
+        internal static bool GetKey(KeyCode key) => false;
         internal static void Reset() { Down = Up = Escape = Enter = Settings = Preview = false; }
     }
 }
@@ -48,6 +49,14 @@ namespace BetterAstralParty.Updating
 }
 namespace BetterAstralParty
 {
+    // The development menu's pick of its update preview item, as a frame's Input.Preview.
+    internal static class DevMenu
+    {
+        internal static bool Waiting(string id) => id == "updatePreview" && UnityEngine.Input.Preview;
+        internal static bool Pressed(string id) => Waiting(id);
+        internal static void Toggled(string id, bool on) { }
+        internal static void Note(string text) { }
+    }
     internal sealed record ChannelTransitionProposal(Updating.VerifiedUpdateDescriptor Descriptor);
     internal enum AutomaticUpdateStatus { NotConfigured, Idle, MissingAssets, Downloading, Preparing, Ready, Queued, Cancelling, Cancelled, CancelFailed, CheckingInstallation, RecoveryRequired, FilesBusy, AlreadyClaimed, ManualUpgradeRequired, Failed, Committed, RetryWaiting, FaultDisabled, FaultStorageFailed, Reactivating, TransitionRequired }
     internal enum ReleaseSessionStatus { NotConfigured, SignedOut, AwaitingInput, Connected, InvalidInput, Cancelled, Expired, AuthenticationRequired, AccessUnavailable, InputFailed, Restoring, StorageFailed }
@@ -89,6 +98,17 @@ namespace BetterAstralParty
         internal static readonly FixtureLog Diagnostics = new();
     }
     internal sealed class FixtureLog { internal readonly List<string> Lines = new(); internal void Write(string line) => Lines.Add(line); }
+    // The plugin's ManualInstallNotice decides the target and the run's notice; here only what the window reads and calls.
+    internal static class ManualInstallNotice
+    {
+        internal static string? Key;
+        internal static bool Window;
+        internal static ReleaseUpdateResult? Simulated { get; set; }
+        internal static readonly List<string> Calls = new();
+        internal static void Shown(string key) => Calls.Add("shown:" + key);
+        internal static void OpenPage(Uri page) => Calls.Add("page:" + page.AbsoluteUri);
+        internal static void Preview(string version, Uri page) => Calls.Add("preview:" + version);
+    }
     internal sealed class RuntimeObject
     {
         private static int _sequence;

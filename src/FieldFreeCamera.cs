@@ -148,7 +148,7 @@ internal static class FieldFreeCamera
                 return false;
             }
         }
-        if (count < 1 || count > 64) { Suspend(); return false; }
+        if (count < 1 || count > 64) { Yield("stack"); return false; }
         var native = stack![0].blend?.CamB;
         var nativePointer = native?.Pointer ?? IntPtr.Zero;
         // Field character/card cameras may change while the owned view stays fixed.
@@ -159,7 +159,7 @@ internal static class FieldFreeCamera
         // while the field camera is off for a full-screen fight, so the field comes back held.
         if (blocked && !FightPip.HoldsField || !supported || count != (_override >= 0 ? 2 : 1)
             || _override >= 0 && (stack[1].id != _override || stack[1].blend?.CamB?.Pointer != _camera!.Pointer))
-        { Suspend(); return false; }
+        { Yield(blocked && !FightPip.HoldsField ? "blocked" : !supported ? "unsupported" : "frames=" + count); return false; }
         // A return pressed while a Fight PiP held the field ends the free view once the hold does.
         if (_returnPending && !FightPip.HoldsField)
         {
@@ -180,6 +180,7 @@ internal static class FieldFreeCamera
             if (stack[0].blend is { IsComplete: false }) return false;
             Acquire();
         }
+        FreeCameraRotation.Tick(_anchor!, _camera!);
         return true;
     }
 
@@ -191,12 +192,22 @@ internal static class FieldFreeCamera
         _override = _brain!.SetCameraOverride(-1, null, _camera!.Cast<ICinemachineCamera>(), 1f, -1f);
         if (_override < 0) throw new InvalidOperationException("Owned field camera override unavailable");
         _acquireUncertain = false;
+        Plugin.Diagnostics.State("fieldFreeCamera.override", "acquired");
+    }
+
+    // The owned view gives the field back to the game's cameras for now (bounded: logged when the reason changes), so a view
+    // that looked reset during an encounter can be told from one that ended.
+    private static void Yield(string reason)
+    {
+        Plugin.Diagnostics.State("fieldFreeCamera.override", "yielded: " + reason);
+        Suspend();
     }
 
     internal static void Pan(RuntimeObject free, bool allowed, bool onUi, bool fieldIndicator = false)
     {
+        // The wheel button turns the view while Free Camera Rotation is on, and the view still pans then (user-requested 2026-12-15).
         if (!allowed || _override < 0 || !_anchor || !Application.isFocused || Input.touchCount != 0
-            || Input.GetMouseButton(1) || Input.GetMouseButton(2))
+            || Input.GetMouseButton(1) || Input.GetMouseButton(2) && !FreeCameraRotation.Enabled)
         { _dragging = _indicatorPress = false; return; }
         var settings = RuntimeObject.FindClass("Core", "GameSettings");
         var delta = new Vector3();
@@ -245,6 +256,7 @@ internal static class FieldFreeCamera
             if (float.IsFinite(speed) && speed > 0 && float.IsFinite(Time.deltaTime) && Time.deltaTime > 0)
                 delta += (transform.forward * Axis("Vertical") + transform.right * Axis("Horizontal")) * speed * Math.Min(Time.deltaTime, .1f);
         }
+        delta = FreeCameraRotation.Turned(delta);
         delta.y = 0;
         if (!float.IsFinite(delta.x) || !float.IsFinite(delta.z) || delta.sqrMagnitude == 0
             || !FieldZoomUi.TryPanBounds(out var bounds)) return;
@@ -309,5 +321,6 @@ internal static class FieldFreeCamera
         _cameraObject = _anchor = null; _camera = null; _brain = null; _scene = null;
         _returnPending = _dragging = _indicatorPress = Moved = false;
         _focusTarget = _follow = null;
+        FreeCameraRotation.Clear("free view ended");
     }
 }

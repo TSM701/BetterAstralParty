@@ -32,15 +32,18 @@ internal static class SafeModeNotice
     // The box for the current update state, keyed so each one shows once; null says nothing new. Safe mode itself, a
     // download and its session-only stop stay silent: the player chose safe mode, and the next start downloads again.
     // automatic: a found update can download and apply by itself (no latch, both automatic settings ON).
-    internal static (string Key, string Text)? Message(AutomaticUpdateStatus status, string target, bool available, bool automatic, bool loaderBroken = false)
+    // manual: a release that cannot install automatically (ManualInstallPlan), held through rechecks.
+    internal static (string Key, string Text)? Message(AutomaticUpdateStatus status, string target, bool available, bool automatic, bool loaderBroken = false, string manual = "")
     {
-        if (target.Length == 0) return null;
+        if (target.Length == 0) return manual.Length == 0 ? null : ("manual:" + manual, ModText.ManualInstallBox(manual, null));
         if (loaderBroken && status == AutomaticUpdateStatus.Committed)
             return ("committed:" + target, $"BepInEx가 시작되지 않아 모드가 모두 꺼져 있습니다.\r\nBetterAstralParty {target} 업데이트를 적용했습니다. 게임을 다시 시작하세요.\r\n\r\n"
                 + $"BepInEx did not start, so every mod is off.\r\nThe BetterAstralParty {target} update was applied. Restart the game.");
         if (status == AutomaticUpdateStatus.Committed)
             return ("committed:" + target, $"안전 모드에서 {target} 업데이트를 적용했습니다.\r\n게임을 다시 시작하면 새 버전으로 실행됩니다.\r\n\r\n"
                 + $"Safe mode applied the {target} update.\r\nRestart the game to use it.");
+        // Before the blocked box: that one also fits, but only this one opens the download page.
+        if (manual.Length != 0) return ("manual:" + manual, ModText.ManualInstallBox(manual, null));
         if (available && !automatic)
             return ("blocked:" + target, $"{target} 업데이트가 있지만 안전 모드에서 자동으로 적용할 수 없습니다.\r\n다운로드 페이지에서 설치 ZIP을 받아 Install.cmd로 설치하세요.\r\n\r\n"
                 + $"The {target} update is available, but safe mode cannot apply it automatically.\r\nDownload the installation ZIP and run Install.cmd.");
@@ -69,6 +72,16 @@ internal static class SafeModeNotice
         _ => "업데이트 복구가 필요해 BetterAstralParty를 켜지 않았습니다.\r\n게임을 닫고 Install.cmd를 다시 실행하세요.\r\n\r\n"
             + "An update needs recovery, so BetterAstralParty stays off.\r\nClose the game and run Install.cmd again."
     };
+
+    // The manual install notice's box: Yes opens the download page. No is the default button, so an Enter or Space meant
+    // for the game opens no browser. Like Tell it stands alone and topmost on its own thread; answered gets true (Yes),
+    // false (No) or null (no box). MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST.
+    internal static void AskPage(string text, Action<bool?> answered) => new Thread(() =>
+    {
+        bool? yes = null;
+        try { yes = MessageBoxW(IntPtr.Zero, text, "BetterAstralParty", 0x4 | 0x30 | 0x100 | 0x10000 | 0x40000) switch { 6 => true, 7 => false, _ => null }; } catch { }
+        try { answered(yes); } catch { }
+    }) { IsBackground = true, Name = "BAP manual install notice" }.Start();
 
     // Its own thread keeps updates running while the box is open. No window owns it, so the game stays usable,
     // and topmost keeps it above the fullscreen game. MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST.

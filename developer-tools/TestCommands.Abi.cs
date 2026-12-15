@@ -220,7 +220,7 @@ internal static partial class TestCommands
         var begin = NativeMethod(native, "FairyGUI.UpdateContext", "Begin").Body.Instructions.Select(instruction => instruction.Operand).OfType<MemberReference>().Select(reference => reference.Name).ToList();
         Check(begin.Contains("clipped") && begin.Contains("_clipStack") && begin.Contains("stencilReferenceValue"), "Native frame start clears the clip state");
         Contains(smooth, new[] { "internal static void WatchTree(RuntimeObject component) => Trees.Add(component);", "Trees.RemoveAll(tree => tree.Get<bool>(\"isDisposed\"));",
-            "display.Get(\"graphics\")?.Field(\"_manager\")", "RuntimeObject.Is(display.Pointer, _containerClass)", "display.Field(\"_children\")!", "foreach (var manager in Managers) count += Purge(manager, \"tree\", owned: false, destroy);" }, "Smooth shapes drop destroyed materials of every texture drawn in a mod clip context");
+            "display.Get(\"graphics\")?.Field(\"_manager\")", "RuntimeObject.Is(display.Pointer, _containerClass)", "display.Field(\"_children\")!", "foreach (var manager in Managers) count += Purge(manager, \"tree\", owned: false);" }, "Smooth shapes drop destroyed materials of every texture drawn in a mod clip context");
         // Unload guard (2026-11-24, the Magic Academy phase-change race): the mod's own textures' materials stay out of
         // Resources.UnloadUnusedAssets and are retired here (out of the cache first) once unused; the repro keys run in
         // development builds only.
@@ -357,7 +357,8 @@ internal static partial class TestCommands
         var source = GeneralWithoutNamespace(ReadSource(context, "src/PvpSafety.cs")); var driver = ReadSource(context, "src/ModUi.cs"); var gate = driver.IndexOf("PvpSafety.Poll()", StringComparison.Ordinal);
         // Derived, not listed by hand (2026-11-20, user-approved: the hand list had missed 11 ticks, the capsules among them).
         // Gameplay ticks run only after the PvP early return, and each has its cleanup in PvpCleanup, apart from ticks that show
-        // and hold nothing in a match; before the gate only the update and focus observers tick.
+        // and hold nothing in a match; before the gate only the update and focus observers tick (the manual install notice is
+        // an update observer: it reads no game information, and outside a run without the home it waits for an idle home).
         var core = driver[driver.IndexOf("private static void TickCore()", StringComparison.Ordinal)..];
         core = core[..core.IndexOf("\n    }\n", StringComparison.Ordinal)];
         var poll = core.IndexOf("PvpSafety.Poll()", StringComparison.Ordinal);
@@ -371,11 +372,12 @@ internal static partial class TestCommands
         var gameplay = Ticks(core[open..]);
         Check(cleanup.Length > 0 && gameplay.Length >= 30 && gameplay.Contains("PlayerIndicatorUi") && gameplay.Contains("FightPip"), "Gameplay ticks found after the PvP gate");
         foreach (var name in gameplay) Check(quiet.Contains(name) || Regex.IsMatch(cleanup, @"\b" + name + @"\.[A-Z]"), "PvP cleanup for every gameplay tick: " + name);
-        foreach (var name in Ticks(core[..poll])) Check(name is "Updates" or "Automatic" or "MatchFocus" or "GameWindow", "Only observers and the window settings tick before the PvP gate: " + name);
+        foreach (var name in Ticks(core[..poll])) Check(name is "Updates" or "Automatic" or "ManualInstallNotice" or "MatchFocus" or "GameWindow", "Only observers and the window settings tick before the PvP gate: " + name);
         foreach (var name in new[] { "Request", "SetField(", ".Set(", ".Call(" }) Check(!source.Contains(name, StringComparison.Ordinal), "Read-only PvP gate " + name);
         Check(driver.Contains("if (PvpSafety.Suspended) FocusAudio.Restore(); else FocusAudio.Tick();", StringComparison.Ordinal) && driver.IndexOf("FocusAudio.Tick()", StringComparison.Ordinal) < driver.IndexOf("if (pauseGameplay)", StringComparison.Ordinal), "Startup audio independent of gameplay readiness");
         RunGeneralFixture(context, stage, GeneralPvpSafety0.Replace("__NS__", "BapPvpSafety", StringComparison.Ordinal).Replace("__SOURCE__", source, StringComparison.Ordinal), "BapPvpSafety.Check.Run()", pin);
         PveClassifier(context, stage, pin);
+        Blacklist(context, stage, pin);
     }
 
     private static void MatchingEventAudit(DevContext context)

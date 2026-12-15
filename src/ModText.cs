@@ -115,6 +115,8 @@ internal static class ModText
     internal static bool Korean { get; private set; } = true;
     internal static int Revision { get; private set; }
     private static bool _automaticKorean;
+    // The home menu title decided Auto in this run; until then a Windows box writes both languages.
+    private static bool _titleRead;
     internal static string Mode { get; private set; } = "Auto";
     internal static string Normalize(string? mode) => mode switch
     {
@@ -126,12 +128,14 @@ internal static class ModText
     {
         Mode = Normalize(mode);
         if (!string.IsNullOrWhiteSpace(nativeMenuTitle))
-            _automaticKorean = nativeMenuTitle.Any(c => c is >= '\uAC00' and <= '\uD7A3');
+        { _automaticKorean = nativeMenuTitle.Any(c => c is >= '\uAC00' and <= '\uD7A3'); _titleRead = true; }
         var korean = Mode == "한국어" || Mode == "Auto" && _automaticKorean;
         if (Korean == korean) return;
         Korean = korean;
         Revision++;
     }
+    // A Windows box's language: the mod language once it is known, null (both) while Auto has no home title yet.
+    internal static bool? BoxLanguage => Mode == "Auto" && !_titleRead ? null : Korean;
     internal static string LanguageState => Mode == "Auto" ? Text("자동") + (Korean ? " (한국어)" : " (EN)") : Mode;
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
@@ -262,6 +266,13 @@ internal static class ModText
         ["사본 폴더 열기"] = "Open Copies Folder",
         ["리플레이 사본이 있는 폴더를\n파일 탐색기로 엽니다.\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"] = "Opens the folder with the replay\ncopies in File Explorer.\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays",
         ["게임 기본 개수까지만 저장하고\n사본을 만들지 않습니다."] = "Saves only as many as the game allows\nand keeps no copies.",
+        // The game's own English says Blacklist, never Block (user-decided 2026-12-15); it has no Korean, and 차단 is the Korean patch's word.
+        ["차단 목록 한도 해제"] = "Remove Blacklist Limit",
+        ["친구 화면 차단 목록"] = "Friends screen blacklist",
+        ["30명을 넘어도 차단할 수 있습니다.\n추가로 차단한 사람도 채팅이 꺼지고\n방 목록에 차단 표시가 나옵니다."] = "Blacklists players past the game's 30.\nThey are muted and marked in the\nroom list like the others.",
+        ["게임 기본 한도까지만 차단합니다.\n추가로 차단한 사람은\n다시 켤 때까지 차단되지 않습니다."] = "Blacklists only up to the game's limit.\nExtra players stay off the blacklist\nuntil this is ON again.",
+        ["차단 목록 폴더 열기"] = "Open Blacklist Folder",
+        ["추가로 차단한 사람을 저장한 폴더를\n파일 탐색기로 엽니다.\n모드를 제거해도 남습니다.\n%LOCALAPPDATA%\\\nBetterAstralParty\\Blacklist"] = "Opens the folder with the extra\nblacklisted players in File Explorer.\nIt stays after removing the mod.\n%LOCALAPPDATA%\\\nBetterAstralParty\\Blacklist",
         ["골라서 일괄 구매"] = "Pick & Buy All",
         ["스타 코인 상점"] = "Star Coin Shop",
         ["방 ID·비밀번호 복사"] = "Copy Room ID & Password",
@@ -283,7 +294,7 @@ internal static class ModText
         ["공지가 자동으로 열리지 않습니다."] = "Login notices do not open automatically.",
         ["따로 누르지 않아도\n새 버전을 찾습니다."] = "Checks for new versions\nwithout pressing Check Updates.",
         ["새 버전이 나오면 홈 화면 위쪽에\n잠깐 알림을 띄웁니다.\n누르면 변경 내역이 열립니다."] = "Briefly shows a notice at the top of\nthe home screen for a new version.\nClick it to see the release notes.",
-        ["알림을 띄우지 않고\n모드 설정 버튼에만 표시합니다."] = "Shows no notice, only a mark\non the Mod Settings button.",
+        ["새 버전 알림을 띄우지 않고\n모드 설정 버튼에 표시합니다.\n자동 설치가 안 되는 버전은 경고창으로 한 번 알립니다."] = "Shows no notice, only a mark\non the Mod Settings button.\nA version that cannot install automatically\nis announced once in a Windows warning.",
         ["새 버전이 나왔습니다 · 눌러서 변경 내역 보기"] = "A new version is out · Click to see what's new",
         ["새 버전을 자동으로 받습니다.\n서명이 확인된 버전만 받습니다."] = "Downloads new versions automatically.\nOnly versions with a verified signature.",
         ["받은 업데이트를 바로 적용하고\n다음 실행부터 새 버전을 사용합니다."] = "Applies downloaded updates and\nruns the new version from the next launch.",
@@ -400,12 +411,17 @@ internal static class ModText
         ["로그인 직후"] = "Right after login",
         ["모드 업데이트"] = "Mod updates",
         ["홈 화면"] = "Home screen",
-        ["사용 불가 미리보기 · Ctrl+Shift+F10으로 복구"] = "Unavailable preview · Ctrl+Shift+F10 restores",
+        ["사용 불가 미리보기 · 개발 메뉴에서 다시 눌러 복구"] = "Unavailable preview · press it again in the dev menu",
         ["내 PC"] = "This PC",
         ["캐릭터"] = "Characters",
         ["편의 기능"] = "Convenience",
         ["실험 기능"] = "Experimental",
         ["구버전 리플레이 재생"] = "Old Version Replays",
+        ["자유 시점 회전"] = "Free Camera Rotation",
+        ["자유 시점에서 휠 버튼을 누른 채 끌면\n좌우로 돌리거나 위아래로 기울입니다.\n턴 바의 '회전 시점 초기화'로\n원래 각도로 돌아갑니다."] = "Drag with the wheel button held in the\nfree camera to turn or tilt it.\nReset Angle on the turn bar\nreturns the game's angle.",
+        ["회전 시점 초기화"] = "Reset Angle",
+        ["자유 시점을 게임 기본 각도로만 봅니다."] = "The free camera keeps the game's angle.",
+        ["자유 시점"] = "Free Camera",
         ["버전이 다른 리플레이도 재생합니다.\n지금 게임과 규칙이 달라 도중에\n멈추거나 화면이 틀릴 수 있습니다."] = "Plays replays from other game versions.\nThe rules have changed since, so they may\nstop midway or show the wrong outcome.",
         ["버전이 다른 리플레이는\n게임 기본처럼 재생하지 않습니다."] = "Replays from other versions stay\nunplayable, as in the base game.",
         ["전적 리플레이"] = "Match record replays",
@@ -572,13 +588,13 @@ internal static class ModText
         ["이름·설명·위치 글자로 찾습니다"] = "Searches names, descriptions and places",
         ["계산 미반영"] = "Not in calculations",
         // Received Likes' note on a muted sender's card (2026-11-16). Official terms: 이모티콘 차단 = Block Emojis; the
-        // friend list's 차단 = Block.
+        // friend screen's 차단 = Blacklist.
         ["보낸 좋아요 미표시"] = "Sent Likes Hidden",
         ["이번 경기에서 이 플레이어의 이모티콘을 차단했습니다."] = "You blocked this player's emojis in this match.",
-        ["친구 목록에서 차단한 플레이어라 경기마다 이모티콘이 자동으로 차단됩니다."] = "You blocked this player in your friend list, so their emojis are blocked in every match.",
+        ["친구 목록에서 차단한 플레이어라 경기마다 이모티콘이 자동으로 차단됩니다."] = "You blacklisted this player, so their emojis are blocked in every match.",
         ["좋아요 알림은 채팅 메시지로 오는데, 게임이 차단한 플레이어의 메시지를 받자마자 버려서 도장으로 셀 수 없습니다."] = "Like notices arrive as chat messages, and the game drops messages from blocked players on arrival, so their likes can't show as stamps.",
         ["다른 플레이어가 보낸 좋아요는 그대로 표시되고, 이 차단은 이번 경기에만 적용됩니다."] = "Likes from other players still show. This block lasts for this match only.",
-        ["다른 플레이어가 보낸 좋아요는 그대로 표시되고, 친구 목록에서 차단을 풀기 전까지 계속 적용됩니다."] = "Likes from other players still show. This block stays until you unblock them in your friend list.",
+        ["다른 플레이어가 보낸 좋아요는 그대로 표시되고, 친구 목록에서 차단을 풀기 전까지 계속 적용됩니다."] = "Likes from other players still show. This block stays until you remove them from your blacklist.",
         ["이 효과는 아직 모드 계산에 들어가지 않습니다. 위 조건은 이 효과를 빼고 계산해서 실제 결과와 다를 수 있습니다."] = "These effects are not part of the mod's calculation yet. The conditions above leave them out, so the actual result can differ.",
         ["정보 부족"] = "Unknown",
         ["불가"] = "None",
@@ -639,10 +655,42 @@ internal static class ModText
         "no field" => Korean ? "프레임 측정은 필드에서만 할 수 있습니다" : "The frame test runs on the field only",
         _ => (Korean ? "프레임 측정 중단: " : "Frame test stopped: ") + FrameTestReason(reason),
     };
-    // The development-only click measure's capsule (UiMeasure, Ctrl+Shift+F12).
-    internal static string UiMeasureMode(bool on) => on
-        ? Korean ? "UI 측정 모드 켜짐 · 클릭마다 화면도 저장합니다" : "UI measure mode on · each click also saves a screenshot"
-        : Korean ? "UI 측정 모드 꺼짐 · 클릭 수치만 저장합니다" : "UI measure mode off · clicks save numbers only";
+    // The development menu (DevMenu, Ctrl+`): its title and its items, by DevMenuPlan's ids.
+    // The development menu and its capsules are Korean only (user-decided 2026-12-15): only the developer sees them.
+    internal static string DevMenuTitle => "개발 메뉴 · 숫자 키로 실행 · Ctrl+`로 닫기";
+    internal static string DevMenuItem(string id) => id switch
+    {
+        "updatePreview" => "업데이트 알림 미리보기",
+        "progressPreview" => "업데이트 진행 표시 미리보기",
+        "manualInstall" => "수동 설치 모의 실험 켜기/끄기",
+        "homePreview" => "특별 홈 버튼 미리보기 켜기/끄기",
+        "blacklistFull" => "서버 차단 목록 가득 찬 상태 켜기/끄기",
+        "frameProbe" => "프레임 병목 측정 시작/중단",
+        "monsterPlates" => "몬스터 이름표 직접 배치 켜기/끄기",
+        "botMarker" => "포인터 아래 플레이어 연결 상태 넘기기",
+        "pipGuide" => "Fight PiP 안내 다시 보기",
+        "pipSolo" => "Fight PiP 혼자 시험: 상대 말풍선",
+        "settingUnavailable" => "포인터 아래 설정 '사용 불가' 보기/복구",
+        "uiMeasure" => "UI 측정 모드 켜기/끄기",
+        "shapeGuard" => "둥근 도형 보호 켜기/끄기",
+        "shapeUnload" => "미사용 리소스 해제 재현",
+        _ => id,
+    };
+    // An on/off item's capsule (DevMenu.Toggled): its label with the new state.
+    internal static string DevMenuToggled(string id, bool on) => DevMenuItem(id).Replace("켜기/끄기", on ? "켜짐" : "꺼짐");
+    // A pick its action could not run: what it needs.
+    internal static string DevMenuMiss(string id) => DevMenuItem(id) + " · " + id switch
+    {
+        "botMarker" => "포인터를 플레이어 바 위에 두고 누르세요",
+        "settingUnavailable" => "포인터를 설정 줄 위에 두고 누르세요",
+        _ => "지금은 실행되지 않음",
+    };
+    // pipGuide outside a watched fight that started full screen.
+    internal static string DevMenuGuideLater(bool fullStart) => fullStart
+        ? "Fight PiP 안내 · 다음 관전 전투에서 표시"
+        : "Fight PiP 안내 · 관전 시작 화면이 작은 창이라 표시되지 않음";
+    // The development-only click measure's capsule (UiMeasure, the development menu's uiMeasure).
+    internal static string UiMeasureMode(bool on) => on ? "UI 측정 모드 켜짐 · 클릭마다 화면도 저장합니다" : "UI 측정 모드 꺼짐 · 클릭 수치만 저장합니다";
     private static string FrameTestReason(string reason) => Korean
         ? reason switch { "fight" => "전투", "settings" => "모드 설정", "game settings" => "게임 설정", "unfocused" => "창 전환", "cancelled" => "다시 누름", "scene changed" => "장면 전환", "pvp" => "PvP", _ => reason }
         : reason switch { "fight" => "fight", "settings" => "mod settings", "game settings" => "game settings", "unfocused" => "window switched", "cancelled" => "pressed again", "scene changed" => "scene changed", "pvp" => "PvP", _ => reason };
@@ -757,7 +805,9 @@ internal static class ModText
             AutomaticUpdateStatus.Downloading or AutomaticUpdateStatus.Preparing or AutomaticUpdateStatus.RetryWaiting =>
                 Korean ? "준비가 끝나면 자동 적용 설정에 따라 바로 적용합니다." : "When ready, it applies right away if automatic apply is on.",
             AutomaticUpdateStatus.TransitionRequired => Korean ? "채널 전환은 업데이트 설정에서 별도로 확인하고 승인해야 합니다." : "Review and confirm a channel switch separately in Update Settings.",
-            AutomaticUpdateStatus.Ready => Korean ? "다운로드가 준비되었습니다. 업데이트 설정을 확인하세요." : "The download is ready. Check Update Settings.",
+            // Ready waits for the player's own apply when automatic apply is off (user-reported 2026-12-14: a restart there
+            // left the update unapplied), so the line names the button.
+            AutomaticUpdateStatus.Ready => Korean ? "업데이트 설정에서 '업데이트 적용'을 눌러야 다음 실행부터 새 버전을 사용합니다." : "Press Apply Update in Update Settings to use the new version from the next launch.",
             AutomaticUpdateStatus.Queued => Korean ? "업데이트를 적용하고 있습니다. 다음 실행부터 새 버전을 사용합니다." : "Applying the update. The new version runs from the next launch.",
             AutomaticUpdateStatus.Cancelled or AutomaticUpdateStatus.Cancelling => Korean ? "취소 상태는 업데이트 설정에서 확인할 수 있습니다." : "Check the cancellation status in Update Settings.",
             AutomaticUpdateStatus.FaultDisabled or AutomaticUpdateStatus.FaultStorageFailed or AutomaticUpdateStatus.RecoveryRequired or AutomaticUpdateStatus.CancelFailed or AutomaticUpdateStatus.Failed =>
@@ -771,6 +821,32 @@ internal static class ModText
             + (check == ReleaseUpdateStatus.Available ? "" : "\n" + UpdateStatus(check)) + "\n\n" + guidance
             + "\n\n" + Text("변경 사항") + ":\n"
             + (notes.Length == 0 ? Text("변경 사항 없음") : notes);
+    }
+
+    // The manual install notice (2026-12-14) says only that this version cannot install itself, never why, so it also
+    // fits a release that lost a file by mistake. korean null writes both languages, as safe mode's boxes do.
+    internal static string ManualInstallBox(string version, bool? korean)
+    {
+        var ko = $"BetterAstralParty {version} 업데이트는 자동으로 설치할 수 없습니다.\r\n직접 설치하지 않으면 이후 업데이트도 자동으로 받지 못할 수 있습니다.\r\n\r\n"
+            + "게임을 닫은 뒤 다운로드 페이지에서 설치 ZIP을 받아 Install.cmd를 실행하세요.\r\n\r\n예: 다운로드 페이지 열기\r\n아니요: 닫기";
+        var en = $"The BetterAstralParty {version} update cannot install automatically.\r\nUntil you install it by hand, later updates may not arrive automatically either.\r\n\r\n"
+            + "Close the game, then download the installation ZIP from the download page and run Install.cmd.\r\n\r\nYes: open the download page\r\nNo: close";
+        return korean switch { true => ko, false => en, null => ko + "\r\n\r\n" + en };
+    }
+    internal static string ManualInstallStatus => Korean ? "수동 설치 필요" : "Manual Install Required";
+    internal static string ManualInstallMark => Korean ? "(수동 설치 필요)" : "(manual install required)";
+    internal static string ManualInstallHelp(string current, string version) => ManualInstallStatus + "\n" + (Korean
+        ? "이 버전은 자동으로 설치할 수 없습니다. 다운로드 페이지에서 설치 ZIP을 받아 Install.cmd로 설치하세요."
+        : "This version cannot install automatically. Download the installation ZIP from the download page and install it with Install.cmd.")
+        + "\n\n" + Text("현재 버전") + ": " + current + "\n" + Text("새 버전") + ": " + version;
+    // The window keeps the notes' closing install line, which names the exact ZIP.
+    internal static string ManualInstallDetails(ReleaseUpdate release, string current)
+    {
+        var notes = ReleaseUpdates.DisplayNotes(ReleaseUpdates.PlainText(release.Notes, ReleaseUpdates.MaxNotes), Korean, installLine: true);
+        return Text("현재 버전") + ": " + current + "\n" + Text("새 버전") + ": " + release.Version + "\n\n" + (Korean
+            ? "이 버전은 게임 안에서 자동으로 설치할 수 없습니다.\n설치하지 않으면 이후 업데이트도 자동으로 받지 못할 수 있습니다.\n\n설치 방법\n1. 게임을 닫습니다.\n2. 다운로드 페이지에서 설치 ZIP을 받아 압축을 풉니다.\n3. Install.cmd를 실행합니다."
+            : "This version cannot install itself in the game.\nUntil you install it, later updates may not arrive automatically either.\n\nHow to install\n1. Close the game.\n2. Download the installation ZIP from the download page and extract it.\n3. Run Install.cmd.")
+            + "\n\n" + Text("변경 사항") + ":\n" + (notes.Length == 0 ? Text("변경 사항 없음") : notes);
     }
 
     // A lower or equal release on another channel is a switch target, not a new version.

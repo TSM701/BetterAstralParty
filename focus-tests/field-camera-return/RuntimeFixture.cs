@@ -581,7 +581,8 @@ namespace FieldCameraReturnTest
             s = new Scene(); s.Frame(down: true, held: true, hit: true); s.Release(); Assert(FieldFreeCamera.Returns == 1 && RefreshCalls > 0); s.Clean();
             s = new Scene(); s.Clean(); s.Frame(down: true, held: true); Assert(s.Root.Children.Count == 0);
             s.Frame(up: true); Assert(s.Root.Children.Count == 0); s.Frame(); Assert(s.Root.Children.Count == 1); s.Clean();
-            foreach (var button in new[] { 1, 2 }) { s = new Scene(); s.Clean(); Input.Held[button] = true; s.Frame(); Assert(s.Root.Children.Count == 0); Input.Held[button] = false; s.Frame(); Assert(s.Root.Children.Count == 1); s.Clean(); }
+            // The wheel button enters the free view (Free Camera Rotation), so the button must be able to show while it is held.
+            foreach (var button in new[] { 1, 2 }) { s = new Scene(); s.Clean(); Input.Held[button] = true; s.Frame(); Assert(s.Root.Children.Count == button - 1); Input.Held[button] = false; s.Frame(); Assert(s.Root.Children.Count == 1); s.Clean(); }
         }
         private static void PinIndependence()
         {

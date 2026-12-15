@@ -7,6 +7,7 @@ internal static class SafeModeUpdater
 {
     private static Thread? _thread;
     private static string _notice = "";
+    private static ManualInstallTarget? _manual;
     internal static void Start()
     {
         if (_thread != null) return;
@@ -51,8 +52,13 @@ internal static class SafeModeUpdater
             var target = automatic.Snapshot.TargetVersion is { Length: > 0 } running ? running : release?.Version ?? "";
             var unattended = automatic.AutoDownload && automatic.ApplyAfterExit && automatic.Fault == null && automatic.Status is not (AutomaticUpdateStatus.FaultDisabled
                 or AutomaticUpdateStatus.FaultStorageFailed or AutomaticUpdateStatus.RecoveryRequired or AutomaticUpdateStatus.ManualUpgradeRequired or AutomaticUpdateStatus.TransitionRequired);
-            if (SafeModeNotice.Message(automatic.Status, target, release != null, unattended, LoaderRescue.Running) is not { } shown || shown.Key == _notice) return;
+            // A release that cannot install automatically gets the Yes/No box, whatever the record says: safe mode is the
+            // run that needs it most. Its answer records the version, so the next normal run shows the in-game window.
+            _manual = ManualInstallPlan.Hold(_manual, result, Plugin.Updates.Generation, Plugin.Version, Plugin.Updates.Channel, automatic.Status);
+            if (SafeModeNotice.Message(automatic.Status, target, release != null, unattended, LoaderRescue.Running, _manual?.Key ?? "") is not { } shown || shown.Key == _notice) return;
             _notice = shown.Key;
+            if (shown.Key.StartsWith("manual:", StringComparison.Ordinal) && _manual != null)
+            { StartupGuard.Stage("SafeModeNotice", "Manual"); ManualInstallNotice.Ask(_manual, shown.Text); return; }
             StartupGuard.Stage("SafeModeNotice", shown.Key.StartsWith("committed:", StringComparison.Ordinal) ? "Committed" : "Blocked");
             SafeModeNotice.Tell(shown.Text);
         }

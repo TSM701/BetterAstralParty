@@ -44,8 +44,9 @@ internal static class FieldCameraReturnUi
                 Clear();
             if (_button == null)
             {
-                // Do not create a hit surface underneath an input that started elsewhere.
-                if (Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2)
+                // Do not create a hit surface underneath an input that started elsewhere. The wheel button clicks nothing here and
+                // enters the free view itself (FreeCameraRotation), which this button must be able to show for.
+                if (Input.GetMouseButton(0) || Input.GetMouseButton(1)
                     || Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0))
                 { Plugin.Diagnostics.State("fieldCameraReturn.gate", "waiting-mouse-release"); return; }
                 _button = NativeUi.Create("Common", "Button_ReturnRounded")

@@ -11,7 +11,7 @@ namespace BetterAstralParty;
 // capsule shrink to the small window and also finish it; the fight ending finishes it once it has shown 3 s, else it comes
 // back at the next such fight. Skipped in replays, while spectating someone else's match, while the game is not in front or
 // something covers the fight, and for players who already know the PiP (pressed "PIP 모드" or Esc, moved or sized the
-// window, or set Start View to 작은 창). Development builds: Ctrl+Shift+F5 rearms it and, during a waiting full-screen fight,
+// window, or set Start View to 작은 창). Development builds: the development menu's pipGuide rearms it and, during a waiting full-screen fight,
 // shows it at once. Own breaker; a failure never touches the PiP.
 internal static class FightPipTutorial
 {
@@ -342,12 +342,9 @@ internal static class FightPipTutorial
         }
     }
 
-    // Development builds: Ctrl+Shift+F5 forgets that it was finished, ignores what says the player knows the PiP, and shows
-    // it during a waiting full-screen fight at once, or at the next one.
-    private static bool RearmKey() =>
-        UnityEngine.Input.GetKeyDown(KeyCode.F5)
-        && (UnityEngine.Input.GetKey(KeyCode.LeftControl) || UnityEngine.Input.GetKey(KeyCode.RightControl))
-        && (UnityEngine.Input.GetKey(KeyCode.LeftShift) || UnityEngine.Input.GetKey(KeyCode.RightShift));
+    // Development builds: the development menu's pipGuide forgets that it was finished, ignores what says the player knows the PiP,
+    // and shows it during a waiting full-screen fight at once, or at the next one.
+    private static bool RearmKey() => DevMenu.Pressed("pipGuide");
 
     private static void Rearm(Fight? fight)
     {
@@ -356,7 +353,10 @@ internal static class FightPipTutorial
         _rearmed = true;
         _forced = true;
         _decided = null;
-        Plugin.Diagnostics.State("fightPip.tutorial", "rearmed" + (fight is { Waiting: true, Expanded: true } ? "; showing now" : "; next waiting fight"));
+        var now = fight is { Waiting: true, Expanded: true };
+        Plugin.Diagnostics.State("fightPip.tutorial", "rearmed" + (now ? "; showing now" : "; next waiting fight"));
+        // Showing now is its own answer; otherwise the capsule says when, or that a small start never shows it.
+        if (!now) DevMenu.Note(ModText.DevMenuGuideLater(Plugin.FightPipStartFull.Value));
     }
 
     private static float Ease(float t) { t = Math.Clamp(t, 0f, 1f); return 1f - (1f - t) * (1f - t) * (1f - t); }

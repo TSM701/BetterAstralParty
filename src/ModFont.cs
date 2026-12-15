@@ -29,6 +29,20 @@ internal static class ModFont
         Check(Labels[label.Pointer]);
     }
 
+    private static bool HasGothic => _hasGothic ??= Font.GetOSInstalledFontNames().Any(n => n == "Malgun Gothic" || n == "맑은 고딕");
+
+    // The development menu only (user-requested 2026-12-15): Malgun Gothic as a plain dynamic font, without the native
+    // stroke, where it is installed. Check then keeps it, since it holds every character the menu writes.
+    internal static void Gothic(RuntimeObject label)
+    {
+        if (!HasGothic) return;
+        var format = label.Get("textFormat")!;
+        foreach (var field in new[] { "outline", "faceDilate", "outlineSoftness", "underlaySoftness" }) format.SetField(field, 0f);
+        format.SetField("shadowOffset", Vector2.zero);
+        format.SetField("font", "Malgun Gothic");
+        label.Set("textFormat", format);
+    }
+
     internal static void Tick()
     {
         if (_cursor >= Order.Count)
@@ -83,8 +97,7 @@ internal static class ModFont
             var selected = entry.Native;
             if (FontCoverage.NeedsFallback(text, Has))
             {
-                _hasGothic ??= Font.GetOSInstalledFontNames().Any(n => n == "Malgun Gothic" || n == "맑은 고딕");
-                if (_hasGothic == true)
+                if (HasGothic)
                 {
                     var fallback = RuntimeObject.StaticCall(RuntimeObject.FindClass("FairyGUI", "FontManager"), "GetFont", "Malgun Gothic")!;
                     var source = new Font(fallback.Get("nativeFont")!.Pointer);

@@ -40,7 +40,7 @@ internal static partial class TestCommands
     private static void FieldCounter(DevContext context, string stage, Action<string> pin)
     {
         var runtime = context.NativeAssemblyPath; pin(runtime);
-        if (!context.NativeAssemblyExplicit) Check(context.Hash(runtime) == "F153A4BA66D3E5AAC65A8C011F85BBB77D22E7EAD80240277C2512DA2D7F7E9B", "Exact audited historical native runtime SHA-256");
+        if (!context.NativeAssemblyExplicit) Check(context.Hash(runtime) == "24823E7B48A848AAF37098FFD39B3159AF0FA6BC5C7D54A07B89CE7721779B82", "Exact audited historical native runtime SHA-256");
         using var native = Native(context);
         ExactField(native, "Core.Unit.BattleProperty", "Counter", "Tools.ReadOnlyReactiveProperty`1<System.Boolean>");
         ExactMethod(native, "Tools.ReadOnlyReactiveProperty`1", "get_Value", "T"); ExactMethod(native, "GameLogic.BattlePlayerData", "get_Property", "Core.Unit.BattleProperty");

@@ -177,7 +177,8 @@ namespace BetterAstralParty.Diagnostics
             "Windows Application Error/Hang and .NET Runtime events for AstralParty_INT.exe: module, version,\r\n" +
             "exception code and offset only. plugin-inventory.json: other mods' file names, sizes, SHA-256, versions.\r\n" +
             "BAP start stage markers (stages-*.log, safe-mode.state) record where an unfinished start stopped;\r\n" +
-            "launch-decision.state records why BAP was ON or OFF for the last launch. The loader's enabled value,\r\n" +
+            "launch-decision.state records why BAP was ON or OFF for the last launch; manual-install-notice.state, the last version\r\n" +
+            "announced as needing a manual install. The loader's enabled value,\r\n" +
             "a pending Mod launch request and the game build (GameAssembly.dll size/time, Steam build ID) are listed in summary.json.\r\n" +
             "수집: 최근 7일 모드/계산 불일치/호환성/실행 오류/BepInEx/Unity 로그,\r\n" +
             "설치·초기 실행·런처·호환성 오류는 민감정보를 가린 본문을 포함합니다.\r\n" +
@@ -190,7 +191,8 @@ namespace BetterAstralParty.Diagnostics
             "덤프는 읽지 않습니다. Windows 이벤트 로그는 게임의 튕김·응답 없음 기록에서 모듈·버전·오류 코드·위치만 남깁니다.\r\n" +
             "plugin-inventory.json에는 다른 모드의 파일 이름·크기·SHA-256·버전만 담습니다.\r\n" +
             "BAP 시작 단계 표식(stages-*.log, safe-mode.state)은 끝나지 않은 실행이 멈춘 단계를 보여 줍니다.\r\n" +
-            "launch-decision.state는 마지막 실행에서 BAP가 켜지거나 꺼진 이유를 기록합니다. 로더 켜짐 값,\r\n" +
+            "launch-decision.state는 마지막 실행에서 BAP가 켜지거나 꺼진 이유를, manual-install-notice.state는 수동 설치가 필요하다고\r\n" +
+            "마지막으로 알린 버전을 기록합니다. 로더 켜짐 값,\r\n" +
             "대기 중인 Mod 실행 신호, 게임 빌드(GameAssembly.dll 크기·시각, Steam 빌드 ID)는 summary.json에 있습니다.\r\n" +
             "catalog-inventory.json: top-level com.unity.addressables catalog*.json/hash filenames, sizes and SHA-256 only.\r\n" +
             "catalog-inventory.json에는 com.unity.addressables 최상위 catalog*.json/hash의 파일명·크기·SHA-256만 포함합니다. 원본 내용은 제외합니다.\r\n" +
@@ -1115,7 +1117,7 @@ namespace BetterAstralParty.Diagnostics
                 try { using (var file = root.Open("mod-launch.request", false)) { request.Input = file.Length; request.Modified = file.Modified.ToString("O", CultureInfo.InvariantCulture); request.Status = "pending"; } }
                 catch (FileNotFoundException) { request.Status = "absent"; }
                 catch { request.Status = "unavailable"; }
-                foreach (var name in new[] { "stages-current.log", "stages-previous.log", "safe-mode.state", "launch-decision.state" })
+                foreach (var name in new[] { "stages-current.log", "stages-previous.log", "safe-mode.state", "launch-decision.state", "manual-install-notice.state" })
                 {
                     var row = new Row { Source = "runtime/" + name.Replace(".log", "").Replace(".state", "-state"), Content = "fixed-stage-tokens" }; rows.Add(row);
                     try

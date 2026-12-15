@@ -105,6 +105,11 @@ static class ShapeRasterCheck
         Check(At(groundRing, 135, 65, 144).A == 255 && At(groundRing, 132, 52, 144).A == 0 && At(groundRing, 8, 65, 144).A == 255 && At(groundRing, 11, 52, 144).A == 0,
             "ring: back half dashed from both ends, mirror alike");
         Check(At(frontOnly, 72, 136, 144).A == 255 && At(frontOnly, 135, 65, 144).A == 0, "ring without a back band leaves the back half clear");
+        // The external-link mark (2026-12-15): the box's left side drawn, its inside clear, its right side open where the
+        // arrow leaves, and the arrowhead filled.
+        var link = ShapeRaster.ExternalLink(48);
+        Check(link.Length == 48 * 48 * 4 && At(link, 4, 32, 48).A == 255 && At(link, 15, 37, 48).A == 0 && At(link, 35, 24, 48).A == 0
+            && At(link, 39, 7, 48).A == 255 && At(link, 0, 0, 48).A == 0, "external link: box side, clear inside, open corner, arrowhead");
         // Ground fit: turn * scale * spin rebuilds the axes it was given, squashed, sheared or turned; a plain turn stays one.
         foreach (var (ax, ay, bx, by) in new[] { (1f, 0f, 0f, .55f), (.8f, .35f, -.2f, .5f), (0f, -.55f, 1f, 0f), (-.6f, .2f, -.15f, -.5f) })
         {

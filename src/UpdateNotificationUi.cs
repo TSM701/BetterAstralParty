@@ -48,7 +48,7 @@ internal static class UpdateNotificationUi
     internal static UpdateNotificationTarget? Toast => _toast;
     internal static float ToastShownAt { get; private set; }
     internal static float ToastRemaining => _toast == null ? 0f : Math.Clamp(_toastLeft / ToastSeconds, 0f, 1f);
-    // Development builds (X.Y.Z-dev.N) sort above every release, so they never get a real notice: Ctrl+Shift+F9 on the home
+    // Development builds (X.Y.Z-dev.N) sort above every release, so they never get a real notice: the development menu's updatePreview (always 1 on the home)
     // screen previews the toast with a made-up release (the installed version) and the red point until the settings open.
     // Presentation only, no update state or shown record; public builds never react to the key.
     private static bool _developmentBuild = Plugin.Version.Contains("-dev.", StringComparison.Ordinal);
@@ -139,7 +139,8 @@ internal static class UpdateNotificationUi
 
     internal static void Observe()
     {
-        State.Observe(Plugin.Updates.Result, Plugin.Updates.Channel, Plugin.Updates.Generation);
+        // A release that cannot install automatically never gets the toast: the window on a run after its warning box.
+        State.Observe(ManualInstallNotice.Simulated ?? Plugin.Updates.Result, Plugin.Updates.Channel, Plugin.Updates.Generation, ManualInstallNotice.Key, ManualInstallNotice.Window);
         // A release found or read in Update Settings waited behind them; it is already seen when they close.
         if (ModUi.ShowsUpdates) State.Seen();
     }
@@ -150,10 +151,16 @@ internal static class UpdateNotificationUi
         catch (Exception ex) { Compatibility.Block(Feature, ex, Clear); }
     }
 
+    // ManualInstallNotice showed its warning box for this release: no toast or window for it in this session.
+    internal static void Announced(string key) => State.Announced(key);
+
     private static void TickCore()
     {
         PollTransition();
-        if (_developmentBuild && PreviewPressed() && _panel == null && _pendingTransition == null && GameUi.NotificationHome().Eligible) StartPreview();
+        // A press during a preview moves on to the manual install preview, and one during that back to the toast.
+        if (_developmentBuild && PreviewPressed() && (_panel == null || _preview) && _pendingTransition == null && GameUi.NotificationHome().Eligible
+            && DevMenu.Pressed(PreviewItem))
+        { if (_preview && _target?.Manual != true) StartManualPreview(); else StartPreview(); }
         if (!Plugin.UpdateNotifications.Value && !_preview && _pendingTransition == null && _transition == null && _failedTransition == null && _switching == null) { Clear(); return; }
         var home = GameUi.NotificationHome();
         if (!home.Eligible) { Clear(); return; }
@@ -174,15 +181,15 @@ internal static class UpdateNotificationUi
             if (!Application.isFocused || UnityEngine.Input.GetMouseButtonDown(0)
                 || UnityEngine.Input.GetMouseButtonUp(0) || UnityEngine.Input.anyKeyDown) return;
             if (_transition == null && _failedTransition == null && State.Next == null) return;
-            if (_transition == null && _failedTransition == null && GameUi.ToastAvailable) { StartToast(State.Next!); return; }
+            if (_transition == null && _failedTransition == null && GameUi.ToastAvailable && !State.Next!.Manual) { StartToast(State.Next!); return; }
             var target = _transition != null ? new UpdateNotificationTarget(_transition.Release, "transition")
                 : _failedTransition != null ? new UpdateNotificationTarget(_failedTransition, "transition-failed") : State.Next!;
             Create(root, target);
         }
         Layout(root);
         if (_target == null) return;
-        if (_transition == null && _failedTransition == null && _switching == null && State.Active == null && GameUi.Visible(_panel) && _panel!.Get<float>("alpha") > 0)
-            State.Shown(_target.Key);
+        if (_transition == null && _failedTransition == null && _switching == null && State.Active == null && GameUi.Visible(_panel) && _panel!.Get<float>("alpha") > 0
+            && State.Shown(_target.Key) && _target.Manual) ManualInstallNotice.Shown(_target.Key);
         if (_languageRevision != ModText.Revision || _fontRevision != ModFont.Revision || _automaticRevision != Plugin.Automatic.Revision
             || _releaseRevision != Plugin.Updates.Revision || _progressRevision != UpdateProgress.Shared.Revision) Refresh();
         UpdateScrollMarker();
@@ -252,7 +259,8 @@ internal static class UpdateNotificationUi
         _scrollMarker = null;
         CreateBar();
         AddButton(UpdateNoticeAction.Close, "Button_ReturnRounded", 168);
-        AddButton(_switching != null ? UpdateNoticeAction.ExitGame : _transition != null ? UpdateNoticeAction.ConfirmTransition : UpdateNoticeAction.Settings, "Button_ConfirmRounded", 610);
+        AddButton(_switching != null ? UpdateNoticeAction.ExitGame : _transition != null ? UpdateNoticeAction.ConfirmTransition
+            : target.Manual ? UpdateNoticeAction.DownloadPage : UpdateNoticeAction.Settings, "Button_ConfirmRounded", 610);
         _languageRevision = _fontRevision = _automaticRevision = _releaseRevision = -1;
         Refresh();
         scroll.Call("ScrollTop", false);
@@ -290,7 +298,7 @@ internal static class UpdateNotificationUi
         _progressRevision = UpdateProgress.Shared.Revision;
         var transitionView = _transition != null || _failedTransition != null || _switching is { Transition: true };
         _frame!.Call("GetChild", "title")!.Set("text", transitionView ? ModText.ChannelTransitionTitle
-            : _switching != null ? ModText.UpdateProgressTitle : ModText.Text("새 업데이트"));
+            : _switching != null ? ModText.UpdateProgressTitle : _target!.Manual ? ModText.ManualInstallStatus : ModText.Text("새 업데이트"));
         var review = _transition?.Review;
         var status = Plugin.Automatic.Status;
         var progress = UpdateProgress.Shared;
@@ -305,7 +313,8 @@ internal static class UpdateNotificationUi
             : review != null ? ModText.ChannelTransitionDetails(review.SourceChannel, review.CurrentVersion, review.Target.Channel,
                 // The Pre-release channel also offers a newer full Release; name the target by its own kind.
                 _transition!.Release.Beta ? "Beta" : _transition.Release.GitHubPrerelease ? "PreRelease" : "Stable", review.Target.Version, review.Target.Repository)
-            : ModText.UpdateNotificationDetails(_target!.Release, Plugin.Version,
+            : _target!.Manual ? ModText.ManualInstallDetails(_target.Release, Plugin.Version)
+            : ModText.UpdateNotificationDetails(_target.Release, Plugin.Version,
                 Plugin.Automatic.Status, Plugin.Updates.Result.Status, Plugin.Automatic.Snapshot.Matches(_target.Release)));
         ModFont.Track(_body);
         // Without a progress bar the text reaches down to the buttons instead of leaving its row empty.
@@ -324,7 +333,7 @@ internal static class UpdateNotificationUi
             NativeUi.StyleTitle(button, action == UpdateNoticeAction.ConfirmTransition ? ModText.ChannelTransitionConfirm
                 : action == UpdateNoticeAction.Retry ? ModText.UpdateRetry
                 : action == UpdateNoticeAction.ExitGame ? _switching is { Transition: false } ? ModText.UpdateProgressExit : ModText.ChannelTransitionExit
-                : ModText.Text(action == UpdateNoticeAction.Settings ? "업데이트 설정" : "닫기"));
+                : ModText.Text(action == UpdateNoticeAction.Settings ? "업데이트 설정" : action == UpdateNoticeAction.DownloadPage ? "다운로드 페이지" : "닫기"));
             // Exit and Switch stays gray and inert until the switch is committed.
             if (action == UpdateNoticeAction.ExitGame) button.Set("grayed", !committed);
             if (action == UpdateNoticeAction.Retry) button.Set("grayed", false);
@@ -442,6 +451,8 @@ internal static class UpdateNotificationUi
             Application.Quit(); // The game's normal exit; the switched version runs from the next launch.
             return;
         }
+        // The window stays open while the browser shows the page; ManualInstallNotice opens it, outside this presentation class.
+        if (dispatched == UpdateNoticeAction.DownloadPage) { if (_target != null) ManualInstallNotice.OpenPage(_target.Release.Page); return; }
         Clear();
         if (dispatched == UpdateNoticeAction.Settings) ModUi.OpenUpdateSettings();
     }
@@ -453,22 +464,37 @@ internal static class UpdateNotificationUi
         _toastTick = ToastShownAt = Time.unscaledTime;
     }
 
-    private static bool PreviewPressed() => UnityEngine.Input.GetKeyDown(KeyCode.F9)
-        && (UnityEngine.Input.GetKey(KeyCode.LeftControl) || UnityEngine.Input.GetKey(KeyCode.RightControl))
-        && (UnityEngine.Input.GetKey(KeyCode.LeftShift) || UnityEngine.Input.GetKey(KeyCode.RightShift));
+    // Peeked first, since the home check costs more; taken last, so a pick the home cannot show is logged as a miss.
+    private const string PreviewItem = "updatePreview";
+    private static bool PreviewPressed() => DevMenu.Waiting(PreviewItem);
+
+    // Shaped like a public body, so the window shows what DisplayNotes leaves of one.
+    private static ReleaseUpdate PreviewRelease()
+    {
+        var zip = "`BetterAstralParty-" + Plugin.Version + "-install.zip`";
+        return new ReleaseUpdate(Plugin.Version, "Preview",
+            "## 한국어\n\n- feat: 개발 메뉴 1 미리보기 (개발 빌드 전용)\n- fix: `코드`와 [링크](https://github.com/TSM701/BetterAstralParty)를 글자만 표시\n\n"
+            + "설치할 때는 " + zip + "만 받으세요.\n\n## English\n\n- feat: Dev menu 1 preview (development builds only)\n"
+            + "- fix: Shows `code` and [links](https://github.com/TSM701/BetterAstralParty) as plain words\n\nTo install, download only " + zip + ".",
+            Plugin.Updates.RepositoryPage);
+    }
 
     private static void StartPreview()
     {
         Clear();
-        // Shaped like a public body, so the window shows what DisplayNotes leaves of one.
-        var zip = "`BetterAstralParty-" + Plugin.Version + "-install.zip`";
-        var target = new UpdateNotificationTarget(new ReleaseUpdate(Plugin.Version, "Preview",
-            "## 한국어\n\n- feat: 미리보기 Ctrl+Shift+F9 (개발 빌드 전용)\n- fix: `코드`와 [링크](https://github.com/TSM701/BetterAstralParty)를 글자만 표시\n\n"
-            + "설치할 때는 " + zip + "만 받으세요.\n\n## English\n\n- feat: Preview Ctrl+Shift+F9 (development builds only)\n"
-            + "- fix: Shows `code` and [links](https://github.com/TSM701/BetterAstralParty) as plain words\n\nTo install, download only " + zip + ".",
-            Plugin.Updates.RepositoryPage), "preview");
+        var target = new UpdateNotificationTarget(PreviewRelease(), "preview");
         _preview = true; PreviewMark = Plugin.Version;
         if (GameUi.ToastAvailable) StartToast(target); else Create(GameUi.Root!, target);
+    }
+
+    // The manual install window and its Windows box for the same made-up release; neither records anything.
+    private static void StartManualPreview()
+    {
+        Clear();
+        var release = PreviewRelease();
+        _preview = true; PreviewMark = Plugin.Version;
+        Create(GameUi.Root!, new UpdateNotificationTarget(release, "preview") { Manual = true });
+        ManualInstallNotice.Preview(Plugin.Version, release.Page);
     }
 
     // The toast lives while its release is still the one to announce. It counts as shown only once its whole time has run

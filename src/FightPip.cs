@@ -1398,7 +1398,7 @@ internal static class FightPip
     // and makes everything that would send something take no clicks: the emoji and chat lists, the quick reply and the ping
     // menu (com_ChatMenu); the panels still open and close. A click on an emoji draws the local player's own bubble the way
     // ExpressionWindow.OnExpressionSelected does before its request (CommunicateLogic.Signal.battleMessage with a
-    // BattleMessage(EXPRESSION, self, id)) and closes the panel; nothing is sent. Ctrl+Shift+F7 adds a chat bubble from another
+    // BattleMessage(EXPRESSION, self, id)) and closes the panel; nothing is sent. The development menu's pipSolo adds a chat bubble from another
     // player through ExpressionListWindow.AddMessage, which only draws it. The chat panel, the map tool and its ping stay
     // inert in solo: OnOpenChatList finds no battle chat lines for a solo map and SwitchCursorType needs the scene's
     // MarkManager, which solo leaves off.
@@ -1407,13 +1407,15 @@ internal static class FightPip
     private static Vector2 _soloPressedAt;
     private static readonly string[] SoloLines = { "고마워!", "정말 멋져!", "나이스!", "가자!", "조심해!", "기다려 줘!" };
 
+    // Solo practice with Fight PiP on, where the solo bubble runs (the development menu lists pipSolo only there).
+    internal static bool SoloRoom(RuntimeObject? logic) => Plugin.FightPip.Value && logic?.Get("room")?.Get("curRoomInfo") is { } room
+        && room.Get<int>("MapType") != 10 && room.Call("IsSingleGameModel")?.Value<bool>() == true;
+
     private static void DevSolo(Context context)
     {
-        if (!Plugin.FightPip.Value) return;
         var room = context.Logic.Get("room")?.Get("curRoomInfo");
         var battle = context.Logic.Get("battle");
-        if (room == null || room.Get<int>("MapType") == 10 || room.Call("IsSingleGameModel")?.Value<bool>() != true
-            || battle?.Field<bool>("clientFinishReady") != true) return;
+        if (room == null || !SoloRoom(context.Logic) || battle?.Field<bool>("clientFinishReady") != true) return;
         var manager = RuntimeObject.StaticField(_managerClass, "_inst");
         var toolbar = manager?.Get("expression");
         var list = manager?.Get("ExpressionList");
@@ -1429,9 +1431,7 @@ internal static class FightPip
             toolbar.Get("contentPane")?.Field("com_ChatMenu") })
             if (part != null && part.Get<bool>("touchable")) part.Set("touchable", false);
         SoloEmoji(context, toolbar, battle);
-        if (!UnityEngine.Input.GetKeyDown(KeyCode.F7)
-            || !(UnityEngine.Input.GetKey(KeyCode.LeftControl) || UnityEngine.Input.GetKey(KeyCode.RightControl))
-            || !(UnityEngine.Input.GetKey(KeyCode.LeftShift) || UnityEngine.Input.GetKey(KeyCode.RightShift))) return;
+        if (!DevMenu.Pressed("pipSolo")) return;
         var players = battle.Field("PlayerDatas");
         var self = battle.Call("GetSelfPlayerData")?.Pointer ?? IntPtr.Zero;
         var others = new List<RuntimeObject>();
