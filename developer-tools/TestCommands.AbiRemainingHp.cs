@@ -76,7 +76,15 @@ internal static partial class TestCommands
             "Chip, news-event and skill damage changes read the active Relic, Event and Skill tables");
         Contains(ReadSource(context, "src/PublicCombatEffects.cs"), new[] { "3002001 => Parameter(\"Event\", 30020, 1, 2, id),",
             "5008202 => Parameter(\"Relic\", 50082, 3, 5, 5008201),", "3080101 => Parameter(\"Skill\", 30802, 2, 5, id, 2),",
-            "5010201 => Parameter(\"Relic\", 50102, 3, 4, id) * stacks,", "DealtBonus = dealtBonus" }, "Damage changes come from their tables, the attacker's apart from Bonus");
+            "5010201 => Parameter(\"Relic\", 50102, 3, 4, id) * stacks,", "5010001 => stacks,", "DealtBonus = dealtBonus" }, "Damage changes come from their tables, the attacker's apart from Bonus");
+        // 셰리's passive 30613 (2026-12-20): 한나 by character ID, 셰리 by the battle's own lookup, the distance by the game's range test.
+        Check(native.MainModule.GetType("GameLogic.BattleLogic").Methods.Single(method => method.Name == "GetPlayerDataByHeroId") is { IsStatic: false } lookup
+            && lookup.ReturnType.FullName == "GameLogic.BattlePlayerData" && lookup.Parameters.Single().ParameterType.FullName == "System.Int32"
+            && native.MainModule.GetType("Core.Unit.LandManager").Methods.Single(method => method.Name == "CheckDistance") is { IsStatic: false } distance
+            && distance.ReturnType.FullName == "System.Boolean" && distance.Parameters.Count == 4 && distance.Parameters.All(parameter => parameter.ParameterType.FullName == "System.Int32"),
+            "Native character lookup and land distance for a passive that works by range");
+        Contains(ReadSource(context, "src/PublicCombatEffects.cs"), new[] { "Call(\"GetPlayerDataByHeroId\", 306)", "Parameter(\"Skill\", 30613, 1, 6, 3061301)", "Parameter(\"Skill\", 30613, 2, 6, 3061301)" },
+            "Range and amount come from the Skill table");
         Contains(ReadSource(context, "src/ShootingStar.cs"), new[] { "incoming = incoming with { OnHitBonus = 0, DealtBonus = 0 };" }, "A Let Go release leaves out the attacker's dice-hit damage");
         // The director binds a fight's players in ActiveBattlePlatform before refreshing its actors' panels.
         var director = native.MainModule.GetType("BattleShowDirector");
@@ -95,7 +103,7 @@ internal static partial class TestCommands
             "PublicCombatEffects.Read(defender, \"remainingHP\", fight.Get(\"attackerData\"))", "RefreshArtwork(a)", "_pointContext == _parent?.Pointer",
             "_point.Get(\"parent\")?.Pointer == parent.Pointer", "image.Set(\"texture\", texture)", "damage.artwork", "if (_layout != layout)", "if (_alpha != alpha)",
             "decided is not { } server) return;", "_prediction = Math.Max(0, -server.HpChange);", "if (!Plugin.FinalDamage.Value) return; // Retain public final evidence",
-            "damage.server before=", "incHp={server.HpChange}; model={model}" }, "Final evidence from the server, modifiers, artwork caching and independent lifetime");
+            "damage.server before=", "incHp={server.Airbag ?? server.HpChange}; model={model}", "if (model >= 0 && server.Airbag == null)" }, "Final evidence from the server, modifiers, artwork caching and independent lifetime");
         Check(view.IndexOf("?? _modifiers;", StringComparison.Ordinal) < view.IndexOf("LogModel(server);", StringComparison.Ordinal), "Final modifiers refreshed before the model check and the KO view");
         Check(!Regex.IsMatch(view, "&& elapsed >= 0.5f"), "Damage does not wait for the entrance fade");
         NoPattern(view, @"com_value|FinalDamageReady|int\.TryParse|""PointChange""\)!\.Get<bool>|UnknownEffectsRow", "Damage figure reads no dice, totals or arithmetic text, and the server's figure leaves no effect uncounted");
@@ -161,6 +169,7 @@ internal static partial class TestCommands
             .Replace("__CLEAR__", Fragment(view, @"(?m)^    internal static void Clear\(\) \{ ClearDisplay\(\); ResetCapture\(\); \}", "scene clear resets display and capture"), StringComparison.Ordinal)
             .Replace("__COMBAT__", WithoutImports(ReadSource(context, "src/CombatAdvisor.cs")), StringComparison.Ordinal);
         RunGeneralFixture(context, Path.Combine(stage, "capture-lifetime"), capture, "FinalDamageUi.Run()", pin);
+        Airbag(context, stage, native, pin);
         Console.WriteLine("Historical five-argument Content assertion superseded by the approved achievable-defense-face input; old raw damage-log strings superseded by current support/reason/status metadata. Public final-number and spectator privacy gates are unchanged.");
     }
 }

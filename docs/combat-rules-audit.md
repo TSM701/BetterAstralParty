@@ -1,5 +1,21 @@
 # Combat rule audit
 
+## 2026-12-20 — 한나 near 셰리
+
+Skill 30613 (셰리, Params [305, 4, -1, 308, 3061201, 2], buff 3061301): 한나 takes 1 less damage
+within 4 panels of 셰리. The buff is hidden, so it was never on the not counted list; a logged
+hit (ATK 8, DEF 8, server 0, model 1) showed it. Nine hits in two replays: -1 at 1, 3 and 4
+road steps, none at 6, 8, 8, 8, 10 and 10. It goes into Bonus, after the minimum 1, and only
+while 셰리 is not KO'd, which no hit has shown either way.
+
+## 2026-12-19 — Ceremonial Sword
+
+5010001 의례검 (chip 50100: "damage dealt +1, +1 more for good each time you are KO'd") left the
+not counted list at the user's request. Its buff text is "total damage dealt increase", and in
+the logs of 2026-12-17 to 19 all 14 hits by a holder were the model's figure + the shown count
+(1, then 2 after a KO), while 6 hits on a holder matched without it. The count goes into
+DealtBonus. Twelve buffs of the list below stay not counted.
+
 ## 2026-12-08 — the remaining uncounted effects
 
 At the user's request ("그 외에 숫돌 등등 반영 안된거 이때 모두 반영해줘") the 46 shown buffs

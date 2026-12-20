@@ -29,6 +29,8 @@ AprilFoolsCheck.Run();
 ThanksRangeCheck.Run();
 ManualInstallCheck.Run();
 PickBuyAllCheck.Run();
+SkillCheckPlanCheck.Run();
+AirbagPlanCheck.Run();
 DevMenuCheck.Run();
 
 if (Array.IndexOf(args, "--compare-assembly") is var comparison && comparison >= 0)

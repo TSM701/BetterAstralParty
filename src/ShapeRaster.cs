@@ -178,6 +178,21 @@ internal static class ShapeRaster
         return pixels;
     }
 
+    // The right half of a ring of `radius` pixels, its band `width` wide, cut straight `gap` pixels right of the ring's middle,
+    // so two of them leave a space at the top and the bottom: Skill Check Before Moving's rim (2026-12-16).
+    internal static byte[] HalfRing(int size, float radius, float width, float gap)
+    {
+        var pixels = new byte[size * size * 4];
+        var half = size / 2f;
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                float qx = x + .5f - half, qy = y + .5f - half;
+                White(pixels, size, x, y, Coverage(Math.Abs(MathF.Sqrt(qx * qx + qy * qy) - radius) - width / 2) * Coverage(gap - qx));
+            }
+        return pixels;
+    }
+
     // How a mask lies on the ground (2026-11-06): given the screen images (ax, ay) and (bx, by) of the mask's x and y axes
     // (y down), the rotation, scale and rotation (degrees, clockwise) that make them, outer first, the order of a FairyGUI
     // holder and its child image. Blinn's 2x2 split; ScaleY is not positive for a mirrored or flat view.

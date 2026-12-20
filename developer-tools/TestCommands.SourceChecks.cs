@@ -256,7 +256,7 @@ internal static partial class TestCommands
         var trace = Regex.Match(source, @"(?s)private static void TraceInput\(.*?(?=    private static bool ToggleEnabled)");
         Check(trace.Success && trace.Value.Contains("Plugin.Diagnostics.Write(", StringComparison.Ordinal) && !Regex.IsMatch(trace.Value, @"(?:\.Call\(|\.Get<|\.Get\(|\.Field\()"), "Sampled trace reads no extra native objects");
         var features = new[] { "ActionAdvice", "AdviceDetails", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "PlayerIndicators", "NameStyle", "GroupHand", "FieldZoom",
-            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget", "BotMarker", "RoomCopy", "RememberRoom", "FightPipOwnStart", "FreeCameraRotation", "BlacklistLimit" };
+            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget", "BotMarker", "RoomCopy", "RememberRoom", "FightPipOwnStart", "FreeCameraRotation", "BlacklistLimit", "SkillCheck", "AirbagShow" };
         for (var row = 0; row < features.Length; row++) Check(source.Contains($"AddToggle(\"{features[row]}\", MenuLayout.ToggleY({row}));", StringComparison.Ordinal), "Feature right column: " + features[row]);
         var general = new[] { "UpdateChannel", "Update", "UpdateDownload", "AutoUpdate", "UpdateAuth", "UpdateSignOut", "DiagnosticsCollect",
             "SuppressNotices", "UpdateNotifications", "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset", "InputAttentionSound", "WindowRatio", "WindowSize" };
@@ -339,12 +339,13 @@ internal static partial class TestCommands
             // 2026.12.4 (2026-12-14).
             ("편의", "자동 감사합니다 최소 지연"), ("편의", "자동 감사합니다 최대 지연"), ("화면", "전투 PIP 내 전투 전체 화면으로 시작"),
             // 2026.12.5 (2026-12-15).
-            ("편의", "골라서 구매 기억"), ("편의", "차단 목록 한도 해제"), ("실험", "자유 시점 회전")
+            ("편의", "골라서 구매 기억"), ("편의", "차단 목록 한도 해제"), ("실험", "자유 시점 회전"),
+            ("편의", "이동 전 스킬 확인"), ("화면", "에어백 발동 연출")
         };
-        Check(released.Length == 91, "Released settings-file key list");
+        Check(released.Length == 93, "Released settings-file key list");
         foreach (var (section, key) in released)
             Check(plugin.Contains("Config.Bind(\"" + section + "\", \"" + key + "\"", StringComparison.Ordinal), "Released settings-file key still bound: " + section + "/" + key);
-        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom", "FreeCameraRotation", "BlacklistLimit" };
+        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagShow", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom", "FreeCameraRotation", "BlacklistLimit", "SkillCheck" };
         var layout = ReadSource(context, "src/MenuLayout.cs"); var text = ReadSource(context, "src/ModText.cs");
         var enabled = MethodFragment(source, "private static bool ToggleEnabled"); var apply = MethodFragment(source, "private static void ApplyCore");
         var help = layout[layout.IndexOf("internal static (string Title, string Body) Help(", StringComparison.Ordinal)..];
@@ -356,7 +357,7 @@ internal static partial class TestCommands
         foreach (var setting in added) {
             Check(Regex.IsMatch(plugin, @"ConfigEntry<bool>\s+" + setting + @"\s*\{"), "Boolean preference declared: " + setting);
             var binding = Regex.Match(plugin, @"\b" + setting + @"\s*=\s*Config\.Bind\(" + literal + @",\s*" + literal + @",\s*(?<default>[^,\r\n]+),\s*(?<description>" + literal + @")\)");
-            var expectedDefault = setting == "FinalDamage" ? "ActionAdvice.Value" : setting == "ShushuDefendLock" ? "ShushuShield.Value" : setting is "OldReplays" or "FreeCameraRotation" ? "false" : "true";
+            var expectedDefault = setting == "FinalDamage" ? "ActionAdvice.Value" : setting == "ShushuDefendLock" ? "ShushuShield.Value" : setting is "OldReplays" or "FreeCameraRotation" or "SkillCheck" ? "false" : "true";
             Check(binding.Success && binding.Groups["default"].Value.Trim() == expectedDefault, "Fresh/migrated preference default retained: " + setting);
             Check(binding.Groups["description"].Value.Contains(" / ", StringComparison.Ordinal), "Persisted setting has Korean and English guidance: " + setting);
             Check(enabled.Contains("\"" + setting + "\" => Plugin." + setting + ".Value", StringComparison.Ordinal), "Toggle reads its own saved preference: " + setting);

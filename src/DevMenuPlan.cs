@@ -25,6 +25,7 @@ internal static class DevMenuPlan
         // Also on the friend screen, where the list itself is (user-reported 2026-12-15): anywhere but a match.
         new("blacklistFull", Where.Anywhere, Where.Match),
         new("frameProbe", Where.Match), new("monsterPlates", Where.Match), new("botMarker", Where.Match | Where.BotMarker), new("pipGuide", Where.Match),
+        new("airbagShow", Where.Match),
         new("pipSolo", Where.Match | Where.Fight | Where.SoloPip),
         new("uiMeasure", Where.Anywhere), new("shapeGuard", Where.Anywhere), new("shapeUnload", Where.Anywhere),
         new("settingUnavailable", Where.Settings),

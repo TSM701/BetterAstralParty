@@ -23,6 +23,8 @@ internal static class AdviceText
         return result.ToString();
     }
 
+    internal static string Grey(string text) => $"<font color='#786E60'>{SecurityElement.Escape(ModText.Text(text))}</font>";
+
     internal static string CardTitle(string title) => title.TrimEnd('*') switch
     {
         "효과 있음" => "이득",

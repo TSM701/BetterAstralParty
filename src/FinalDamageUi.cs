@@ -123,12 +123,13 @@ internal static class FinalDamageUi
         var model = -1;
         try { model = CombatAdvisor.FinalDamage(_hp, server.Attack, defense, server.Dodge, server.AttackDie, _modifiers); }
         catch (ArgumentOutOfRangeException) { }
-        if (model >= 0)
+        // A save's damage never lands, so it is no hit for combat-audit to check the model against.
+        if (model >= 0 && server.Airbag == null)
             Plugin.Diagnostics.CombatEvent($"prediction before={_hp}; atk={server.Attack}; def={defense}; attackDie={server.AttackDie}; "
                 + $"dodge={server.Dodge}; damage={model}; modifiers={_modifiers}; "
                 + "order=escape,base-minimum,additive,zero-clamp,on-hit,cap,HP-floor");
         Plugin.Diagnostics.CombatEvent($"damage.server before={_hp}; attackDie={server.AttackDie}; defenseDie={server.DefenseDie}; dodgeDie={server.DodgeDie}; dodgePoint={server.DodgePoint}; "
-            + $"atk={server.Attack}; def={server.Defense}; dodge={server.Dodge}; incHp={server.HpChange}; model={model}; match={model == _prediction}");
+            + $"atk={server.Attack}; def={server.Defense}; dodge={server.Dodge}; incHp={server.Airbag ?? server.HpChange}; model={model}; match={model == Math.Max(0, -(server.Airbag ?? server.HpChange))}" + (server.Airbag == null ? "" : "; airbag=True"));
     }
 
     private static void Ensure(RuntimeObject parent)

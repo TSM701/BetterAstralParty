@@ -655,6 +655,7 @@ static class CardDiceUi {
         Calls++;Damage=damage;
     }
 }
+internal static class AirbagShow { internal static int? Saved; internal static int? Raw(RuntimeObject defender) => Saved; }
 internal static class FinalDamageUi {
 __FIELDS__
     internal static int Rendered;
@@ -752,6 +753,11 @@ __CLEAR__
         Check(_resultAt==7 && Plugin.Diagnostics.Results==1,"the result step starts the figure's fade once");
         w=new World();w.Capture();w.Decide(0,dodge:true);
         Check(_prediction==0 && CardDiceUi.Calls==0 && Rendered==1,"an escaped dodge shows no damage and leaves the defense-only KO view alone");
+        // A hit the Airbag chip took (AirbagShow set the message's IncHp to 0): no damage to show, the raw change kept, and no
+        // prediction line, so combat-audit compares nothing with a hit that never landed.
+        AirbagShow.Saved=-22;Check(ServerFight.Decided(Director(true,7,9)) is { Airbag: -22 } && ServerFight.Decided(Director(false,7,9))==null,"the raw change of a save is read with the decided fight");AirbagShow.Saved=null;
+        w=new World();w.Capture();Update(w.Fight,w.Parent,w.Attack,w.Defense,5,10,new ServerFight(3,2,8,3,false,0,2,0,-22));
+        Check(_prediction==0 && CardDiceUi.Damage==0 && CardDiceUi.Calls==1 && Plugin.Diagnostics.Events==1 && Rendered==1,"a save shows 0 and is left out of the model check");
         w=new World();PublicCombatEffects.Fail=true;w.Capture();w.Decide(4);
         Check(!_captured && _prediction==-1 && Rendered==0,"no figure without a captured pre-hit state");
         w=new World();w.Capture();w.Decide(4);Display();GameUi.HomeAvailable=true;Plugin.FinalDamage.Value=true;Animate();

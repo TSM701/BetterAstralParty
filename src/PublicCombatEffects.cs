@@ -117,12 +117,20 @@ internal static class PublicCombatEffects
             // the 9-HP boss with the icon shown. So it changes nothing in a hit. Never infer immunity from NotSelect,
             // a shield magnitude or a character ID.
         }
+        if (SherryGuard(player, evidence) is not { } guard)
+        {
+            Plugin.Diagnostics.State("combatEffects.schema." + role, "passive:30613");
+            return null;
+        }
+        adjustment = checked(adjustment + guard);
         // The attacker's own shown effects (dodge locks, extra attacks, conditional ATK) can change this hit too.
         var sourceBuffs = new Dictionary<int, int>();
         if (!AddUnknown(source, unknown, sourceBuffs)) return null;
         // Damage the attacker deals in a dice hit: skill 30802's battle-card branch (3080101, "ATK +2, damage dealt +1 for 1 turn";
         // the four 2026-12-08 hits by a holder each took the model's figure + 1) and Dessert Banner (chip 50102, 5010201: "damage
         // dealt +1 per stack"). Their ATK is in the native totals. Kept apart from Bonus, which a Let Go release also takes.
+        // Ceremonial Sword (chip 50100: "damage dealt +1, +1 more for good each time you are KO'd") shows 5010001, whose text
+        // is "total damage dealt increase": its count is the whole bonus (14 hits by holders, 2026-12-17 to 19: model + count).
         var dealtBonus = 0;
         foreach (var (id, stacks) in sourceBuffs)
         {
@@ -130,6 +138,7 @@ internal static class PublicCombatEffects
             {
                 3080101 => Parameter("Skill", 30802, 2, 5, id, 2),
                 5010201 => Parameter("Relic", 50102, 3, 4, id) * stacks,
+                5010001 => stacks,
                 _ => 0
             };
             if (dealt == null)
@@ -327,19 +336,53 @@ internal static class PublicCombatEffects
     }
 
     // Whether the actor dealing the hit is a monster more than two panels from the one taking it; a player is never one.
-    // "Within two panels" is the game's own LandManager.CheckDistance(from, to, 2, 0), the range test cards use; it walks
-    // neighbours only, so the same land is checked here. null: a land or the distance cannot be read.
+    // null: a land or the distance cannot be read.
     private static bool? FarMonster(RuntimeObject? target, RuntimeObject? source)
     {
         var type = source?.Get("characterType")?.Value<int>();
         if (type == null) return null;
-        if (type != 2) return false;
-        static int? Land(RuntimeObject? actor) => actor?.Field("CharacterInst")?.Get("standLand")?.Get<int>("Id");
-        if (Land(target) is not { } from || Land(source) is not { } to) return null;
-        if (from == to) return false;
-        var within = RuntimeObject.StaticField(RuntimeObject.FindClass("Core.Unit", "LandManager"), "_inst")?.Call("CheckDistance", from, to, 2, 0);
-        return within == null ? null : !within.Value<bool>();
+        return type == 2 ? !Within(Land(target), Land(source), 2) : false;
     }
+
+    private static int? Land(RuntimeObject? actor) => actor?.Field("CharacterInst")?.Get("standLand")?.Get<int>("Id");
+
+    // The game's own LandManager.CheckDistance(from, to, panels, 0), the range test cards use; it walks neighbours only, so the
+    // same land is checked here.
+    private static bool? Within(int? from, int? to, int panels) => from == null || to == null ? null : from == to ? true
+        : RuntimeObject.StaticField(RuntimeObject.FindClass("Core.Unit", "LandManager"), "_inst")?.Call("CheckDistance", from.Value, to.Value, panels, 0)?.Value<bool>();
+
+    // 셰리's passive 30613: "while 한나 is within 4 panels of 셰리, 한나 takes 1 less damage", Params [305 한나, 4, -1, ...]. After the
+    // minimum 1, so a weak hit does 0 (2026-12-20: nine replayed hits, -1 at 1, 3 and 4 panels and none from 6 up). Nothing shows
+    // it: its buff 3061301 is hidden and on 한나 at any distance. Whether a KO'd 셰리 still helps is not observed, so she does not
+    // count, and an unreadable land does not either; the evidence line names both. null: the skill's table changed.
+    private static int? SherryGuard(RuntimeObject? target, List<string>? evidence)
+    {
+        if (target?.Field("player")?.Field("characterConfig")?.Field("Id")?.Value<int>() != 305) return 0;
+        // One of each character a match (15 of 15 replays), so the first 306 is the only one.
+        var sherry = RuntimeObject.StaticField(RuntimeObject.FindClass("GameLogic", "GameLogicManager"), "_inst")?.Get("battle")?.Call("GetPlayerDataByHeroId", 306);
+        var passives = sherry?.Field("player")?.Call("GetBattlePassiveSkillId");
+        var count = passives?.Get<int>("Count") ?? 0;
+        var held = false;
+        for (var i = 0; i < count && !held; i++) held = passives!.Call("get_Item", i)!.Value<int>() == 30613;
+        if (!held) return 0;
+        var up = sherry!.Get("Property")?.Field("HP")?.Get<int>("Value") > 0;
+        var key = (sherry.Pointer, Land(target), Land(sherry));
+        // CheckDistance revisits lands, and this runs every frame of a fight. A pause is another fight, whose board may differ.
+        var now = Environment.TickCount64;
+        _sherryGuard = (key, _sherryGuard.Key == key && now - _sherryGuard.ReadAt < 1000 ? _sherryGuard.Value : Reduction(), now);
+        var value = up ? _sherryGuard.Value : 0;
+        evidence?.Add($"passive:30613:up={up}:lands={key.Item2}-{key.Item3}:add={value}");
+        return value;
+
+        int? Reduction()
+        {
+            var panels = Parameter("Skill", 30613, 1, 6, 3061301);
+            var change = Parameter("Skill", 30613, 2, 6, 3061301);
+            if (panels is not (>= 0 and <= 8) || change is not <= 0) return null;
+            return Within(key.Item2, key.Item3, panels.Value) == true ? change : 0;
+        }
+    }
+    private static ((IntPtr, int?, int?) Key, int? Value, long ReadAt) _sherryGuard;
 
     private static int? ErosionBonus(RuntimeObject? source, int stacks)
     {

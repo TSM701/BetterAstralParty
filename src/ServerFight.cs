@@ -7,7 +7,8 @@ namespace BetterAstralParty;
 // Since the 2026-12-08 update a dodge is decided by the attack die against the choice reply's value (BattleChoiceS2C.Val, kept
 // as the director's defendDiceResult; BattleShowDirector.DefendDiceSuccess), which the dodge show expects to be the rolled dodge
 // die (Point) plus the defender's DodgePoint, at most 6. DodgeDie is that value; DodgePoint is logged.
-internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int Attack, int Defense, bool Dodge, int HpChange, int DodgeDie, int DodgePoint)
+// Airbag is the server's raw change of a hit Air Bag Effect shows as a save (AirbagShow, whose IncHp, and so HpChange, is 0).
+internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int Attack, int Defense, bool Dodge, int HpChange, int DodgeDie, int DodgePoint, int? Airbag = null)
 {
     private const int PowerfulAttack = 10010, DodgeEffect = 9;
     // Session breaker: a failed read leaves the views on their pre-choice bounds; advice and dice keep working.
@@ -21,7 +22,7 @@ internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int A
             if (Shown(director) is not { } fight || !fight.Data.Field("isEnd")!.Value<bool>()) return null;
             return new(fight.Attacker.Get<int>("Point"), fight.Defender.Get<int>("Point"), fight.Attacker.Get<int>("Atk"),
                 fight.Defender.Get<int>("Def"), fight.Defender.Get<bool>("Dodge"), fight.Defender.Get<int>("IncHp"),
-                director.Field("defendDiceResult")!.Value<int>(), fight.Defender.Get<int>("DodgePoint"));
+                director.Field("defendDiceResult")!.Value<int>(), fight.Defender.Get<int>("DodgePoint"), AirbagShow.Raw(fight.Defender));
         }
         catch (Exception ex) { Fail(ex); return null; }
     }

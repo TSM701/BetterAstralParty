@@ -4,8 +4,8 @@
 
 # BetterAstralParty
 
-Astral Party INT(Global)의 PvE 정보 표시와 판단을 돕는 편의성 모드<br>
-A quality-of-life mod for Astral Party INT(Global) PvE
+Astral Party INT(Global) PvE 올인원 편의성 모드<br>
+An all-in-one quality-of-life mod for Astral Party INT(Global) PvE
 
 [![License](https://img.shields.io/badge/license-MIT-8bd3a8)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-b9a7f5)
@@ -28,13 +28,25 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 
 ### 주요 기능
 
-| 전투 | 필드 | 편의 |
-| --- | --- | --- |
-| 공개 정보 기반 전투 추천과 카드 평가 | 플레이어·몬스터 필드 인디케이터 | 인게임 모드 설정과 한국어·영어 UI |
-| KO·생존 주사위 조건 표시 | 공개 버프·반격 표시 | 창 비활성화 시 음소거, 입력 대기 알림 |
-| 전투 확률과 최종 피해 표시 | 필드 휠 확대·축소와 자유 시점 | PvE 매칭 성사 시 창 포커스 |
-| 슈슈 쉴드 표시와 방어 제한 | 손패 기능별 정렬 | 감사합니다 추천 자동 전송 |
-| 카드·칩 핑 상세 팝업 | 캐릭터 역할·준비 설명 | 게임 안에서 적용되는 자동 업데이트 |
+전투 계산, 필드 시점, 방 만들기, 상점, 전적, 창 설정까지 다루며, 대부분의 기능은 게임 안 설정에서 따로 켜고 끌 수 있습니다.
+
+| 상황 | 기능 |
+| --- | --- |
+| 전투 | 공격·방어·카드 추천, KO·생존 주사위 조건, 최종 피해, 전투 PIP, 슈슈 쉴드 방어 잠금 |
+| 필드 | 휠 줌·자유 시점, 플레이어 인디케이터, 이동 방향 강조, 손패 묶기, 플레이어 목록 탭, BOT 표시 |
+| 캐릭터 | 본명·이명 선택, 역할 표시, 준비 화면 스킬 설명 |
+| 핑·채팅 | 핑 상세 보기, 감사합니다 자동 전송 |
+| 매칭·방 | 매칭 시 게임 창 띄우기, 방 ID·비밀번호 복사, 방 설정 기억, 차단 목록 한도 해제 |
+| 경기 후·전적 | 좋아요 일괄 전송, 받은 좋아요 표시, 리플레이 저장 한도 해제 |
+| 상점 | 무료 일괄 수령, 골라서 일괄 구매 |
+| 화면·소리 | 사용자 정의 프레임, 창 비율 16:9 고정, 창 크기 기억, 백그라운드 음소거, 입력 대기 알림 |
+| 모드 관리 | 설정 검색, 설정 자동 보관, 자동 업데이트, 안전 모드 |
+
+![전체 화면 전투를 작은 창으로 줄이고 끌어서 옮기는 전투 PIP](https://raw.githubusercontent.com/TSM701/BetterAstralParty/main/.github/assets/fight-pip.webp)
+
+| 방어·회피 비교와 KO 주사위 조건 | 받은 좋아요 표시와 좋아요 일괄 전송 버튼 |
+| --- | --- |
+| ![다른 플레이어의 전투에서 방어와 회피의 전투불능 확률과 피해를 비교하는 패널](https://raw.githubusercontent.com/TSM701/BetterAstralParty/main/.github/assets/defend-dodge-panel.jpg) | ![결과 화면의 카드마다 찍힌 받은 좋아요 도장과 오른쪽의 좋아요 일괄 전송 버튼](https://raw.githubusercontent.com/TSM701/BetterAstralParty/main/.github/assets/received-likes.jpg) |
 
 > [!NOTE]
 > PvP 방·경기가 감지되면 모드 편의 기능이 일시 중지되고, PvP에서 나오면 저장된 설정대로 다시 작동합니다. 업데이트와 진단, 사용자 정의 프레임, 창 비율 고정과 창 크기 기억, 차단 목록 한도 해제는 PvP에서도 계속됩니다.
@@ -78,69 +90,69 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 
 ### 설정
 
-로비의 모드 설정 버튼이나 F8, 또는 전투 중 ESC 메뉴의 모드 설정 버튼으로 열고 모드 기능·일반 설정 탭에서 조절하세요. 변경 사항은 자동 저장되며, 업데이트해도 기존 저장값은 유지합니다. 로비의 모드 설정 버튼은 게임의 배경 조정 모드(홈 화면 오른쪽 아래의 이동 버튼)에서 끌어 다른 자리로 옮길 수 있습니다. 확인을 누르면 그 자리가 저장되고, 모드 설정 위치 초기화를 누르면 처음 자리로 돌아갑니다. 목록 위 검색창에 단어를 입력하면 두 탭에서 이름·위치·설명에 그 단어가 들어간 설정만 모아 보여 줍니다. 목록 오른쪽 스크롤바에 마우스를 올리면 모든 카테고리 이름이 스크롤바 옆에 뜨고, 점이나 이름을 누르면 그 카테고리로 이동합니다. 각 줄 오른쪽 스위치로 켜고 끄며, 맨 위 줄은 그 기능 전체를 켜고 끄고, 아래 트레이의 줄로 세부 표시를 따로 켜고 끕니다. 아래는 처음 설치했을 때의 기본값입니다.
+로비의 모드 설정 버튼이나 F8, 또는 전투 중 ESC 메뉴의 모드 설정 버튼으로 엽니다. 바꾼 설정은 자동으로 저장되고 업데이트해도 유지됩니다. 설정에 마우스를 올리면 설명이 나오고, 목록 위 검색창에 단어를 입력하면 이름·위치·설명에 그 단어가 들어간 설정을 찾아 줍니다. 홈 화면 오른쪽 아래의 이동 버튼으로 게임의 배경 조정 모드에 들어가면 모드 설정 버튼도 끌어서 옮길 수 있습니다. 아래는 처음 설치했을 때의 기본값입니다.
 
 <details>
 <summary>모드 기능 탭</summary>
 
 전투 추천
-- 행동 추천: 기본 ON. 공개 정보를 바탕으로 공격·놓아주기, 방어·회피, 카드 사용을 추천합니다. 방어·회피는 방어를 추천하고, 회피로 살 확률이 더 높을 때는 회피를 추천합니다. 다른 플레이어나 몬스터가 방어할 때는 화면 아래 패널에 방어와 회피 각각의 전투불능 확률과 피해를 보여 주고, 방어자가 고르면 고른 쪽을 표시합니다. 선택을 자동 입력하지 않으며, 모드 전체를 끄는 스위치가 아닙니다. 슈팅 스타 칩이 있으면 놓아주기 버튼에 놓아줄 때 몬스터에게 주는 피해와 얻는 스타라이트를 표시합니다.
-- 추천 상세 수치: 기본 ON. 행동 추천에 마우스를 올리면 피해와 전투불능 확률을 표시합니다. OFF는 수치만 숨기고 추천 아이콘은 유지합니다.
-- KO 주사위 조건: 기본 ON. 공격하거나 다른 사람 전투에서 몬스터가 방어할 때는 KO 주사위 조건, 내가 방어하거나 다른 사람 전투에서 플레이어가 방어할 때는 생존 주사위 조건을 표시합니다. 조건은 카드 보너스가 가장 낮게 나와도 결과가 확정되는 주사위이고, 그런 주사위 조합을 가장 많이 담는 조건을 보여 줍니다. 그런 조건이 없으면 카드 보너스도 잘 나와야 하는 조건을 "최선"으로 보여 줍니다. 표시할 조건을 최선으로 바꾸면 항상 그 조건을 보여 줍니다. 관전 중이거나, 내가 공격하고 카드 선택이 끝나면 카드 보너스는 실제로 나온 값으로 계산합니다. 양쪽 선택이 끝나면 서버가 정한 주사위로 확정 KO 또는 KO 불가를 바로 표시합니다. 카드 호버 조건도 포함합니다. 계산에 반영되지 않은 효과가 전투에 있으면 아래에 그 효과 아이콘과 "미반영 효과"를 표시하고, 물음표에 마우스를 올리면 설명이 뜹니다.
-- 최종 피해: 기본 ON. 양쪽 선택이 끝나 주사위 연출이 시작되면 서버가 정한 피해량을 표시합니다.
+- 행동 추천: 기본 ON. 공개 정보를 바탕으로 공격·놓아주기, 방어·회피, 카드 사용을 추천하며 각각 끌 수 있습니다. 공격·놓아주기는 손패 카드까지 계산해 추천합니다. 카드로 KO 확률이 달라지면 공격 버튼에 마우스를 올렸을 때 카드를 쓰지 않을 때와 쓸 때의 확률을 함께 보여 줍니다. 방어·회피는 방어를 추천하고, 회피로 살 확률이 더 높을 때는 회피를 추천합니다. 선택을 대신 누르지는 않습니다. 다른 플레이어나 몬스터가 방어할 때는 방어와 회피 각각의 전투불능 확률과 피해를 화면 아래에 보여 줍니다. 슈팅 스타 칩이 있으면 놓아줄 때 몬스터에게 주는 피해와 얻는 스타라이트도 놓아주기 버튼에 표시합니다.
+- 추천 상세 수치: 기본 ON. 추천에 마우스를 올리면 피해와 전투불능 확률을 보여 줍니다.
+- KO 주사위 조건: 기본 ON. KO를 내거나 살아남는 데 필요한 주사위를 보여 줍니다. 처음에는 카드 보너스가 가장 낮게 나와도 결과가 확정되는 조건을 먼저 보여 주고, 그런 조건이 없으면 카드 보너스도 잘 나와야 하는 조건을 "최선"으로 표시합니다. 표시할 조건을 최선으로 바꾸면 항상 그 조건을 보여 줍니다. 계산에 넣지 못한 효과가 있으면 "미반영 효과"로 알려 줍니다.
+- 최종 피해: 기본 ON. 양쪽이 선택을 마치고 주사위 연출이 시작되면 서버가 정한 피해량을 바로 보여 줍니다.
 
 전투 표시
-- 전투 상태: 기본 ON. 전투 HP 아래 공개 손패 장수·효과와 플레이어·몬스터의 반격 상태를 표시합니다. 계산에 반영되지 않은 효과 아이콘에는 물음표 표시가 붙고, 설명에 "계산 미반영"이 표시됩니다.
-- 슈슈 쉴드 효과: 기본 ON. 전투 캐릭터의 활성 쉴드 효과를 표시합니다.
-- 슈슈 쉴드 방어 잠금: 기본 ON. 쉴드가 있는 내가 방어자일 때 방어 버튼·방어 카드를 잠급니다. 잠긴 방어 버튼이나 방어 카드를 한 번 누르면 그 전투만 풀립니다. 회피 가능 여부는 바꾸지 않고 회피를 자동 입력하지 않습니다.
-- 반격 아이콘 애니메이션·소리: 각각 기본 ON. 애니메이션 OFF는 정적인 반격 아이콘을 표시합니다.
-- 전투 PIP: 기본 ON. 전투를 작은 창으로 띄워 두고 필드를 그대로 보면서 드래그·확대·클릭할 수 있습니다. 전투는 게임 기본 전체 화면으로 시작하고, 왼쪽 위 "PIP 모드"를 누르면 작은 창이 됩니다. 창은 끌어서 옮기고 모서리를 끌어 크기를 바꿀 수 있으며, 자리와 크기는 기억됩니다. 창을 누르면 다시 전체 화면이 되고, "PIP 모드"나 Esc로 돌아옵니다. 경기를 시작할 때의 화면은 구경만 하는 전투는 "관전 전투 시작 화면", 내가 공격하거나 방어하는 전투는 "내 전투 시작 화면"에서 따로 고르며 기본은 둘 다 전체 화면입니다. 경기 중에 바꾸면 그 경기에서 같은 종류의 다음 전투도 그 화면으로 시작합니다. 작은 창을 눌러 전체 화면으로 키우는 동안에는 전투의 카드와 버튼이 눌리지 않습니다. 작은 창 안 전투 장면의 불투명도는 "PIP 불투명도"에서 20~100%로 정합니다. 이모지·채팅 창을 열면 작게 비켜나고, 위에 겹친 채팅 말풍선은 흐리게 보입니다. 처음 전체 화면으로 관전 전투를 볼 때 한 번 안내가 나오며, "확인"을 누르거나 "PIP 모드"·Esc로 작은 창을 띄우면 닫힙니다.
+- 전투 상태: 기본 ON. 전투 HP 아래에 공개 손패 장수, 효과, 반격 상태를 표시합니다. 계산에 반영되지 않은 효과 아이콘에는 물음표가 붙습니다.
+- 슈슈 쉴드 효과: 기본 ON. 전투 중인 캐릭터에게 쉴드가 활성화되어 있으면 효과를 표시합니다.
+- 슈슈 쉴드 방어 잠금: 기본 ON. 쉴드가 있는 내가 방어할 때 방어 버튼과 방어 카드를 잠급니다. 잠긴 버튼이나 카드를 한 번 누르면 그 전투만 풀립니다.
+- 에어백 발동 연출: 기본 ON. PvE 전투에서 에어백 칩이 KO를 막으면, 쓰러지는 KO 연출 대신 에어백이 공격을 받아내고 캐릭터가 하얗게 빛나며 버티는 연출을 보여 주고 피해를 0으로 표시합니다.
+- 반격 아이콘 애니메이션·소리: 각각 기본 ON. 애니메이션을 끄면 움직이지 않는 아이콘으로 표시합니다.
+- 전투 PIP: 기본 ON. 전투를 작은 창으로 띄워 필드를 함께 볼 수 있습니다. 전투 화면 왼쪽 위의 "PIP 모드"나 Esc를 누르면 작은 창이 되고, 작은 창을 누르면 전체 화면으로 돌아갑니다. 창은 끌어서 옮기고 모서리를 끌어 크기를 바꿉니다. 경기를 시작할 때의 화면은 관전 전투 시작 화면과 내 전투 시작 화면에서 따로 고르며 기본은 둘 다 전체 화면입니다. 작은 창의 불투명도는 PIP 불투명도에서 20~100%로 정합니다.
 
 필드 표시
-- 플레이어 인디케이터: 기본 ON. 필드에 플레이어 이름·HP·공개 효과와 추가 반격 아이콘을 표시합니다. 효과 아이콘을 짧게 클릭하면 게임 기본 설명을 엽니다. 휠 줌으로 확대·축소해도 캐릭터 옆 위치를 유지하고, 크기도 캐릭터와 함께 바뀝니다.
-- 인디케이터 높이: 기본 100%. 플레이어 인디케이터의 점을 캐릭터 발밑(0%)부터 원래 위치(100%) 사이 높이에 표시합니다. 슬라이더로 조절합니다.
-- 인디케이터 표시 방식: 기본·멀면 숨기기 중 선택하며 처음에는 멀면 숨기기입니다. 멀면 숨기기는 멀리 줌 아웃하면 인디케이터를 숨깁니다. 이전 버전에서 멀면 숨기기를 꺼 두었다면 기본으로 시작합니다.
-- 숨김 거리: 기본 30%, 0~100%. 멀면 숨기기에서 인디케이터가 숨는 줌 아웃 거리입니다.
-- 줌 아웃 시 불투명도: 기본 ON. 휠 줌을 사용할 때 게임 인디케이터에 적용합니다.
-- 줌 아웃 시 불투명도 슬라이더: 기본 30%, 0~100%. 인디케이터가 가장 흐려졌을 때의 불투명도입니다. 멀면 숨기기에서는 숨김 거리에서, 기본에서는 가장 멀리 줌 아웃했을 때 이 값이 됩니다. 100%는 원래대로, 0%는 보이지 않습니다.
-- 적용 거리: 기본 0%, 0~100%. 줌 아웃 시 불투명도가 낮아지기 시작하는 줌 아웃 거리이며, 여기서부터 슬라이더 값까지 고르게 낮아집니다. 0%는 줌 아웃하자마자 낮아집니다.
-- 인디케이터 상세 정보 항상 표시: 기본 ON. 몬스터와 플레이어 인디케이터에 공격력·방어력을 항상 표시합니다. OFF는 필드를 길게 누를 때만 표시합니다.
-- 이동 방향 강조: 기본 화살표만. 플레이어와 몬스터 발밑의 이동 방향 표시를 캐릭터·몬스터·나무에 가려지지 않게 위에 다시 그립니다. 화살표만은 각 원이 가리키는 자리에 화살표를 바닥에 눕혀 그립니다. 원과 화살표는 원까지 그리며 캐릭터 뒤쪽 절반은 점선으로 표시합니다. 끄기는 게임 기본 표시만 남깁니다.
-- 미니 슬라임 불투명도: 기본 100%, 20~100%. 루루의 잠재력으로 칸 위에 생기는 미니 슬라임의 불투명도입니다.
+- 플레이어 인디케이터: 기본 ON. 필드의 플레이어 옆에 이름, HP, 공개 효과, 반격 아이콘을 표시합니다. 효과 아이콘을 짧게 누르면 게임의 설명이 열립니다.
+- 인디케이터 높이: 기본 100%. 플레이어 인디케이터의 점을 캐릭터 발밑(0%)과 원래 위치(100%) 사이에서 옮깁니다.
+- 인디케이터 표시 방식: 처음에는 멀면 숨기기이며, 숨김 거리(기본 30%)보다 멀리 줌 아웃하면 인디케이터를 숨깁니다. 기본을 고르면 숨기지 않습니다.
+- 줌 아웃 시 불투명도: 기본 ON, 30%. 줌 아웃할수록 게임 인디케이터의 불투명도를 이 값까지 낮춥니다. 낮아지기 시작하는 거리는 적용 거리(기본 0%)로 정합니다.
+- 인디케이터 상세 정보 항상 표시: 기본 ON. 몬스터와 플레이어의 공격력·방어력을 항상 표시합니다. 끄면 필드를 길게 누를 때만 표시합니다.
+- 이동 방향 강조: 기본 화살표만. 캐릭터, 몬스터, 나무에 가려지던 이동 방향을 맨 위에 다시 그립니다. 원까지 함께 그리거나 끌 수 있습니다.
+- 미니 슬라임 불투명도: 기본 100%, 20~100%. 루루의 잠재력으로 칸 위에 생기는 미니 슬라임에 적용합니다.
 
 카메라
-- 휠 줌·자유 시점: 기본 ON. PvE 필드에서 휠 줌과 자유 시점을 사용하며 턴이 바뀌어도 유지합니다. 턴 바의 핀 오른쪽 자유 시점 카메라 종료 버튼으로 기본 시점에 복귀합니다. 플레이어 칸의 얼굴을 누르면 그 플레이어로 시점이 옮겨지고, 이름·칩 부분을 누르면 줌을 유지한 채 상세정보만 열립니다. 줌 중에도 몬스터 인디케이터는 몬스터 옆 같은 자리에 표시되고, 크기도 캐릭터와 함께 바뀝니다. 주사위 화면 고정(기본 ON)을 켜 두면 굴린 주사위가 줌과 자유 시점에서도 기본 시점과 같은 화면 위치·크기로 보이고, 끄면 게임 기본처럼 필드 위에 남아 줌에 따라 크기가 바뀝니다.
+- 휠 줌·자유 시점: 기본 ON. PvE 필드를 휠로 확대·축소하고 자유 시점으로 둘러봅니다. 턴이 바뀌어도 시점이 유지되며, 턴 바의 자유 시점 카메라 종료 버튼으로 기본 시점에 돌아갑니다. 플레이어 목록에서 얼굴을 누르면 그 플레이어로 시점이 옮겨지고, 이름이나 칩 부분을 누르면 상세 정보만 열립니다.
 - 줌 감도: 기본 100%, 10~300%. 휠 한 칸에 확대·축소되는 양입니다.
-- 최대 줌 아웃: 기본 100%, 0~100%. 휠로 멀어질 수 있는 최대 거리이며, 100%는 필드 전체가 보이는 거리이고 0%는 기본 시점보다 멀어지지 않습니다.
+- 최대 줌 아웃: 기본 100%, 0~100%. 100%에서는 필드 전체가 보이고, 0%에서는 기본 시점보다 멀어지지 않습니다.
 - WASD 속도: 기본 100%, 10~300%. WASD로 자유 시점을 움직이는 속도입니다.
+- 주사위 화면 고정: 기본 ON. 줌이나 자유 시점에서도 굴린 주사위를 기본 시점과 같은 화면 위치와 크기로 보여 줍니다.
 
 손패·카드
-- 손패 묶기: 기본·클릭 펼치기 중 선택하며 처음에는 기본입니다. 내 PvE 필드 손패를 기능별로 묶고, 묶음을 클릭하면 가로로 펼칩니다. 카드는 위쪽 제출 영역으로 드래그해서 냅니다.
-- 접힌 카드 불투명도: 기본 75%, 0~100%. 손패 묶기를 켰을 때 접혀 있는 카드의 불투명도입니다.
-- 핑 상세 보기: 기본 ON. 게임의 카드·칩 핑 말풍선을 클릭하면 원본 이미지와 설명을 추가 팝업으로 엽니다.
+- 손패 묶기: 처음에는 기본이며, 게임 기본 배치로 보여 줍니다. 클릭 펼치기를 고르면 PvE 필드의 내 손패를 기능별로 묶고, 묶음을 누르면 가로로 펼칩니다. 카드는 위쪽 제출 영역으로 끌어서 냅니다.
+- 접힌 카드 불투명도: 기본 75%, 0~100%. 손패 묶기로 접혀 있는 카드에 적용합니다.
+- 핑 상세 보기: 기본 ON. 카드·칩 핑 말풍선을 누르면 그림과 설명을 보여 줍니다.
 - 카드 대상 선택의 확인·취소 버튼은 항상 카드보다 앞에 표시됩니다.
 
 캐릭터
-- 이름 표기: 본명·이명 중 선택하며 기본은 본명입니다. 본명을 고르면 업적·아이템·이모티콘·배너처럼 이명이 들어간 게임 문장도 본명으로 바뀝니다. 캐릭터 상세처럼 본명과 이명을 함께 보여 주는 곳은 그대로 둡니다.
-- 역할 표시·준비 화면 스킬 설명: 각각 기본 ON. 준비 초상화 호버에 공개 스킬·재사용 대기시간·잠재력을 표시합니다.
-- 플레이어 목록 탭: 기본 ON. 필드 왼쪽 플레이어 목록의 코인·별 바 아래 탭에 공개 손패 장수, 역할, 스킬 쿨타임을 표시합니다. 스킬 쿨타임은 게임 정보 창처럼 스톱워치와 남은 턴/전체 턴으로 보여주며, 0이면 액티브 스킬을 바로 쓸 수 있습니다. 다른 플레이어의 쿨타임은 정보 창처럼 게임 서버에서 받아 옵니다. 손패 장수, 역할, 스킬 쿨타임은 각각 끌 수 있습니다.
-- BOT 표시: 기본 ON. 플레이어였다가 연결이 끊겨 봇이 대신하는 플레이어의 바에서 닉네임 옆에 BOT, 바 오른쪽에 연결 끊김 아이콘이 튀어나옵니다. 다시 연결되면 BOT이 닫히고 아이콘의 빨간 X가 초록 체크로 바뀐 뒤 사라집니다. 처음부터 봇인 플레이어는 표시하지 않습니다. BOT이 표시된 바에서는 게임 기본 오프라인 아이콘을 숨깁니다.
+- 이름 표기: 기본은 본명이며 이명으로 바꿀 수 있습니다. 본명을 고르면 업적이나 아이템처럼 이명이 들어간 게임 문장도 본명으로 바뀝니다.
+- 역할 표시·준비 화면 스킬 설명: 각각 기본 ON. 역할은 모드가 정한 것이 아니라 게임 데이터의 캐릭터 분류를 그대로 보여줍니다. 준비 화면의 초상화에 마우스를 올리면 공개 스킬, 재사용 대기시간, 잠재력이 나옵니다.
+- 플레이어 목록 탭: 기본 ON. 필드 왼쪽 플레이어 목록에 공개 손패 장수, 역할, 스킬 쿨타임을 표시하며 각각 끌 수 있습니다. 쿨타임은 남은 턴/전체 턴이고, 0이면 액티브 스킬을 바로 쓸 수 있습니다. 다른 플레이어의 쿨타임은 게임의 정보 창처럼 게임 서버에서 받아 옵니다.
+- BOT 표시: 기본 ON. 연결이 끊겨 봇이 대신하는 플레이어의 닉네임 옆에 BOT을, 바 오른쪽에 연결 끊김 아이콘을 표시합니다. 처음부터 봇인 플레이어는 표시하지 않습니다.
 
 편의 기능
-- 감사합니다 자동 전송: 기본 ON. 게임 기본 감사합니다 추천이 전송 가능할 때 추천 한 건당 한 번 전송합니다. PvP·관전·재생에서는 전송하지 않습니다. 하위 옵션 무작위 지연은 기본 ON이며, 켜 두면 자동 전송을 지연 범위 안에서 무작위로 늦춥니다. 지연 범위는 감사합니다 추천이 뜬 뒤 0~4.8초 사이에서 두 손잡이로 정하며 기본값은 0.8~3초입니다.
-- 좋아요 일괄 전송: 기본 ON. PvE 게임 결과 화면의 확인 버튼 위에 좋아요 버튼을 둡니다. 누르면 아직 좋아요를 보내지 않은 다른 플레이어 모두에게 게임의 좋아요 버튼을 차례로 눌러 보냅니다. 자동으로는 보내지 않고, 보낼 사람이 없으면 회색으로 바뀝니다. 버튼이 보이는 동안 채팅 말풍선은 버튼 왼쪽으로 비켜 납니다. PvP·관전·재생에서는 나오지 않습니다.
-- 받은 좋아요 표시: 기본 ON. PvE 게임 결과 화면의 각 카드 오른쪽 위에 그 플레이어가 받은 좋아요를 하나에 도장 하나씩 찍습니다. 도장은 보낸 사람의 캐릭터 아이콘에 작은 좋아요 배지를 붙인 모양입니다. 내가 이모티콘을 차단한 플레이어가 보낸 좋아요는 게임이 받지 않아 세지 않고, 그 플레이어의 카드에 "보낸 좋아요 미표시"를 붙입니다. 마우스를 올리면 이유가 나옵니다. 친구 목록에서 차단한 플레이어는 게임이 경기마다 이모티콘을 자동으로 차단합니다.
-- 골라서 일괄 구매: 기본 ON. 스타 코인 상점 오른쪽 아래, 게임의 Buy All 버튼 위에 무료 일괄 수령과 골라서 구매 버튼을 둡니다. 무료 일괄 수령은 누르면 무료 상품을 바로 받고, 받을 것이 없으면 회색으로 바뀝니다. 골라서 구매는 살 수 있는 상품 목록을 열고, 무료·배지·50% 이상 할인·전부 버튼으로 해당 상품을 한꺼번에 넣고 빼거나 상품마다 체크한 뒤 합계와 남을 스타 코인을 보고 구매를 누르면 그 상품만 삽니다. 목록에서 켜 둔 무료·배지·50% 이상 할인·전부 버튼을 기억해 다음에 열 때 그 상품을 미리 체크합니다. 그 상품 중 하나라도 빼면 그 버튼은 기억에서 빠지고, 그날 해당 상품이 없는 버튼은 기억을 그대로 둡니다. 구매는 목록 창 안에서 하나씩 진행되며 중간에 중지할 수 있고, 끝나면 목록으로 돌아갑니다. Esc는 상점을 나가지 않고 목록만 닫으며, 구매 중에는 중지합니다. 구매가 실패로 멈췄을 때만 그 결과를 잠깐 보여 줍니다. 여러 개를 사도 획득 창은 한 번에 모아서 뜹니다.
-- 방 ID·비밀번호 복사: 기본 ON. PvE 방 대기 화면에서 방 ID 옆과 비밀번호 칸 오른쪽에 게임의 복사 아이콘을 둡니다. 누르면 그 값을 클립보드에 복사합니다. 비밀번호가 없는 방에는 비밀번호 버튼이 없습니다.
-- 방 설정 기억: 기본 ON. 방을 만들 때 고른 비밀번호, 맵, 생각 시간, 게임 속도, 난이도, 방 태그를 설정 파일에 기억해 두었다가, 게임을 다시 켜면 방 만들기 화면에 그대로 채웁니다. 게임에서 더 이상 고를 수 없는 값은 게임 기본값으로 돌아갑니다.
-- 리플레이 저장 한도 해제: 기본 ON. 전적의 리플레이를 개수 제한 없이 저장하고, 저장한 리플레이의 사본을 `%LOCALAPPDATA%\BetterAstralParty\Replays`에 따로 둡니다. 로그인 화면의 캐시 정리는 저장한 리플레이도 함께 지우는데, 지워진 리플레이는 다음 실행 때 사본에서 되살립니다. 스위치 왼쪽 폴더 버튼은 사본 폴더를 엽니다. 게임에서 리플레이를 하나 지우면 그 사본도 지웁니다. 끄거나 모드를 제거해도 저장한 리플레이와 사본은 남고, 게임 기본 개수보다 많으면 그보다 적어질 때까지 새로 저장할 수 없습니다.
-- 차단 목록 한도 해제: 기본 ON. 친구 화면의 차단 목록이 게임 한도인 30명으로 가득 차도 프로필과 전적의 차단 버튼으로 계속 차단할 수 있습니다. 차단 목록의 인원은 `9/∞`처럼 한도 없이 표시됩니다. 추가로 차단한 사람도 차단 목록에 함께 나오고, 다음 경기부터 채팅과 이모티콘이 꺼지며 방 목록에 차단 표시가 나옵니다. 해제도 게임과 똑같이 프로필에서 합니다. 추가로 차단한 사람은 게임 서버가 아니라 이 PC의 `%LOCALAPPDATA%\BetterAstralParty\Blacklist`에 계정별로 저장하므로, 모드를 제거했다가 다시 설치해도 이어집니다. 스위치 왼쪽 폴더 버튼은 이 폴더를 엽니다. 끄거나 모드를 제거한 동안에는 게임 서버에 저장된 30명만 차단됩니다.
-- Alt+Tab 핑 모드 해제: 기본 ON. Alt+Tab 후 남은 핑 선택 모드를 전송 없이 해제합니다.
+- 감사합니다 자동 전송: 기본 ON. 게임이 감사합니다를 추천하면 추천 한 건당 한 번 자동으로 보냅니다. 무작위 지연(기본 ON)을 켜 두면 추천이 뜬 뒤 지연 범위(기본 0.8~3초) 안에서 무작위로 늦춰 보냅니다. PvP·관전·재생에서는 보내지 않습니다.
+- 이동 전 스킬 확인: 기본 OFF. PvE에서 내 차례에 액티브 스킬을 쓸 수 있는데 이동을 누르면, 이동하지 않고 스킬 버튼을 강조합니다. 한 번 더 누르면 이동합니다. 한 차례에 한 번만 알려 줍니다.
+- 좋아요 일괄 전송: 기본 ON. PvE 결과 화면의 확인 버튼 위에 좋아요 버튼을 추가합니다. 누르면 아직 좋아요를 보내지 않은 다른 플레이어 모두에게 보냅니다. 자동으로 보내지는 않습니다.
+- 받은 좋아요 표시: 기본 ON. PvE 결과 화면의 각 카드에 좋아요를 보낸 사람의 캐릭터를 도장으로 찍습니다. 내가 이모티콘을 차단한 플레이어의 좋아요는 게임이 받지 않아 세지 못하며, 그 플레이어의 카드에 "보낸 좋아요 미표시"를 붙입니다.
+- 골라서 일괄 구매: 기본 ON. 스타 코인 상점에 무료 일괄 수령과 골라서 구매 버튼을 추가합니다. 골라서 구매에서는 상품을 하나씩 고르거나 무료·배지·50% 이상 할인·전부 버튼으로 한꺼번에 고르고, 합계를 확인한 뒤 고른 상품만 삽니다. 켜 둔 버튼은 다음에 열 때도 적용되고, 구매는 중간에 중지할 수 있습니다.
+- 방 ID·비밀번호 복사: 기본 ON. PvE 방 대기 화면에 방 ID와 비밀번호를 복사하는 버튼을 추가합니다.
+- 방 설정 기억: 기본 ON. 방을 만들 때 고른 비밀번호, 맵, 생각 시간, 게임 속도, 난이도, 방 태그를 모드 설정 파일에 저장해, 게임을 다시 켜도 방 만들기 화면에 그대로 채웁니다.
+- 리플레이 저장 한도 해제: 기본 ON. 전적의 리플레이를 개수 제한 없이 저장하고, 사본을 `%LOCALAPPDATA%\BetterAstralParty\Replays`에 따로 둡니다. 로그인 화면의 캐시 정리로 지워진 리플레이는 다음 실행 때 사본에서 되살립니다. 게임에서 리플레이를 하나 지우면 그 사본도 지웁니다. 끄거나 모드를 제거해도 저장한 리플레이와 사본은 남지만, 게임 기본 개수보다 많으면 그보다 적어질 때까지 새로 저장할 수 없습니다.
+- 차단 목록 한도 해제: 기본 ON. 차단 목록이 게임 한도인 30명으로 가득 차도 계속 차단할 수 있습니다. 추가로 차단한 사람은 게임 서버가 아니라 이 PC의 `%LOCALAPPDATA%\BetterAstralParty\Blacklist`에 계정별로 저장하므로, 모드를 제거했다가 다시 설치해도 이어집니다. 끄거나 모드를 제거한 동안에는 게임 서버에 저장된 30명만 차단됩니다.
+- Alt+Tab 핑 모드 해제: 기본 ON. Alt+Tab 뒤에 남아 있는 핑 선택 모드를 핑을 보내지 않고 해제합니다.
 - 홈 화면에서 Esc를 누르면 게임의 종료 확인 창이 열립니다.
 
 실험 기능 (BETA)
 - 자유 시점 회전: 기본 OFF. 자유 시점에서 휠 버튼을 누른 채 끌면 시점을 좌우로 돌리거나 위아래로 기울입니다. 턴 바의 '회전 시점 초기화'를 누르거나 자유 시점을 나가면 원래 각도로 돌아갑니다.
-- 구버전 리플레이 재생: 기본 OFF. 전적에서 게임 버전이 달라 재생할 수 없던 리플레이의 재생 버튼을 켭니다. 리플레이는 지금 게임으로 재생되므로 규칙이 바뀐 부분에서 도중에 멈추거나 화면이 틀릴 수 있습니다.
+- 구버전 리플레이 재생: 기본 OFF. 게임 버전이 달라 재생할 수 없던 리플레이를 재생합니다. 지금 게임의 규칙으로 재생하므로 도중에 멈추거나 화면이 틀릴 수 있습니다.
 
 </details>
 
@@ -151,37 +163,37 @@ A quality-of-life mod for Astral Party INT(Global) PvE
 - 언어: 자동·한국어·English 중 선택하며 기본은 자동입니다. 자동은 게임 메뉴 언어를 따릅니다.
 
 화면
-- 표시 크기: 기본 100%, 75~150%, 슬라이더로 1% 단위 조절. 모드 추천·전투 상태 패널만 조절합니다.
-- 배경 불투명도: 기본 100%, 0~100%, 슬라이더로 1% 단위 조절. 모드 전투 패널의 바탕만 바꿉니다.
-- 창 비율 16:9 고정: 기본 ON. 창모드에서 창 테두리를 끌어도 16:9 비율을 유지합니다. 게임은 16:9가 아닌 창에서 화면 가장자리를 잘라 냅니다.
-- 창 크기 기억: 기본 ON. 끌어서 바꾼 창 크기를 다음 실행 때 홈 화면에서 되살립니다. 게임 설정에서 해상도나 화면 모드를 바꾸면 그 크기를 따르고 기억한 크기는 지웁니다.
+- 표시 크기: 기본 100%, 75~150%. 모드의 추천과 전투 상태 패널에만 적용합니다.
+- 배경 불투명도: 기본 100%, 0~100%. 모드 전투 패널의 바탕에만 적용합니다.
+- 창 비율 16:9 고정: 기본 ON. 창모드에서 창 테두리를 끌어도 16:9 비율을 유지합니다. 다른 비율의 창에서는 게임이 화면 가장자리를 잘라 냅니다.
+- 창 크기 기억: 기본 ON. 끌어서 바꾼 창 크기를 다음 실행 때 되살립니다. 게임 설정에서 해상도나 화면 모드를 바꾸면 그 크기를 따릅니다.
 
 알림·소리
-- 백그라운드 음소거: 기본 ON. 다른 창으로 전환하면 게임 소리를 끄고 복귀하면 복원합니다.
-- 입력 대기 알림: 작업표시줄·Windows 알림·OFF 중 선택하며 기본은 작업표시줄입니다. 하위 옵션 알림음은 기본 ON이며, 알릴 때 Windows 알림음을 한 번 냅니다. Windows는 전체 화면 앱을 쓰는 동안 방해 금지를 켜서 알림을 숨기므로, 그때는 알림음만 들립니다. 게임 창을 떠날 때 이미 화면에 있던 입력 대기는 다시 알리지 않습니다.
-- 매칭 시 게임 창 띄우기: 기본 ON. PvE 매칭 성사나 방장의 게임 시작 때 창을 한 번 앞으로 올립니다. 다른 앱이 전체 화면이면 창을 올리지 않고 Windows 알림음만 냅니다.
-- 시작 공지 끄기: 기본 ON. 로그인 공지가 자동으로 열리는 것만 막습니다.
+- 백그라운드 음소거: 기본 ON. 다른 창으로 전환하면 게임 소리를 끄고, 돌아오면 다시 켭니다.
+- 입력 대기 알림: 작업표시줄·Windows 알림·OFF 중 선택하며 기본은 작업표시줄입니다. 다른 창을 보는 동안 게임이 내 입력을 기다리면 알리고, 알림음(기본 ON)을 한 번 냅니다. 전체 화면 앱을 쓰는 동안에는 Windows가 알림을 숨겨 알림음만 들립니다.
+- 매칭 시 게임 창 띄우기: 기본 ON. PvE 매칭이 성사되거나 방장이 게임을 시작하면 게임 창을 한 번 앞으로 올립니다. 다른 앱이 전체 화면이면 알림음만 냅니다.
+- 시작 공지 끄기: 기본 ON. 로그인 공지가 자동으로 열리지 않게 합니다.
 
 진단
-- 진단 로그: 기본 OFF. 오류·성능·공개 전투 계산의 상세 진단을 기록하고, 최근 다섯 개의 로그를 보관합니다. 스위치 왼쪽 폴더 버튼은 진단 ZIP이 저장된 폴더를 엽니다.
-- 버그 제보 및 기능 요청: GitHub 이슈 페이지를 브라우저로 엽니다. 설정 창 왼쪽 탭 아래 검은 버튼으로도 열 수 있습니다.
+- 진단 로그: 기본 OFF. 오류, 성능, 전투 계산을 자세히 기록하고 최근 다섯 개의 로그를 보관합니다.
+- 진단 ZIP 만들기: 버그를 제보할 때 첨부할 ZIP을 만듭니다.
+- 버그 제보 및 기능 요청: GitHub 이슈 페이지를 브라우저로 엽니다.
 
 설정 보관
-- 자동 보관: 기본 ON. 설정을 바꿀 때마다 `%LOCALAPPDATA%\BetterAstralParty\Settings`에 보관합니다. 제거·재설치나 게임 폴더를 새로 받아 설정 파일이 없거나 정전으로 내용이 지워졌을 때만 다음 실행에서 되살리고, 이미 있는 설정은 덮어쓰지 않습니다. 스위치 왼쪽 폴더 버튼은 보관 폴더를 열고, 보관 파일을 다른 PC로 옮길 때 씁니다.
-- 지금 보관·보관본 불러오기: 원하는 시점의 설정을 따로 남기고, 두 번 눌러 그 설정으로 되돌립니다. 자동 보관은 이 보관본을 덮어쓰지 않습니다.
-- 모든 설정 초기화: 두 번 누르면 모든 설정을 처음 설치한 상태로 되돌립니다. 되돌리기 전에 지금 보관으로 남겨 두면 보관본 불러오기로 복구할 수 있습니다.
+- 자동 보관: 기본 ON. 설정을 바꿀 때마다 사본을 `%LOCALAPPDATA%\BetterAstralParty\Settings`에 저장합니다. 모드를 다시 설치하는 등으로 설정 파일이 없거나 비어 있을 때만 다음 실행에서 되살리고, 이미 있는 설정은 덮어쓰지 않습니다. 다른 PC로 설정을 옮길 때도 이 폴더의 파일을 씁니다.
+- 지금 보관·보관본 불러오기: 원하는 때의 설정을 따로 남기고, 두 번 눌러 그 설정으로 되돌립니다. 자동 보관은 이 보관본을 덮어쓰지 않습니다.
+- 모든 설정 초기화: 두 번 누르면 모든 설정을 처음 설치한 상태로 되돌립니다. 지금 보관을 먼저 눌러 두면 보관본 불러오기로 복구할 수 있습니다.
 
 업데이트
-- 업데이트: 지금 할 수 있는 작업 하나를 보여주는 버튼입니다. 상황에 따라 업데이트 확인, 받기, 적용, 취소, 채널 전환 승인으로 바뀝니다. 업데이트 확인일 때는 이름 아래에 결과와 마지막 확인 시각이 보이고, 오른쪽 다시 확인 버튼으로 새 버전을 다시 확인합니다.
-- 자동 업데이트: 끄기·확인만·자동 받기·자동 적용 중 선택하며 기본은 자동 적용입니다. 자동 받기는 받아 두기만 하고, 업데이트 버튼을 눌러 적용합니다. 이전 버전에서 따로 저장한 조합은 사용자 지정으로 보이고 그대로 유지됩니다.
-- 업데이트 알림 팝업: 기본 ON. 새 버전이 나오면 홈 화면 위쪽에 잠깐 알림을 띄우고, 누르면 변경 내역이 열립니다. OFF는 알림 없이 모드 설정 버튼에만 표시하고, 자동으로 설치할 수 없는 버전만 Windows 경고창으로 한 번 알립니다. 새 버전이 있으면 모드 설정 버튼에 빨간 점이 붙고, 그 뒤 처음 열면 업데이트 항목으로 이동합니다.
+- 업데이트: 업데이트 확인, 받기, 적용, 취소, 채널 전환 승인 가운데 지금 할 수 있는 작업을 보여 주는 버튼입니다.
+- 자동 업데이트: 끄기·확인만·자동 받기·자동 적용 중 선택하며 기본은 자동 적용입니다. 자동 받기는 받아 두기만 하고, 업데이트 버튼을 눌러야 적용합니다.
+- 업데이트 알림 팝업: 기본 ON. 새 버전이 나오면 홈 화면에 잠깐 알림을 띄우고, 누르면 변경 내역이 열립니다. 끄면 모드 설정 버튼에만 표시하고, 자동으로 설치할 수 없는 버전만 Windows 경고창으로 한 번 알립니다.
 - 다운로드 페이지: 선택한 채널의 GitHub 릴리스 목록을 엽니다.
-- 업데이트 채널: 릴리즈·프리 릴리즈·비공개 베타 중 선택하며 기본은 릴리즈입니다. 프리 릴리즈는 더 새로운 릴리즈 버전도 함께 받습니다. 비공개 베타를 고르면 그 아래에 토큰 인증·로그아웃이 나타납니다.
-- 진단 ZIP 만들기는 실행 버튼입니다.
+- 업데이트 채널: 릴리즈·프리 릴리즈·비공개 베타 중 선택하며 기본은 릴리즈입니다. 프리 릴리즈는 더 새로운 릴리즈 버전도 함께 받습니다. 비공개 베타는 토큰 인증이 필요합니다.
 
 </details>
 
-게임 설정의 화면 설정 > 주사율 목록 맨 아래에 모드가 사용자 정의를 추가합니다. 누르면 그 줄 아래에 입력 칸이 열리고, 30~999 사이 숫자를 입력한 뒤 Enter나 확인을 누르면 V-Sync가 꺼져 있는 동안 게임 프레임을 그 숫자로 제한합니다. 목록에서 게임의 다른 프레임을 고르면 사용자 정의가 꺼집니다. 게임이 저장하는 선택은 바꾸지 않으므로, 모드를 제거하면 게임은 목록에서 고른 프레임으로 시작합니다.
+사용자 정의 프레임은 모드 설정이 아니라 게임 설정의 화면 설정 > 주사율 목록 맨 아래에 있습니다. 누른 뒤 30~999 사이 숫자를 입력하면 V-Sync가 꺼져 있는 동안 게임 프레임을 그 숫자로 제한합니다. 게임이 저장한 선택은 바꾸지 않으므로, 모드를 제거하면 게임은 목록에서 고른 프레임으로 시작합니다.
 
 ### 업데이트
 
@@ -270,13 +282,27 @@ BetterAstralParty 자체 코드는 [MIT 라이선스](LICENSE)로 제공합니�
 
 ### Features
 
-| Combat | Field | Convenience |
-| --- | --- | --- |
-| Combat recommendations and card evaluation from public information | Player/monster field indicators | In-game settings with Korean/English UI |
-| KO/survival dice targets | Public buff and counter markers | Mute when unfocused, input alerts |
-| Combat probabilities and final damage | Field wheel zoom and Free Camera | Focus the game when a PvE match is found |
-| Shiyu-Shiyu Shield display and defense restriction | Hand grouping by function | Automatic Thanks for the game's suggestions |
-| Card/chip ping detail popups | Character roles and preparation details | Automatic updates applied in game |
+It covers battle calculations, the field view, rooms, the shop, match records and the game window, and most features can be turned on or off separately in the game.
+
+| When | What |
+| --- | --- |
+| Battles | Attack, defense and card advice, KO/survival dice targets, Final Damage, Fight PiP, Shiyu-Shiyu Shield Defend Lock |
+| Field | Wheel Zoom and Free Camera, Player Indicators, Move Direction Highlight, Group Hand, Player List Tab, BOT Marker |
+| Characters | Name or Title, Role Labels, Skill Info in Preparation |
+| Pings and chat | Ping Details, Auto Thanks |
+| Matchmaking and rooms | Bring Game Forward on Match, Copy Room ID & Password, Remember Room Settings, Remove Blacklist Limit |
+| After a match | Send All Likes, Received Likes, Remove Replay Save Limit |
+| Shop | Claim All Free, Pick & Buy All |
+| Display and sound | Custom frame rate, Keep 16:9 Window, Remember Window Size, Mute in Background, Input Alert |
+| Mod upkeep | Settings search, Automatic Backup of settings, Automatic Updates, safe mode |
+
+![Fight PiP turning a full-screen fight into a small window and moving it by dragging](https://raw.githubusercontent.com/TSM701/BetterAstralParty/main/.github/assets/fight-pip.webp)
+
+| Defend and Dodge compared, with the KO dice target | Received Likes and the Send All Likes button |
+| --- | --- |
+| ![A panel comparing the KO chance and damage of Defend and Dodge in another player's fight](https://raw.githubusercontent.com/TSM701/BetterAstralParty/main/.github/assets/defend-dodge-panel.jpg) | ![Received like stamps on each card of the results screen, with the Send All Likes button on the right](https://raw.githubusercontent.com/TSM701/BetterAstralParty/main/.github/assets/received-likes.jpg) |
+
+The screenshots show the game in Korean. The mod's own text is also available in English.
 
 > [!NOTE]
 > When a PvP room or match is detected, mod conveniences pause and resume with your saved settings after leaving PvP. Updates, diagnostics, the custom frame rate, Keep 16:9 Window, Remember Window Size and Remove Blacklist Limit continue during PvP.
@@ -320,69 +346,69 @@ BetterAstralParty 자체 코드는 [MIT 라이선스](LICENSE)로 제공합니�
 
 ### Settings
 
-Open Mod Settings in the lobby using its button or F8, or from the Mod Settings button in the in-battle Esc menu, then select Mod Features or General. Changes are saved automatically, and updates keep your saved values. To move the lobby's Mod Settings button, drag it in the game's background adjustment mode (the move button at the lower right of the home screen); Confirm keeps the new place, and Reset Mod Settings Position returns it to its first place. Type in the search box above the list to show only the settings from both tabs whose name, location or description contains your words. Hover the scroll bar to the right of the list to see every category name beside it; click a dot or name to jump there. Each row has its switch on the right; a top row turns its whole feature on or off, and the rows in its tray control the individual parts. Defaults below apply to a first installation.
+Open Mod Settings with its button or F8 in the lobby, or from the Mod Settings button in the in-battle Esc menu. Changes are saved automatically and kept through updates. Hover a setting to read what it does, or type in the search box above the list to find the settings whose name, location or description contains your words. The Mod Settings button can be dragged too while the game's background adjustment mode is open (the move button at the lower right of the home screen). Defaults below apply to a first installation.
 
 <details>
 <summary>Mod Features tab</summary>
 
 Battle Advice
-- Action Advice: ON by default. Recommends Attack/Let Go, Defend/Dodge and cards from public information without selecting actions. Defend/Dodge recommends Defend, or Dodge when dodging survives more often. When another player or a monster defends, a panel at the bottom shows the KO chance and damage of each choice and marks the choice once it is made. It is not a master switch for the whole mod. With a Shooting Star chip, the Let Go button shows the damage dealt to the monster and the Starlight gained when you let it go.
-- Advice Details: ON by default. Hover over action advice to see damage and KO probabilities. OFF hides the numbers but keeps recommendation icons.
-- KO Dice Target: ON by default. Shows the KO dice target when you attack or a monster defends in another player's combat, and the survival dice target when you defend or a player defends in another player's combat. A target is the roll that decides the outcome even at the lowest card bonus, chosen to cover the most such dice combinations. Without one, it shows the target that also needs good card bonuses, marked "Best Case". Set Shown Target to Best Case to always see that one. While spectating, or once your attack cards are locked, card bonuses count at the values actually rolled. Once both sides have chosen, it shows the certain or impossible KO from the dice the server decided. Includes card-hover conditions. When the combat has effects the calculation does not count, their icons appear below with "Effects not counted"; hover the question mark for an explanation.
+- Action Advice: ON by default. Recommends Attack/Let Go, Defend/Dodge and cards from public information; each can be turned off. Attack/Let Go counts the cards in your hand. When they change a KO chance, hovering the Attack button shows the chances without and with them. Defend/Dodge recommends Defend, or Dodge when dodging survives more often. It never selects an action for you. When another player or a monster defends, the KO chance and damage of Defend and Dodge show at the bottom of the screen. With a Shooting Star chip, the Let Go button also shows the damage dealt to the monster and the Starlight gained when you let it go.
+- Advice Details: ON by default. Hover over advice to see damage and KO probabilities.
+- KO Dice Target: ON by default. Shows the dice needed to KO or to survive. At first it prefers the roll that decides the outcome even at the lowest card bonus; without one, it shows the roll that also needs good card bonuses, marked "Best Case". Set Shown Target to Best Case to always see that one. Effects the calculation does not count are listed as "Effects not counted".
 - Final Damage: ON by default. Shows the damage the server decided as soon as both sides have chosen and the dice show starts.
 
 Battle Display
-- Combat Status: ON by default. Shows public hand counts and effects below combat HP, and whether each player or monster can counterattack. Effect icons the calculation does not count carry a question mark, and their description shows "Not in calculations".
-- Shiyu-Shiyu Shield Effect: ON by default. Shows active Shiyu-Shiyu Shield effects on combat characters.
-- Shiyu-Shiyu Shield Defend Lock: ON by default. Locks Defend and defense cards for the shielded local defender. Click the locked Defend button or a locked defense card once to unlock them for that fight. Does not change Dodge availability or choose it automatically.
-- Counter Icon Animation / Sound: both ON by default. Animation OFF keeps a static counter icon.
-- Fight PiP: ON by default. A fight can show in a small window while the field stays in view, and you can still drag, zoom and click the field. Fights start as the game's full-screen fight, and "PiP Mode" at the top left turns them into the small window. Drag the window to move it and drag a corner to size it; it remembers where you left it. Click the window for full screen again and use "PiP Mode" or Esc to bring it back. "Watched Fight Start View" sets how each match starts the fights you only watch and "My Fight Start View" the fights you attack or defend in, both Full Screen by default, and a switch during a match carries to that match's later fights of the same kind. While the window grows back to full screen, the fight's cards and buttons take no clicks. "PiP Opacity" sets how opaque the fight inside the small window is, from 20% to 100%. While the emoji or chat panel is open it steps aside, and chat bubbles over it turn faint. The first watched fight you see full screen shows a short guide once; "OK", "PiP Mode" or Esc closes it.
+- Combat Status: ON by default. Shows public hand counts, effects and counterattack state below combat HP. Effect icons the calculation does not count carry a question mark.
+- Shiyu-Shiyu Shield Effect: ON by default. Shows the effect on a fighting character whose shield is active.
+- Shiyu-Shiyu Shield Defend Lock: ON by default. Locks the Defend button and defense cards when you defend with the shield. Click the locked button or a locked card once to unlock them for that fight.
+- Air Bag Effect: ON by default. When the Air Bag chip stops a KO in a PvE fight, an airbag takes the hit and the character stands glowing white instead of falling, and the damage shows as 0.
+- Counter Icon Animation / Sound: both ON by default. With the animation off, the icon stays still.
+- Fight PiP: ON by default. Shows a fight in a small window so you can watch the field with it. "PiP Mode" at the top left of the fight, or Esc, turns the fight into the small window, and clicking the window returns to full screen. Drag the window to move it and drag a corner to size it. Watched Fight Start View and My Fight Start View set the view each match starts with, both full screen by default. PiP Opacity sets the small window's opacity from 20% to 100%.
 
 Field Display
-- Player Indicators: ON by default. Shows field player names, HP, public effects and added counter icons. A short click on an effect opens its native description. It stays beside the character when you zoom with wheel zoom, and its size follows the character's.
-- Indicator Height: 100% by default. Places the player indicator marker between the character's base (0%) and its original height (100%), adjusted with a slider.
-- Indicator Display: Native or Hide When Far; the default is Hide When Far. Hide When Far hides indicators when you zoom far out. If Hide When Far was off in an earlier version, it starts as Native.
-- Hide Distance: 30% by default, 0–100%. The zoom-out distance at which Hide When Far hides indicators.
-- Opacity When Zoomed Out: ON by default. Applies to the game's indicators while wheel zoom is in use.
-- Opacity When Zoomed Out slider: 30% by default, 0–100%. The indicators' opacity when most faded, reached at the Hide Distance under Hide When Far and at the farthest zoom-out under Native; 100% is unchanged and 0% hides them.
-- Start Distance: 0% by default, 0–100%. The zoom-out distance at which Opacity When Zoomed Out starts, lowering the opacity evenly from there to the slider's value; 0% starts as soon as you zoom out.
-- Always Show Indicator Details: ON by default. Monster and player indicators always show ATK and DEF; OFF shows them only while you hold down on the field.
-- Move Direction Highlight: Arrows Only by default. Redraws the walk-direction marks under players and monsters on top, so characters, monsters and trees no longer hide them. Arrows Only draws an arrow where each circle points, lying flat on the ground. Circles and Arrows also draws the circles, with the half behind the character dashed. Off leaves only the game's own marks.
-- Mini Slime Opacity: 100% by default, 20–100%. Opacity of the Mini Slimes Lulu's Potential puts on panels.
+- Player Indicators: ON by default. Shows the name, HP, public effects and counter icon beside each player on the field. A short click on an effect opens the game's description.
+- Indicator Height: 100% by default. Moves the player indicator's marker between the character's feet (0%) and its original place (100%).
+- Indicator Display: Hide When Far at first, which hides indicators when you zoom out past the Hide Distance (30% by default). Native never hides them.
+- Opacity When Zoomed Out: ON at 30% by default. Lowers the opacity of the game's indicators down to this value as you zoom out. Start Distance (0% by default) sets where it begins.
+- Always Show Indicator Details: ON by default. Always shows the ATK and DEF of monsters and players. When off, they show only while you hold down on the field.
+- Move Direction Highlight: Arrows Only by default. Redraws the walk directions hidden behind characters, monsters and trees on top. It can draw the circles as well, or be turned off.
+- Mini Slime Opacity: 100% by default, 20–100%. Applies to the Mini Slimes Lulu's Potential puts on panels.
 
 Camera
-- Wheel Zoom and Free Camera: ON by default. Enables PvE field wheel zoom and a Free Camera that persist across turns. Select Exit Free Camera to the right of the turn-bar pin to restore the default view. Clicking a player's portrait moves the view to that player; clicking the name and chip area opens the details and keeps the zoom. Monster indicators stay in the same place beside the monster while zoomed, and their size follows the characters'. With Pin Dice to Screen (ON by default), rolled dice keep the default view's screen position and size while zoomed or in Free Camera; turn it off to leave them on the field as in the base game, so zoom changes their size.
+- Wheel Zoom and Free Camera: ON by default. Zoom the PvE field with the wheel and look around in Free Camera. The view stays through turn changes, and Exit Free Camera on the turn bar returns to the default view. Clicking a portrait in the player list moves the view to that player; clicking the name or chip area only opens the details.
 - Zoom Sensitivity: 100% by default, 10–300%. How far one wheel tick zooms.
-- Max Zoom-Out: 100% by default, 0–100%. How far the wheel can zoom out; 100% shows the whole field and 0% stays at the default view.
+- Max Zoom-Out: 100% by default, 0–100%. 100% shows the whole field and 0% stays at the default view.
 - WASD Speed: 100% by default, 10–300%. How fast WASD moves the Free Camera.
+- Pin Dice to Screen: ON by default. Rolled dice keep the default view's screen position and size while zoomed or in Free Camera.
 
 Hand and Cards
-- Group Hand: Native or Click; the default is Native. Groups your PvE field hand by function, and a clicked group expands horizontally. Drag cards to the submission area above the cards to play them.
-- Folded Card Opacity: 75% by default, 0–100%. Opacity of folded cards while Group Hand is on.
-- Ping Details: ON by default. Click a native card/chip ping bubble to open a popup with its original image and description.
+- Group Hand: Native at first, which shows the game's own layout. Click groups your PvE field hand by function and expands a clicked group horizontally. Drag cards to the submission area above to play them.
+- Folded Card Opacity: 75% by default, 0–100%. Applies to the cards Group Hand folds.
+- Ping Details: ON by default. Click a card or chip ping bubble to see its image and description.
 - Target Confirm/Cancel buttons always appear above cards.
 
 Characters
-- Name Style: Name or Title; the default is Name. With Name, game text that uses a title, such as achievements, items, emojis and banners, shows the name too. Places that show both, such as character details, stay as they are.
-- Role Labels / Skill Info in Preparation: both ON by default. Preparation portrait hover shows public skills, cooldowns and Potential.
-- Player List Tab: ON by default. A tab under each coin/star bar of the field player list shows the public hand count, the role and the skill cooldown. The skill cooldown shows a stopwatch with turns left/total, as the game's info window does; 0 means the active skill is ready. Other players' cooldowns come from the game server, as in the info window. Hand Count, Role and Skill Cooldown can each be turned off.
-- BOT Marker: ON by default. When a player loses the connection and a bot takes over, BOT pops up next to their nickname and a connection-lost icon right of their bar. On reconnect BOT closes and the icon's red X turns into a green check before it goes. Players who were bots from the start are not marked. On a bar showing BOT, the game's own offline icon is hidden.
+- Name Style: Name by default, or Title. With Name, game text that uses a title, such as achievements and items, shows the name too.
+- Role Labels / Skill Info in Preparation: both ON by default. Roles are the game data's own classification of each character, not one made by the mod. Hover a portrait on the preparation screen to see its public skills, cooldowns and Potential.
+- Player List Tab: ON by default. Shows the public hand count, role and skill cooldown in the field player list; each can be turned off. The cooldown is turns left/total, and 0 means the active skill is ready. Other players' cooldowns come from the game server, as in the game's info window.
+- BOT Marker: ON by default. When a bot takes over for a disconnected player, shows BOT next to their nickname and a connection-lost icon right of their bar. Players who were bots from the start are not marked.
 
 Convenience
-- Auto Thanks: ON by default. Sends the game's Thanks suggestion once each time it appears. Never sends in PvP, spectating or replays. Its Random Delay option, ON by default, delays each automatic send by a random time in the Delay Range, which you set with two handles anywhere from 0 to 4.8 s after the suggestion appears (0.8-3 s by default).
-- Send All Likes: ON by default. Adds a like button above Confirm on the PvE results screen. Pressing it presses the game's own like button for every other player you have not liked yet. It never sends on its own and turns gray when no one is left. While it shows, chat bubbles move to its left. Hidden in PvP, spectating and replays.
-- Received Likes: ON by default. Stamps one stamp per received like at the top right of each card on the PvE results screen: its sender's character icon with a small like badge. Likes from players whose emojis you blocked are not counted, since the game drops their messages, and that player's card shows "Sent Likes Hidden"; hover it for why. The game blocks the emojis of blacklisted players in every match.
-- Pick & Buy All: ON by default. Adds Claim All Free and Pick & Buy at the Star Coin Shop's lower right, above the game's own Buy All. Claim All Free takes the free goods at once and turns gray when there is nothing to claim. Pick & Buy opens a list of the goods you can buy; tick them one by one or add and remove a group at once with the Free, Badges, 50%+ Off and All buttons, check the total and the Star Coins left, and press Buy to buy only those. The Free, Badges, 50%+ Off and All buttons you turn on are remembered and their goods are ticked the next time the list opens; unticking one of their goods forgets that button, and a button with no goods that day keeps what it remembered. The purchase runs one item at a time inside the list, Stop ends it before the next item, and the list then comes back. Esc closes only the list without leaving the shop, and stops a running purchase. Only a purchase stopped by a failure shows its result for a moment. Several items bought at once share one reward window.
-- Copy Room ID & Password: ON by default. On the PvE room screen, puts the game's copy icon next to the room ID and right of the password box. Pressing one copies that value to the clipboard. A room without a password has no password button.
-- Remember Room Settings: ON by default. Keeps the password, map, time, game speed, difficulty and room tag you chose when creating a room in the settings file and fills them in on the room creation screen after the game restarts. A value the game no longer offers goes back to the game's default.
-- Remove Replay Save Limit: ON by default. Saves match record replays without a count limit and keeps copies of the saved replays in `%LOCALAPPDATA%\BetterAstralParty\Replays`. The login screen's cache cleanup also deletes saved replays; those come back from the copies on the next start. The folder button left of its switch opens the copies folder. Deleting a replay in the game deletes its copy too. Turned off or with the mod removed, saved replays and copies stay, and with more than the game allows, new replays cannot be saved until there are fewer.
-- Remove Blacklist Limit: ON by default. When the blacklist on the friends screen is full at the game's 30 players, the Blacklist buttons of a profile and a match record keep working. The blacklist's count shows no limit, as in `9/∞`. The extra players show in the same blacklist, their chat and emojis are muted from the next match on, and the room list marks their rooms. Remove them from their profile, as in the game. They are kept per account on this PC, in `%LOCALAPPDATA%\BetterAstralParty\Blacklist`, not on the game server, so they are still there after removing and reinstalling the mod. The folder button left of its switch opens that folder. While this is OFF or the mod is removed, only the 30 players on the game server stay blacklisted.
-- Clear Ping Mode on Alt+Tab: ON by default. Cancels lingering ping selection after Alt+Tab without sending a ping.
+- Auto Thanks: ON by default. When the game suggests Thanks, sends it once for that suggestion. Random Delay (ON by default) sends it at a random time within the Delay Range (0.8-3 s by default) after the suggestion appears. Never sends in PvP, spectating or replays.
+- Skill Check Before Moving: OFF by default. On your turn in PvE, pressing Move while your active skill can still be used highlights the skill button instead of moving. Press again to move. It reminds you once a turn.
+- Send All Likes: ON by default. Adds a like button above Confirm on the PvE results screen. Pressing it likes every other player you have not liked yet. It never sends on its own.
+- Received Likes: ON by default. Stamps the character of everyone who sent a like on each card of the PvE results screen. Likes from players whose emojis you blocked cannot be counted, since the game drops them, and that player's card shows "Sent Likes Hidden".
+- Pick & Buy All: ON by default. Adds Claim All Free and Pick & Buy to the Star Coin Shop. In Pick & Buy, choose goods one by one or a group at once with the Free, Badges, 50%+ Off and All buttons, check the total, and buy only those. The buttons you leave on apply the next time too, and a purchase can be stopped midway.
+- Copy Room ID & Password: ON by default. Adds buttons to the PvE room screen that copy the room ID and password.
+- Remember Room Settings: ON by default. Saves the password, map, time, game speed, difficulty and room tag you chose when creating a room in the mod's settings file, and fills them in on the room creation screen after the game restarts.
+- Remove Replay Save Limit: ON by default. Saves match record replays without a count limit and keeps copies in `%LOCALAPPDATA%\BetterAstralParty\Replays`. Replays deleted by the login screen's cache cleanup come back from the copies on the next start. Deleting a replay in the game deletes its copy too. Turned off or with the mod removed, saved replays and copies stay, but with more than the game allows, new replays cannot be saved until there are fewer.
+- Remove Blacklist Limit: ON by default. Lets you keep blacklisting players after the game's blacklist is full at 30. The extra players are kept per account on this PC, in `%LOCALAPPDATA%\BetterAstralParty\Blacklist`, not on the game server, so they are still there after removing and reinstalling the mod. While this is OFF or the mod is removed, only the 30 players on the game server stay blacklisted.
+- Clear Ping Mode on Alt+Tab: ON by default. Cancels ping selection left over after Alt+Tab without sending a ping.
 - Press Esc on the home screen to open the game's exit confirmation.
 
 Experimental (BETA)
 - Free Camera Rotation: OFF by default. In the free camera, drag with the wheel button held to turn the view or tilt it up and down. Reset Angle on the turn bar or leaving the free camera returns the game's angle.
-- Old Version Replays: OFF by default. Enables the play button for match record replays from another game version, which the game otherwise refuses. The replay plays through the current game, so it may stop midway or show the wrong outcome where the rules have changed.
+- Old Version Replays: OFF by default. Plays replays the game refuses because they come from another game version. They play by the current game's rules, so a replay may stop midway or show the wrong outcome.
 
 </details>
 
@@ -393,37 +419,37 @@ Language
 - Language: Auto, 한국어 or English; the default is Auto, which follows the game menu language.
 
 Display
-- UI Scale: 100% by default, 75–150%, adjusted in 1% steps with a slider. Scales only mod advice and battle-status panels.
-- Panel Opacity: 100% by default, 0–100%, adjusted in 1% steps with a slider. Changes only the background of mod battle panels.
+- UI Scale: 100% by default, 75–150%. Applies only to the mod's advice and battle-status panels.
+- Panel Opacity: 100% by default, 0–100%. Applies only to the background of the mod's battle panels.
 - Keep 16:9 Window: ON by default. Keeps a windowed game at 16:9 while you drag its edges. The game crops the edges of a window of any other shape.
-- Remember Window Size: ON by default. Restores the window size you dragged to on the home screen of the next start. Choosing a resolution or display mode in the game's settings takes over and forgets the remembered size.
+- Remember Window Size: ON by default. Restores the window size you dragged to at the next start. Choosing a resolution or display mode in the game's settings takes over.
 
 Alerts / Audio
-- Mute in Background: ON by default. Mutes game audio on focus loss and restores it on return.
-- Input Alert: Taskbar, Windows or OFF; the default is Taskbar. Its Alert Sound option, ON by default, plays the Windows notification sound once with the alert. Windows turns on Do Not Disturb while a full-screen app is in use and hides notifications, so then only the sound is heard. A wait that was already on screen when you left the game is not alerted again.
-- Bring Game Forward on Match: ON by default. Brings the game forward once when a PvE match is found or the host starts the game. Over a full-screen app it only plays the Windows notification sound.
-- Skip Startup Notice: ON by default. Only stops login notices from opening automatically.
+- Mute in Background: ON by default. Mutes the game when you switch to another window and restores the sound when you return.
+- Input Alert: Taskbar, Windows or OFF; the default is Taskbar. Alerts you when the game waits for your input while you use another window, with one Alert Sound (ON by default). While a full-screen app is in use, Windows hides notifications and only the sound is heard.
+- Bring Game Forward on Match: ON by default. Brings the game window forward once when a PvE match is found or the host starts the game. Over a full-screen app it only plays the alert sound.
+- Skip Startup Notice: ON by default. Keeps login notices from opening automatically.
 
 Diagnostics
-- Diagnostic Log: OFF by default. Records detailed errors, performance and public combat calculations, keeping the five most recent logs. The folder button left of its switch opens the folder diagnostics ZIPs are saved in.
-- Bug Report & Feature Request: opens the GitHub Issues page in your browser. The black button under the tabs on the left of the settings window opens it too.
+- Diagnostic Log: OFF by default. Records errors, performance and combat calculations in detail and keeps the five most recent logs.
+- Create Diagnostics ZIP: makes the ZIP to attach to a bug report.
+- Bug Report & Feature Request: opens the GitHub Issues page in your browser.
 
 Settings Backup
-- Automatic Backup: ON by default. Backs up settings to `%LOCALAPPDATA%\BetterAstralParty\Settings` whenever settings change. It is restored at the next launch only when the settings file is missing, such as after removal, reinstallation or a fresh game folder, or was emptied by a power cut; existing settings are never overwritten. The folder button left of its switch opens the backup folder, to move the backup files to another PC.
+- Automatic Backup: ON by default. Saves a copy to `%LOCALAPPDATA%\BetterAstralParty\Settings` whenever settings change. It is restored at the next launch only when the settings file is missing or empty, such as after a reinstallation; existing settings are never overwritten. Use the files in this folder to move your settings to another PC as well.
 - Back Up Now / Load Backup: keep the settings of a chosen moment and return to them with two presses. Automatic backups never overwrite this copy.
 - Reset All Settings: two presses return every setting to its first-install value. Use Back Up Now first to be able to restore them with Load Backup.
 
 Updates
-- Update: one button showing the action available now. Depending on the state it checks for, downloads, applies or cancels an update, or confirms a channel switch. While it checks, the result and the time of the last check show under its name, and Check Again on the right checks for a new version again.
-- Automatic Updates: Off, Check Only, Download Automatically or Apply Automatically; the default is Apply Automatically. Download Automatically only downloads; press Update to apply. A combination saved separately by an earlier version shows as Custom and is kept.
-- Update Notification Popups: ON by default. A new version shows a short notice at the top of the home screen; click it to see the release notes. OFF shows no notice, only a mark on the Mod Settings button; a version that cannot install automatically is still announced once in a Windows warning. While a new version is available, the Mod Settings button shows a red dot, and the first open after it appears jumps to the update rows.
+- Update: one button showing the action available now: check, download, apply, cancel, or confirm a channel switch.
+- Automatic Updates: Off, Check Only, Download Automatically or Apply Automatically; the default is Apply Automatically. Download Automatically only downloads; press Update to apply.
+- Update Notification Popups: ON by default. A new version shows a short notice on the home screen; click it to see the release notes. When off, only the Mod Settings button is marked, and only a version that cannot install automatically is announced, once, in a Windows warning.
 - Download Page: opens the GitHub release list for the selected channel.
-- Update Channel: Release, Pre-release or Private Beta; the default is Release. Pre-release also receives newer Release versions. Choosing Private Beta shows Connect and Sign Out below it.
-- Create Diagnostics ZIP is an action button.
+- Update Channel: Release, Pre-release or Private Beta; the default is Release. Pre-release also receives newer Release versions. Private Beta needs a token.
 
 </details>
 
-The mod adds Custom at the bottom of the game's Display > Refresh Rate list. Choosing it opens a box under that row; type a number from 30 to 999 and press Enter or OK, and while V-Sync is off the game's frame rate is limited to that number. Choosing one of the game's frame rates turns Custom off. The game's own saved choice is never changed, so after uninstalling the mod the game starts at the frame rate chosen in its list.
+The custom frame rate is not in Mod Settings but at the bottom of the game's Display > Refresh Rate list. Choose Custom and type a number from 30 to 999; while V-Sync is off, the game's frame rate is limited to that number. The game's own saved choice is never changed, so after uninstalling the mod the game starts at the frame rate chosen in its list.
 
 ### Updates
 

@@ -369,14 +369,16 @@ internal static partial class TestCommands
         var paths = new[] { "src/CombatAdvisor.cs", "src/VisibleCombat.cs", "src/CardAdvisor.cs", "src/EncounterAdvisor.cs", "src/AdviceBadge.cs", "src/AdviceText.cs" };
         var code = GeneralEncounter0.Replace("__NS__", "BapEncounter", StringComparison.Ordinal) + "\n" + String.Join("\n", paths.Select(path => WithoutImports(ReadSource(context, path))))
             + "\n" + ReadSource(context, "focus-tests/encounter-recommendation/Checks.cs").Replace("__ENCOUNTER_UI__", ui[start..end], StringComparison.Ordinal) + "\n}";
-        RunGeneralFixture(context, Path.Combine(stage, "current"), code, "BapEncounter.EncounterRecommendationCheck.Policy(); BapEncounter.EncounterRecommendationCheck.Badges()", pin);
+        RunGeneralFixture(context, Path.Combine(stage, "current"), code, "BapEncounter.EncounterRecommendationCheck.Policy(); BapEncounter.EncounterRecommendationCheck.Badges(); BapEncounter.EncounterRecommendationCheck.Hand()", pin);
         var policy = ReadSource(context, "src/EncounterAdvisor.cs");
         var policyStart = policy.IndexOf("        double enemyMin = ", StringComparison.Ordinal); var policyEnd = policy.LastIndexOf("\n    }", StringComparison.Ordinal);
         Check(policyStart >= 0 && policyEnd > policyStart, "Production encounter recommendation policy boundary");
         var mutants = new[] {
             ("old-consensus", policy[policyStart..policyEnd].TrimEnd('\r'), GeneralEncounter1, "Policy", "single favorable paired recommendation"),
             ("attack-on-tie", "bestDamageGain > epsilon;", "bestDamageGain >= -epsilon;", "Policy", "single favorable paired recommendation"),
-            ("two-thumbs", "advice.Attack == false, scale", "advice.Attack.HasValue, scale", "Badges", "actual encounter/badge path shows one")
+            ("two-thumbs", "advice.Attack == false, scale", "advice.Attack.HasValue, scale", "Badges", "actual encounter/badge path shows one"),
+            ("over-the-cost-limit", "cost - cards[i].Cost, played", "cost, played", "Hand", "best affordable cards against the brute force"),
+            ("best-roll", "total += set.Rolls[bonus] * chance;", "total = Math.Max(total, chance);", "Hand", "best affordable cards against the brute force")
         };
         foreach (var (name, from, to, method, reason) in mutants) {
             Check(code.Contains(from, StringComparison.Ordinal), "Encounter mutation anchor " + name);

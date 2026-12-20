@@ -7,6 +7,7 @@ namespace BetterAstralParty
     {
         internal readonly Dictionary<string, RuntimeObject> Members = new();
         internal object? Scalar;
+        internal IntPtr Pointer => new(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this));
         internal static RuntimeObject Node(params (string, RuntimeObject)[] entries)
         {
             var node = new RuntimeObject();
@@ -338,6 +339,54 @@ internal static class PublicCombatEffectsCheck
             Check(PublicCombatEffects.Read(Actor(2, 30), "test.firewall", nancy) == new HitModifiers(), "firewall on the attacker changes nothing");
             RuntimeObject.Tables["_inst"] = RuntimeObject.Node(("CheckDistance", RuntimeObject.Number(true)));
             Check(PublicCombatEffects.Read(nancy, "test.firewall", Actor(2, 30)) == new HitModifiers(), "firewall within two panels unchanged");
+            // 셰리's passive 30613: -1 for 한나 (305) within the Skill table's 4 panels of a standing 셰리 (306), after the minimum 1.
+            RuntimeObject Hero(int id, int? land, int hp = 10, params int[] passives)
+            {
+                var hero = Actor(1, land);
+                hero.Members["player"] = RuntimeObject.Node(("characterConfig", RuntimeObject.Node(("Id", RuntimeObject.Number(id)))),
+                    ("GetBattlePassiveSkillId", RuntimeObject.List(passives.Select(passive => RuntimeObject.Number(passive)).ToArray())));
+                hero.Members["Property"] = RuntimeObject.Node(("HP", RuntimeObject.Node(("Value", RuntimeObject.Number(hp)))));
+                return hero;
+            }
+            void Skill30613(params int[] values) => RuntimeObject.Tables["get_Skill"] = RuntimeObject.Node(("InfoDict", new RuntimeObject { Scalar = new Dictionary<int, RuntimeObject> {
+                [30613] = RuntimeObject.Node(("Params", RuntimeObject.List(values.Select(value => RuntimeObject.Number(value)).ToArray())), ("BuffId", RuntimeObject.List(RuntimeObject.Number(3061301)))) } }));
+            HitModifiers? Guarded(RuntimeObject? sherry, bool near, RuntimeObject? target = null, RuntimeObject? source = null)
+            {
+                var battle = RuntimeObject.Node();
+                if (sherry != null) battle.Members["GetPlayerDataByHeroId"] = sherry;
+                RuntimeObject.Tables["_inst"] = RuntimeObject.Node(("CheckDistance", RuntimeObject.Number(near)), ("battle", battle));
+                return PublicCombatEffects.Read(target ?? Hero(305, 7), "test.sherry", source ?? Actor(2, 7));
+            }
+            var table = RuntimeObject.Tables.GetValueOrDefault("get_Skill");
+            Skill30613(305, 4, -1, 308, 3061201, 2);
+            RuntimeObject Sherry(int? land = 30, int hp = 10) => Hero(306, land, hp, 30612, 30613);
+            var guarded = Guarded(Sherry(), true)!.Value;
+            Check(guarded.Bonus == -1 && guarded.Unknown.Count == 0, "한나 near 셰리 takes 1 less");
+            Check(CombatAdvisor.FinalDamage(9, 8, 8, false, 3, guarded) == 0 && CombatAdvisor.FinalDamage(9, 8, 8, false, 3, default) == 1, "the logged hit: ATK 8 against DEF 8 does 0");
+            Check(Guarded(Sherry(), false) == new HitModifiers(), "셰리 out of range changes nothing");
+            Check(Guarded(Sherry(7), false)!.Value.Bonus == -1, "the same land is in range");
+            Check(Guarded(null, true) == new HitModifiers(), "no 셰리 in the match");
+            Check(Guarded(Hero(306, 30, 10, 30612), true) == new HitModifiers(), "셰리 without the passive");
+            Check(Guarded(Sherry(hp: 0), true) == new HitModifiers(), "a KO'd 셰리 does not count");
+            Check(Guarded(Sherry(null), true) == new HitModifiers() && Guarded(Sherry(), true, Hero(305, null)) == new HitModifiers(), "an unreadable land does not count");
+            Check(Guarded(Sherry(), true, Hero(307, 7)) == new HitModifiers() && Guarded(Sherry(), true, Actor(2, 7), Hero(305, 7)) == new HitModifiers(), "only 한나, and only when she takes the hit");
+            // One 셰리 through a match: the kept distance follows her land and her HP.
+            var walking = Sherry();
+            Check(Guarded(walking, true)!.Value.Bonus == -1 && Guarded(walking, false)!.Value.Bonus == -1, "the distance is kept while nobody moves");
+            walking.Members["CharacterInst"] = Sherry(31).Members["CharacterInst"];
+            Check(Guarded(walking, false) == new HitModifiers() && Guarded(walking, false, Hero(305, 8)) == new HitModifiers() && Guarded(walking, true, Hero(305, 9))!.Value.Bonus == -1, "a step by either reads it again");
+            Thread.Sleep(1100);
+            Check(Guarded(walking, false, Hero(305, 9)) == new HitModifiers() && Guarded(walking, false, Hero(305, 9)) == new HitModifiers(), "another fight reads it again on the same lands");
+            Check(Guarded(walking, true, Hero(305, 10))!.Value.Bonus == -1, "back in range");
+            walking.Members["Property"] = Sherry(hp: 0).Members["Property"];
+            Check(Guarded(walking, true, Hero(305, 10)) == new HitModifiers(), "a KO on the spot ends it");
+            foreach (var changed in new[] { new[] { 305, 4, -1 }, new[] { 305, 9, -1, 308, 3061201, 2 }, new[] { 305, 4, 1, 308, 3061201, 2 } })
+            {
+                Skill30613(changed);
+                Check(Guarded(Sherry(), true) == null, "a changed table withholds");
+                Check(Guarded(Sherry(), true, Hero(307, 7)) == new HitModifiers(), "and only for 한나");
+            }
+            if (table == null) RuntimeObject.Tables.Remove("get_Skill"); else RuntimeObject.Tables["get_Skill"] = table;
             RuntimeObject.Tables.Remove("_inst");
             foreach (var stacks in new[] { 0, 1, 2, 6 })
             {
@@ -402,6 +451,14 @@ internal static class PublicCombatEffectsCheck
             foreach (var stacks in new[] { 0, 1, 3 })
                 Check(Dealt(Buff(5010201, stacks)) == new HitModifiers() { DealtBonus = stacks }, "Dessert Banner per stack");
             Check(Dealt(Buff(5010201, -1)) == null, "invalid source stacks rejected");
+            // Ceremonial Sword: the count is the whole bonus, 1 from the start and 2 after one KO.
+            foreach (var stacks in new[] { 1, 2 })
+                Check(Dealt(Buff(5010001, stacks)) == new HitModifiers() { DealtBonus = stacks }, "Ceremonial Sword deals its count");
+            Check(Dealt(Buff(5010001, 2), Buff(5010201, 1)) == new HitModifiers() { DealtBonus = 3 }, "two chips' damage dealt add");
+            Check(PublicCombatEffects.Read(Actor(1, null, Buff(5010001, 2)), "test.dealt", plain) == new HitModifiers(), "a sword holder taking a hit gets nothing");
+            // Logged hits by a holder, 2026-12-17 to 19 (a marked defender has Bonus 1).
+            foreach (var (atk, def, bonus, stacks, server) in new[] { (32, 9, 0, 1, 24), (17, 9, 0, 1, 9), (22, 7, 1, 1, 17), (69, 11, 0, 2, 60), (29, 6, 1, 2, 26), (30, 9, 0, 2, 23) })
+                Check(CombatAdvisor.FinalDamage(999, atk, def, false, 3, new HitModifiers(bonus) { DealtBonus = stacks }) == server, "logged Ceremonial Sword hits");
             var cancel = PublicCombatEffects.Read(Actor(1, null, Buff(5008202)), "test.dealt", Actor(1, null, Buff(3080101)))!.Value;
             Check(cancel == new HitModifiers(-1) { DealtBonus = 1 } && CombatAdvisor.FinalDamage(10, 9, 5, false, 3, cancel) == 4, "dealt +1 and taken -1 cancel");
             // The four 2026-12-08 hits by a 3080101 holder (the first defender marked, Bonus 1): server 9, 14, 12 and 49.

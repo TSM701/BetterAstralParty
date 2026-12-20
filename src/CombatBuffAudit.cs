@@ -11,8 +11,8 @@ internal static class CombatBuffAudit
         2000801, 4000301, 4000401, 5006001, 10141101, 10261101, 10331101, 10531201, 10551101, 10591101, 10671302,
         1201302, 8000001, 8000501,
         // 2026-12-08 (user-requested "모두 반영"): chips 숫돌/거대한 징/적응형 코어, event 30020, Meal Shield, and the damage
-        // dealt of skill 30802 and Dessert Banner.
-        5008202, 5007002, 5007502, 3002001, 6020102, 3080101, 5010201,
+        // dealt of skill 30802 and Dessert Banner. 2026-12-19 (user-requested): Ceremonial Sword 5010001.
+        5008202, 5007002, 5007502, 3002001, 6020102, 3080101, 5010201, 5010001,
     };
 
     // Description audit (2026-10-21) of the 159 shown buffs in the 2026-09-26 table snapshot: the original STRBuff

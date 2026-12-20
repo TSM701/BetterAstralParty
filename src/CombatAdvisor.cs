@@ -35,7 +35,7 @@ public readonly record struct HitModifiers(int Bonus = 0, int Cap = 0, bool Immu
     public bool ShushuShield { get; init; }
     public int MinimumHp { get; init; }
     public int OnHitBonus { get; init; }
-    // Damage the attacker's own shown buffs add to a dice hit (PublicCombatEffects: skill 30802's 3080101, Dessert Banner), after
+    // Damage the attacker's own shown buffs add to a dice hit (PublicCombatEffects: skill 30802's 3080101, Dessert Banner, Ceremonial Sword), after
     // the minimum 1 like Bonus. A Let Go release is not a dice hit and leaves it out.
     public int DealtBonus { get; init; }
     // The attacker shows Blooming Cactus (PublicCombatEffects.IgnoreDefenseBuff): the defender's DEF stat does not count.
@@ -246,6 +246,11 @@ public static class CombatAdvisor
         if (percent < 100 - epsilon && percent > 99.99) return ">99.99";
         return Math.Round(percent, 2).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     }
+
+    // Table cells: whole percents, where a chance that is neither stays off 0 % and 100 %.
+    internal static string WholePercent(double chance) => chance <= 1e-9 ? "0%" : chance >= 1 - 1e-9 ? "100%"
+        : chance < 0.005 ? "<1%" : chance >= 0.995 ? ">99%"
+        : Math.Round(chance * 100, MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture) + "%";
 
     private static void Validate(CombatInput input)
     {

@@ -19,15 +19,15 @@ static class DevMenuCheck
         Check(Ids(Home) == "updatePreview,progressPreview,manualInstall,homePreview," + blacklist + anywhere, "the home's items, then every screen's");
         Check(Ids(Home | Settings) == "updatePreview,manualInstall,homePreview," + blacklist + anywhere + ",settingUnavailable",
             "the open settings hide the progress preview and add their item last");
-        Check(Ids(Match) == "frameProbe,monsterPlates,pipGuide," + anywhere && Ids(Match | BotMarker) == "frameProbe,monsterPlates,botMarker,pipGuide," + anywhere,
+        Check(Ids(Match) == "frameProbe,monsterPlates,pipGuide,airbagShow," + anywhere && Ids(Match | BotMarker) == "frameProbe,monsterPlates,botMarker,pipGuide,airbagShow," + anywhere,
             "the connection step only with BOT Marker on");
-        Check(Ids(Match | Fight | BotMarker) == Ids(Match | BotMarker) && Ids(Match | Fight | BotMarker | SoloPip) == "frameProbe,monsterPlates,botMarker,pipGuide,pipSolo," + anywhere
+        Check(Ids(Match | Fight | BotMarker) == Ids(Match | BotMarker) && Ids(Match | Fight | BotMarker | SoloPip) == "frameProbe,monsterPlates,botMarker,pipGuide,airbagShow,pipSolo," + anywhere
             && Ids(Match | SoloPip) == Ids(Match), "the solo bubble only in a solo practice fight with Fight PiP on");
-        Check(Ids(Anywhere) == blacklist + anywhere && Ids(full).Split(',').Length == 9, "outside a match the blacklist item and every screen's; the fullest screen uses 1-9");
+        Check(Ids(Anywhere) == blacklist + anywhere && Ids(full).Split(',').Length == 10, "outside a match the blacklist item and every screen's; the fullest screen uses all ten");
         Check(DevMenuPlan.Digit(0) == 1 && DevMenuPlan.Digit(8) == 9 && DevMenuPlan.Digit(9) == 0, "digits follow the keyboard's row");
         var home = DevMenuPlan.Shown(Home);
         Check(DevMenuPlan.Pick(home, 1) == "updatePreview" && DevMenuPlan.Pick(home, 5) == "blacklistFull" && DevMenuPlan.Pick(home, 8) == "shapeUnload"
             && DevMenuPlan.Pick(home, 9) == null && DevMenuPlan.Pick(home, 0) == null, "a digit picks the item at its place, a digit past the list nothing");
-        Check(DevMenuPlan.Pick(DevMenuPlan.Shown(full), 9) == "settingUnavailable", "the fullest screen uses 9 last");
+        Check(DevMenuPlan.Pick(DevMenuPlan.Shown(full), 0) == "settingUnavailable", "the fullest screen uses 0 last");
     }
 }

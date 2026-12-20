@@ -150,7 +150,7 @@ internal static class LanguageCheck
         ModText.Select("한국어"); // Existing calculation/presentation regression tests retain their baseline.
         var booleanActions = new[] { "ActionAdvice", "AdviceDetails", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "ShushuDefendLock",
             "PlayerIndicators", "FieldZoom", "MatchFocus", "Diagnostics", "MuteUnfocused", "AutoThanks", "AutoThanksDelay", "SendAllLikes", "ReceivedLikes", "PickBuyAll", "CharacterRoles", "PrepSkillInfo",
-            "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "SuppressNotices", "UpdateNotifications", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "FreeCameraRotation", "FightPip", "ReplaySaveLimit", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom", "BlacklistLimit" };
+            "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagShow", "SuppressNotices", "UpdateNotifications", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "FreeCameraRotation", "FightPip", "ReplaySaveLimit", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom", "BlacklistLimit", "SkillCheck" };
         var padding = new[] { "이 기능을 끕니다", "다른 설정", "별도", "independent", "other settings" };
         foreach (var action in booleanActions)
         {
@@ -177,6 +177,8 @@ internal static class LanguageCheck
         var languageMode = ModText.Mode;
         ModText.Select("English");
         var untranslated = new List<string>();
+        // The help box wraps by itself: a line break inside a sentence leaves one or two words on a line (user-reported 2026-12-20).
+        var broken = new List<string>();
         foreach (var action in categoryActions)
         {
             var (helpTitle, helpBody) = MenuLayout.Help(action);
@@ -187,10 +189,14 @@ internal static class LanguageCheck
                     texts.Add(MenuLayout.OptionLabel(action, option));
             foreach (var option in MenuLayout.Options(action)) texts.Add(MenuLayout.OptionHelp(action, option));
             foreach (var text in texts)
+            {
                 if (ModText.Text(text).Any(c => c is >= '가' and <= '힣')) untranslated.Add(action + " / " + text.Replace("\n", " "));
+                if (System.Text.RegularExpressions.Regex.IsMatch(ModText.Text(text), @"(?<![.!?:;\\])\n(?!%)")) broken.Add(action + " / " + ModText.Text(text).Replace("\n", "|"));
+            }
         }
         ModText.Select(languageMode);
         Check(untranslated.Count == 0, "Untranslated settings text: " + string.Join(" | ", untranslated));
+        Check(broken.Count == 0, "English settings text broken inside a sentence: " + string.Join(" / ", broken));
         Check(sections.Single(section => section.Title == "손패·카드").Actions.SequenceEqual(new[] { "GroupHand", "FoldedHandOpacity", "PingDetails" })
             && sections.Single(section => section.Title == "캐릭터").Actions.SequenceEqual(new[] { "NameStyle", "CharacterRoles", "PrepSkillInfo", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "BotMarker" })
             && !categoryActions.Contains("CardTargetButtons"), "Cards and characters are separate; target button priority is always applied");

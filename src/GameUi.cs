@@ -46,6 +46,9 @@ internal static class GameUi
     private static VisibleAdvice? _calculationResult;
     private static EncounterInput? _encounterInput;
     private static EncounterAdvice? _encounterResult;
+    private static (CardBonus[] Cards, int Limit) _encounterHand;
+    private static int _encounterHandCount;
+    private static float _encounterHandAt = -1;
     private static readonly List<RuntimeObject> HitPath = new();
     private static int _hitFrame = -1;
     internal static bool HomeAvailable { get; private set; }
@@ -1010,15 +1013,15 @@ internal static class GameUi
         }
     }
 
-    private static void EnsureBadges(RuntimeObject first, RuntimeObject second, float width = 240, int fontSize = 23)
+    private static void EnsureBadges(RuntimeObject first, RuntimeObject second, float width = 240, int fontSize = 23, float firstHeight = 76)
     {
         if (_defButton?.Pointer == first.Pointer && _dodgeButton?.Pointer == second.Pointer
-            && _defBadge != null && !_defBadge.Panel.Get<bool>("isDisposed")
+            && _defBadge != null && !_defBadge.Panel.Get<bool>("isDisposed") && _defBadge.Panel.Get<float>("height") == firstHeight
             && _dodgeBadge != null && !_dodgeBadge.Panel.Get<bool>("isDisposed")) return;
         _defBadge?.Dispose();
         _dodgeBadge?.Dispose();
         _defButton = first; _dodgeButton = second;
-        _defBadge = new AdviceBadge(first, width, fontSize: fontSize);
+        _defBadge = new AdviceBadge(first, width, firstHeight, fontSize);
         _dodgeBadge = new AdviceBadge(second, width, fontSize: fontSize);
     }
 
@@ -1054,20 +1057,61 @@ internal static class GameUi
             player.Field("ATK")!.Get<int>("Value"), player.Field("DEF")!.Get<int>("Value"),
             hp.Value, atk.Value, enemyBonus.Value.IgnoreDefense ? 0 : def.Value, counter.Get<bool>("Value"))
             { Modifiers = selfBonus.Value, EnemyModifiers = enemyBonus.Value };
+        if (ReadEncounterHand(fight) is { } hand) input = input with { Cards = hand.Cards, CostLimit = hand.Limit };
         if (_encounterInput != input)
         {
             _encounterInput = input;
             _encounterResult = EncounterAdvisor.Calculate(input);
+            if (Plugin.Diagnostics.IsRecording && _encounterResult is { } result)
+                Plugin.Diagnostics.State("encounter.chance", FormattableString.Invariant($"attack={result.Attack}; bare={result.EnemyKoMax:0.####}/{result.SelfKoMin:0.####}; ")
+                    + FormattableString.Invariant($"best={result.WithCards?.EnemyKo:0.####}/{result.WithCards?.SelfKo:0.####}; modeled={input.Cards?.Length ?? -1}; limit={input.CostLimit}"));
         }
         if (_encounterResult is not { } advice) return;
-        EnsureBadges(attack, leave, width: 280, fontSize: 21);
+        var table = advice.Table;
+        var height = table == null ? 76f : AdviceBadge.TableHeight;
+        EnsureBadges(attack, leave, width: 280, fontSize: 21, firstHeight: height);
         var scale = Math.Min(Plugin.UiScale.Value,
             Math.Max(180f, Math.Abs(attack.Get<float>("x") - leave.Get<float>("x")) - 12f) / 280f);
-        _defBadge!.Show(advice.Quick, advice.Attack == true, scale, -86f * scale, visualOnly: true, guide: false);
+        _defBadge!.Show(advice.Quick, advice.Attack == true, scale, -(height + 10f) * scale, visualOnly: true, guide: false, table);
         _dodgeBadge!.Show(release is { } offered ? $"몬스터 피해 {offered.Damage}\n스타라이트 +{offered.Stacks}" : string.Empty,
             advice.Attack == false, scale, -86f * scale,
             visualOnly: true, guide: false);
         _adviceShowing = true;
+    }
+
+    // The local attacker's own attack and defense cards as the fight will offer them (FightWindow.GetVailCard: EffectType 1 to
+    // attack, 2 to defend; GetCost: the cost it will ask) and the cost limit, 3 + level in every replayed fight (2026-12-20).
+    // Read when the encounter opens and when the hand's size changes. Its own breaker leaves the bare chances.
+    private static (CardBonus[] Cards, int Limit)? ReadEncounterHand(RuntimeObject fight)
+    {
+        if (!Compatibility.Allowed("EncounterCards")) return null;
+        try
+        {
+            var self = fight.Get("attackerData")!;
+            var hand = self.Get("cardContainer")!.Field("HandCards")!;
+            var count = hand.Get<int>("Count");
+            var known = Time.unscaledTime - _encounterHandAt <= 0.5f && count == _encounterHandCount;
+            _encounterHandAt = Time.unscaledTime;
+            if (known) return _encounterHand;
+            _encounterHandCount = count;
+            var id = self.Field("player")!.Get<long>("Id");
+            var cards = new List<CardBonus>();
+            for (var i = 0; i < Math.Min(count, 20) && cards.Count < 11; i++)
+            {
+                var card = hand.Call("get_Item", i)!;
+                var config = card.Get("Config")!;
+                var effect = config.Get<int>("EffectType");
+                if (effect is not (1 or 2)) continue;
+                var parameters = config.Get("Params")!;
+                var values = new int[Math.Min(parameters.Get<int>("Count"), 7)]; // Seven or more: FromConfig knows none.
+                for (var index = 0; index < values.Length; index++) values[index] = parameters.Call("get_Item", index)!.Value<int>();
+                // Null, an effect the model does not know: left out, so the chance shown is at most too low.
+                if (CardAdvisor.FromConfig(config.Get<int>("Id"), effect, config.Get<int>("CardType"), values, config.Get("BuffIds")!.Get<int>("Count"),
+                    config.Get("CardIds")!.Get<int>("Count"), fight.Call("GetCost", id, card.Field("CardId")!.Value<int>(), card)!.Value<int>()) is { } bonus) cards.Add(bonus);
+            }
+            return _encounterHand = (cards.ToArray(), 3 + self.Get("Property")!.Field("level")!.Get<int>("Value"));
+        }
+        catch (Exception ex) { Compatibility.Block("EncounterCards", ex); return null; }
     }
 
     // #14 Shooting Star: what releasing this monster yields, shown on the Release button. Its own breaker clears only

@@ -124,5 +124,6 @@ internal static partial class TestCommands
         RunEmbedded(context, stage, "card-result-clicks", Template(context, "focus-tests/csharp-migration/card-result-clicks.template.cs", pin)
             .Replace("__SOURCE__", WithoutNamespace(ReadSource(context, "src/CardResultClicks.cs")), StringComparison.Ordinal), "CardResultClicksTest.Check.Run()", pin);
         RunEmbedded(context, stage, "card-target-buttons", Template(context, "focus-tests/csharp-migration/card-target-buttons.template.cs", pin).Replace("__SOURCE__", source, StringComparison.Ordinal), "TargetButtonsTest.Check.Run()", pin);
+        SkillCheck(context, stage, pin);
     }
 }

@@ -15,6 +15,7 @@ internal sealed class AdviceBadge
     private float _hoverAt, _panelY;
     private static bool _assetWarning;
     private string? _lastText;
+    private RuntimeObject[]? _cells;
     private (bool Visible, float Alpha, float Y)? _panelDrawn;
     private (bool Visible, float Scale, float X, float Y, float Rotation)? _thumbDrawn;
 
@@ -32,8 +33,37 @@ internal sealed class AdviceBadge
         parent.Call("AddChild", Panel);
     }
 
-    internal void Show(string text, bool recommended, float scale, float y, bool visualOnly = false, bool guide = true)
+    // The encounter table (EncounterAdvice.Table) on a panel of TableHeight instead of a text: x, middle y, width, size, align (0 left,
+    // 1 centre), and whether the cell is grey. The label column is as wide as "Enemy KO", the headers as "No cards".
+    internal const float TableHeight = 106;
+    private static readonly (float X, float Y, float Width, int Size, int Align, bool Grey)[] Cells =
     {
+        (98, 21, 100, 16, 1, true), (188, 21, 84, 16, 1, false),
+        (20, 53, 108, 20, 0, false), (118, 53, 60, 20, 1, true), (192, 53, 76, 24, 1, false),
+        (20, 83, 108, 20, 0, false), (118, 83, 60, 20, 1, true), (192, 83, 76, 24, 1, false)
+    };
+    private void ShowTable(string[] table)
+    {
+        if (_cells == null)
+        {
+            SmoothShape.Create(Panel, 14, 33, Panel.Get<float>("width") - 28, 2, new Color(222 / 255f, 212 / 255f, 192 / 255f, 1f), 0f, 0f, 0f, 0f);
+            _cells = new RuntimeObject[Cells.Length];
+            for (var i = 0; i < Cells.Length; i++)
+            {
+                var label = _cells[i] = GameUi.NewLabel(Panel, "", Cells[i].Size, Cells[i].Align, rich: true);
+                label.Set("verticalAlign", 1);
+                label.Set("singleLine", true);
+                // Taller than any line, or the text hangs from the top: 24 high, dev.8's sat 4 to 6 too low. The face's own middle is 1 low.
+                label.Call("SetXY", Cells[i].X, Cells[i].Y - 21f);
+                label.Call("SetSize", Cells[i].Width, 40f);
+            }
+        }
+        for (var i = 0; i < Cells.Length; i++) _cells[i].Set("text", Cells[i].Grey ? AdviceText.Grey(table[i]) : AdviceText.Quick(table[i]));
+    }
+
+    internal void Show(string text, bool recommended, float scale, float y, bool visualOnly = false, bool guide = true, string[]? table = null)
+    {
+        if (table != null) text = string.Join("\n", table);
         var fresh = Time.unscaledTime - _lastShown > 0.35f;
         var newRecommendation = recommended && (!_recommended || fresh);
         if (newRecommendation) _shownAt = Time.unscaledTime;
@@ -47,7 +77,7 @@ internal sealed class AdviceBadge
         Panel.Call("SetScale", scale, scale);
         Panel.Call("SetXY", (_parent.Get<float>("width") - Panel.Get<float>("width") * scale) / 2, y);
         _surface.Refresh();
-        if (_lastText != text) { _lastText = text; _text.Set("text", AdviceText.Quick(text)); }
+        if (_lastText != text) { _lastText = text; if (table != null) ShowTable(table); else _text.Set("text", AdviceText.Quick(text)); }
         Panel.Set("visible", !visualOnly);
         _panelDrawn = null;
         if (recommended && _thumb == null) TryCreateThumb();

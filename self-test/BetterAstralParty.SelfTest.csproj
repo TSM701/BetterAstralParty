@@ -62,6 +62,8 @@
     <Compile Include="..\src\ThanksRangePlan.cs" Link="ThanksRangePlan.cs" />
     <Compile Include="..\src\ManualInstallPlan.cs" Link="ManualInstallPlan.cs" />
     <Compile Include="..\src\PickBuyAllPlan.cs" Link="PickBuyAllPlan.cs" />
+    <Compile Include="..\src\SkillCheckPlan.cs" Link="SkillCheckPlan.cs" />
+    <Compile Include="..\src\AirbagPlan.cs" Link="AirbagPlan.cs" />
     <Compile Include="..\src\DevMenuPlan.cs" Link="DevMenuPlan.cs" />
   </ItemGroup>
 </Project>

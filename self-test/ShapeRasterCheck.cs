@@ -110,6 +110,10 @@ static class ShapeRasterCheck
         var link = ShapeRaster.ExternalLink(48);
         Check(link.Length == 48 * 48 * 4 && At(link, 4, 32, 48).A == 255 && At(link, 15, 37, 48).A == 0 && At(link, 35, 24, 48).A == 0
             && At(link, 39, 7, 48).A == 255 && At(link, 0, 0, 48).A == 0, "external link: box side, clear inside, open corner, arrowhead");
+        // Skill Check Before Moving's half rim (2026-12-16): its band right of the middle only, open at the top and the bottom.
+        var halfRing = ShapeRaster.HalfRing(144, 64, 12, 16);
+        Check(At(halfRing, 136, 72, 144).A == 255 && At(halfRing, 8, 72, 144).A == 0 && At(halfRing, 72, 8, 144).A == 0 && At(halfRing, 72, 136, 144).A == 0
+            && At(halfRing, 117, 27, 144).A == 255 && At(halfRing, 117, 117, 144).A == 255 && At(halfRing, 100, 72, 144).A == 0, "half ring: the right band, open ends, clear inside");
         // Ground fit: turn * scale * spin rebuilds the axes it was given, squashed, sheared or turned; a plain turn stays one.
         foreach (var (ax, ay, bx, by) in new[] { (1f, 0f, 0f, .55f), (.8f, .35f, -.2f, .5f), (0f, -.55f, 1f, 0f), (-.6f, .2f, -.15f, -.5f) })
         {

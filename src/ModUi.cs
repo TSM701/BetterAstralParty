@@ -171,9 +171,9 @@ internal static partial class ModUi
     private static readonly Action[] PvpCleanup = {
         UpdateNotificationUi.Clear,
         GameUi.Stop, PingDetailsUi.Reset, BattleStatusUi.Clear, EncounterCounterUi.Clear, ShushuShieldUi.Clear,
-        PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, FieldZoomUi.Clear, () => PlayerIndicatorUi.Clear("pvp-safety"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear,
+        PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, SkillCheckUi.Clear, FieldZoomUi.Clear, () => PlayerIndicatorUi.Clear("pvp-safety"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear,
         CharacterNameUi.RestoreAll, InputAttention.Stop, PingFocusGuard.Reset, AutoThanksUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, RoomCopyUi.Clear, RoomMemory.Clear, BattleMenuUi.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
-        UiMeasure.Clear, DevMenu.Clear,
+        UiMeasure.Clear, DevMenu.Clear, AirbagShow.Clear,
         () => Plugin.Diagnostics.EndCombat(),
         () => { ClosePanel(true); GameUi.Dispose(_modal); _modal = null; }
     };
@@ -326,7 +326,7 @@ internal static partial class ModUi
             ModText.Select(Plugin.Language.Value);
             AprilFools.Tick();
             if (_aprilFools != AprilFools.Active) RefreshAprilFools();
-            GameUi.Tick(); Mark(1);
+            AirbagShow.Tick(); GameUi.Tick(); Mark(1); // Before the advice and the damage view read the fight.
             if (measure) coreEnd = System.Diagnostics.Stopwatch.GetTimestamp();
             BattleMenuUi.Tick(); Mark(2);
             AutoThanksUi.Tick(); SendAllLikesUi.Tick(); ReceivedLikesUi.Tick(); PickBuyAllUi.Tick(); RoomCopyUi.Tick(); RoomMemory.Tick(); Mark(3);
@@ -346,7 +346,7 @@ internal static partial class ModUi
             var zoomLap = RuntimeObject.LapStart(); FightPip.Tick(); RuntimeObject.Lap("zoom.pip", ref zoomLap); FieldZoomUi.Tick(); Mark(8);
             FieldDiceUi.Tick(); Mark(9);
             if (measure) gameEnd = System.Diagnostics.Stopwatch.GetTimestamp();
-            CardTargetButtonsUi.Tick(); CardResultClicks.Tick(); Mark(10);
+            CardTargetButtonsUi.Tick(); CardResultClicks.Tick(); SkillCheckUi.Tick(); Mark(10);
             PingDetailsUi.Tick(); Mark(11);
             var handStarted = measure ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             var handAllocated = measure ? GC.GetAllocatedBytesForCurrentThread() : 0;
@@ -433,10 +433,10 @@ internal static partial class ModUi
     internal static void FailUi(Exception ex) => Compatibility.Block("CoreUi", ex,
         UpdateNotificationUi.Clear,
         GameUi.Stop, PingDetailsUi.Reset, BattleStatusUi.Clear, EncounterCounterUi.Clear, ShushuShieldUi.Clear,
-        PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, FieldZoomUi.Clear,
+        PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, SkillCheckUi.Clear, FieldZoomUi.Clear,
         () => PlayerIndicatorUi.Clear("compatibility"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear, CharacterNameUi.RestoreAll, BattleMenuUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, RoomCopyUi.Clear, RoomMemory.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
         // As in PvpCleanup: the input-attention tray icon and the latches of features the blocked frame no longer ticks.
-        InputAttention.Stop, AutoThanksUi.Clear, PingFocusGuard.Reset, BlacklistKeeper.Release,
+        InputAttention.Stop, AutoThanksUi.Clear, PingFocusGuard.Reset, BlacklistKeeper.Release, AirbagShow.Clear,
         () => { ClosePanel(true); GameUi.Dispose(_modal); _modal = null; });
 
     private static void FailSettings(Exception error) => Compatibility.Block("SettingsUi", error,
@@ -964,7 +964,9 @@ internal static partial class ModUi
         AddToggle("FightPipOwnStart", MenuLayout.ToggleY(49));
         AddToggle("FreeCameraRotation", MenuLayout.ToggleY(50));
         AddToggle("BlacklistLimit", MenuLayout.ToggleY(51));
-        AddToggle("IssueReport", MenuLayout.ToggleY(52));
+        AddToggle("SkillCheck", MenuLayout.ToggleY(52));
+        AddToggle("AirbagShow", MenuLayout.ToggleY(53));
+        AddToggle("IssueReport", MenuLayout.ToggleY(54));
         TraceSettingsOpen(DiagnosticPhase.SettingsReparent);
         foreach (var (button, action) in Controls.Values)
             if (!MenuLayout.FixedControl(action)) MoveIntoSettings(button, MenuLayout.SettingY(action) + MenuLayout.ChildOffsetY(action));
@@ -1712,6 +1714,7 @@ internal static partial class ModUi
         "ReceivedLikes" => Plugin.ReceivedLikes.Value,
         "ReplaySaveLimit" => Plugin.ReplaySaveLimit.Value,
         "BlacklistLimit" => Plugin.BlacklistLimit.Value,
+        "SkillCheck" => Plugin.SkillCheck.Value,
         "CharacterRoles" => Plugin.CharacterRoles.Value,
         "PrepSkillInfo" => Plugin.PrepSkillInfo.Value,
         "PlayerTab" => Plugin.PlayerTab.Value,
@@ -1744,6 +1747,7 @@ internal static partial class ModUi
         "Update" or "UpdateChannel" => true,
         "UpdateNotifications" => Plugin.UpdateNotifications.Value,
         "FinalDamage" => Plugin.FinalDamage.Value,
+        "AirbagShow" => Plugin.AirbagShow.Value,
         "PlayerIndicators" => Plugin.PlayerIndicators.Value,
         "WalkDirection" => MenuLayout.WalkDirectionMode(Plugin.WalkDirection.Value) != "Off",
         "FieldZoom" => Plugin.FieldZoom.Value,
@@ -2106,6 +2110,7 @@ internal static partial class ModUi
             case "RememberRoom": Plugin.RememberRoom.Value = !Plugin.RememberRoom.Value; break;
             case "ReceivedLikes": Plugin.ReceivedLikes.Value = !Plugin.ReceivedLikes.Value; break;
             case "BlacklistLimit": Plugin.BlacklistLimit.Value = !Plugin.BlacklistLimit.Value; break; // BlacklistKeeper takes its players out or in on its next tick.
+            case "SkillCheck": Plugin.SkillCheck.Value = !Plugin.SkillCheck.Value; break; // SkillCheckUi frees the button on its next tick.
             case "ReplaySaveLimit": Plugin.ReplaySaveLimit.Value = !Plugin.ReplaySaveLimit.Value; break; // ReplayKeeper puts the limit back on its next pass.
             case "CharacterRoles": Plugin.CharacterRoles.Value = !Plugin.CharacterRoles.Value; break;
             case "PrepSkillInfo": Plugin.PrepSkillInfo.Value = !Plugin.PrepSkillInfo.Value; break;
@@ -2116,6 +2121,7 @@ internal static partial class ModUi
             case "BotMarker": Plugin.BotMarker.Value = !Plugin.BotMarker.Value; break;
             case "OldReplays": Plugin.OldReplays.Value = !Plugin.OldReplays.Value; break;
             case "FreeCameraRotation": Plugin.FreeCameraRotation.Value = !Plugin.FreeCameraRotation.Value; break;
+            case "AirbagShow": Plugin.AirbagShow.Value = !Plugin.AirbagShow.Value; break; // Its next tick takes the drawing away.
             case "FightPip": Plugin.FightPip.Value = !Plugin.FightPip.Value; break;
             case "IndicatorFade": Plugin.IndicatorFade.Value = !Plugin.IndicatorFade.Value; Isolated("FieldZoom", FieldIndicatorOpacity.Clear); break;
             case "DicePin": Plugin.DicePin.Value = !Plugin.DicePin.Value; FieldDiceUi.Clear(); break;

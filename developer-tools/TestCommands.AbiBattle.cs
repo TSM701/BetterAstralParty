@@ -68,6 +68,14 @@ internal static partial class TestCommands
         var game = ReadSource(context, "src/GameUi.cs");
         Contains(game, new[] { "if (step == 1)", "selectedIndex\") != 0", "!leave!.Get<bool>(\"touchable\")", "leave.Get<bool>(\"grayed\")", "Visible(launch.Field(\"txt_HP\"))", "if (_encounterInput != input)", "EnsureBadges(attack, leave", "EncounterAdvisor.Calculate(input)" }, "Encounter selection gating and recommendation cache");
         Check(!Regex.IsMatch(game, "Visible\\(launch.Field\\(\"group_Attr\"\\)\\)"), "Non-rendering native GGroup never used as an on-stage gate");
+        // The encounter's own hand (ReadEncounterHand): the window's cost function, its usable cards and the level.
+        var cost = types["UI.FightWindow"].Methods.Single(method => method.Name == "GetCost");
+        Check(!cost.IsStatic && cost.ReturnType.FullName == "System.Int32" && cost.Parameters.Select(parameter => parameter.ParameterType.FullName).SequenceEqual(new[] { "System.Int64", "System.Int32", "GameLogic.HandCardData" })
+            && types["Core.CardContainer"].Fields.Single(field => field.Name == "HandCards").FieldType.FullName == "System.Collections.Generic.List`1<GameLogic.HandCardData>"
+            && types["GameLogic.HandCardData"].Fields.Single(field => field.Name == "CardId").FieldType.FullName == "System.Int32" && types["GameLogic.HandCardData"].Properties.Any(property => property.Name == "Config")
+            && types["Core.Unit.BattleProperty"].Fields.Single(field => field.Name == "level").FieldType.FullName == "Tools.ReadOnlyReactiveProperty`1<System.Int32>", "Native own-hand members for the encounter chance");
+        Check(Regex.IsMatch(Il(types["UI.FightWindow"].Methods.Single(method => method.Name == "GetVailCard")), @"(?s)get_EffectType.*ldc\.i4\.2.*beq.*ldc\.i4\.s 9.*ldc\.i4\.1\s.*ceq"), "Native usable cards: EffectType 1 to attack, 2 or 9 to defend");
+        Contains(game, new[] { "Compatibility.Allowed(\"EncounterCards\")", "effect is not (1 or 2)", "fight.Call(\"GetCost\", id," }, "Encounter hand reading behind its own breaker");
         Check(ReadSource(context, "src/RuntimeObject.cs").Contains("case UnityEngine.Vector3 point:", StringComparison.Ordinal)
             && types["FairyGUI.DisplayObject"].Methods.Single(method => method.Name == "LocalToWorld").Parameters[0].ParameterType.FullName == "UnityEngine.Vector3", "Actual HP world-coordinate Vector3 ABI");
         CounterPreferences(context, stage, pin, types);
