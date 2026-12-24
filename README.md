@@ -138,7 +138,7 @@ An all-in-one quality-of-life mod for Astral Party INT(Global) PvE
 캐릭터
 - 이름 표기: 기본은 본명이며 이명으로 바꿀 수 있습니다. 본명을 고르면 업적이나 아이템처럼 이명이 들어간 게임 문장도 본명으로 바뀝니다.
 - 역할 표시·준비 화면 스킬 설명: 각각 기본 ON. 역할은 모드가 정한 것이 아니라 게임 데이터의 캐릭터 분류를 그대로 보여줍니다. 준비 화면의 초상화에 마우스를 올리면 공개 스킬, 쿨타임, 잠재 능력이 나옵니다.
-- 플레이어 목록 탭: 기본 ON. 필드 왼쪽 플레이어 목록에 공개 손패 장수, 역할, 스킬 쿨타임을 표시하며 각각 끌 수 있습니다. 쿨타임은 남은 턴/전체 턴이고, 0이면 액티브 스킬을 바로 쓸 수 있습니다. 다른 플레이어의 쿨타임은 게임의 정보 창처럼 게임 서버에서 받아 옵니다.
+- 플레이어 목록 탭: 기본 ON. 필드 왼쪽 플레이어 목록에 공개 손패 장수, 역할, 스킬 쿨타임을 표시하며 각각 끌 수 있습니다. 쿨타임은 남은 턴/전체 턴이고, 0이면 액티브 스킬을 바로 쓸 수 있습니다.
 - BOT 표시: 기본 ON. 연결이 끊겨 봇이 대신하는 플레이어의 닉네임 옆에 BOT을, 바 오른쪽에 연결 끊김 아이콘을 표시합니다. 처음부터 봇인 플레이어는 표시하지 않습니다.
 
 편의 기능
@@ -398,7 +398,7 @@ Hand and Cards
 Characters
 - Name Style: Name by default, or Title. With Name, game text that uses a title, such as achievements and items, shows the name too.
 - Role Labels / Prep Screen Skill Info: both ON by default. Roles are the game data's own classification of each character, not one made by the mod. Hover a portrait on the preparation screen to see its public skills, cooldowns and Potential.
-- Player List Tab: ON by default. Shows the public hand count, role and skill cooldown in the field player list; each can be turned off. The cooldown is turns left/total, and 0 means the active skill is ready. Other players' cooldowns come from the game server, as in the game's info window.
+- Player List Tab: ON by default. Shows the public hand count, role and skill cooldown in the field player list; each can be turned off. The cooldown is turns left/total, and 0 means the active skill is ready.
 - BOT Marker: ON by default. When a bot takes over for a disconnected player, shows BOT next to their nickname and a disconnect icon to the right of their bar. Players who were bots from the start are not marked.
 
 Quality of Life

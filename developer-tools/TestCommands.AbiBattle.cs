@@ -52,6 +52,12 @@ internal static partial class TestCommands
             NoPattern(il, "SetScale|SetXY|SetPosition|SetSize|set_x\\(|set_y\\(|set_scale|GLoader::set_texture|loader_Icon(?:(?!ldfld|set_url)[\\s\\S])*?set_visible",
                 "Native buff icon leaves places and sizes alone and never shows its hidden loader: " + renderer);
         }
+        // The row's ground: a rounded shape stretches its texture's part over itself, and a flip turns that part round.
+        Contains(Il(types["FairyGUI.VertexBuffer"].Methods.Single(method => method.Name == "AddVert" && method.Parameters.Count == 2 && method.Parameters[1].ParameterType.Name == "Color32")),
+            new[] { "VertexBuffer::uvRect", "VertexBuffer::contentRect", "Mathf::Lerp" }, "Native shape corners take the texture's place under them");
+        Contains(Il(types["FairyGUI.NGraphics"].Methods.Single(method => method.Name == "UpdateMeshNow")), new[] { "NTexture::uvRect", "NGraphics::_flip", "Rect::set_xMin" }, "Native mesh takes the texture's part, turned by the flip");
+        NoPattern(Il(types["FairyGUI.Shape"].Methods.Single(method => method.Name == "DrawRoundRect")), "set_texture", "Drawing a round shape leaves its texture alone");
+        Check(types["FairyGUI.NGraphics"].Methods.Any(method => method.Name == "set_flip" && method.Parameters[0].ParameterType.Name == "FlipType"), "Native flip setter");
         foreach (var field in new[] { "loader_Icon", "txt_Num", "txt_Round" }) Check(types["UI.UIButton_Buff"].Fields.Any(item => item.Name == field), "Native buff icon part " + field);
         foreach (var (type, name, count) in new[] { ("FairyGUI.GComponent", "AddChildAt", 2), ("FairyGUI.GComponent", "GetChildIndex", 1), ("FairyGUI.GLoader", "get_texture", 0), ("FairyGUI.GImage", "set_texture", 1),
             ("FairyGUI.NTexture", "get_nativeTexture", 0), ("FairyGUI.NTexture", "get_width", 0), ("FairyGUI.NTexture", "get_height", 0) })

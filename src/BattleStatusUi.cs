@@ -158,6 +158,7 @@ internal static class BattleStatusUi
         internal readonly RuntimeObject Panel, Hand, HandArea;
         private readonly RuntimeObject _icons, _frame;
         private readonly NativeUi.Surface _background;
+        private readonly CheckerGround? _checker;
         private (float, float)? _framed;
         internal readonly List<Slot> Slots = new();
         internal RuntimeObject ActorUi;
@@ -205,7 +206,9 @@ internal static class BattleStatusUi
                 Panel.Set("fairyBatching", true);
                 // Prepare during the intro, but keep its full-screen movie above our private rows.
                 parent.Call("SetChildIndex", Panel, parent.Call("GetChildIndex", parent.Field("com_Show")!)!.Value<int>());
-                _background = new NativeUi.Surface(Panel, BattleStatusLayout.CardWidth, BattleStatusLayout.Height, fill: Ground);
+                // Under the outline alone; the tooltip keeps the plain ground for its words.
+                _checker = CheckerGround.Create(Panel, BattleStatusLayout.CardWidth, BattleStatusLayout.Height, attacker);
+                _background = new NativeUi.Surface(Panel, BattleStatusLayout.CardWidth, BattleStatusLayout.Height, fill: _checker == null ? Ground : new Color(0f, 0f, 0f, 0f));
                 HandArea = NativeUi.Component(Panel, BattleStatusLayout.CardWidth, BattleStatusLayout.Height);
                 NativeUi.Icon(HandArea, "Com_Icon_Card", 8, 12, 28);
                 Hand = NativeUi.Label(HandArea, "", 37, 10, 37, 32, 23, dark: true);
@@ -223,6 +226,7 @@ internal static class BattleStatusUi
         internal void Refresh(RuntimeObject? opponent)
         {
             _background.Refresh();
+            _checker?.Refresh();
             var player = Player;
             var container = player?.Get("buffContainer");
             _hasData = false;
@@ -268,6 +272,7 @@ internal static class BattleStatusUi
                 _grid = grid;
                 Panel.Call("SetSize", grid.Width, grid.Height);
                 _background.Resize(grid.Width, grid.Height);
+                _checker?.Resize(grid.Width, grid.Height, grid.Scale);
                 HandArea.Call("SetXY", Attacker ? grid.Width - BattleStatusLayout.EdgePadding - BattleStatusLayout.CardWidth : BattleStatusLayout.EdgePadding, 0f);
             }
             var cards = player.Get("cardContainer");

@@ -221,7 +221,7 @@ __INVOKE__
         finally { ParamType = typeof(UnityEngine.Quaternion); }
         return CapturedDouble == 62.5d;
     }
-    // BattleLogic.RequestGetHeroInfoC2S and GetPlayerDataById take System.Int64 player IDs; all 64 bits must arrive.
+    // BattleLogic.GetPlayerDataById takes a System.Int64 player ID; all 64 bits must arrive.
     public static bool AcceptsLong() => Accepts(typeof(long), 0x7FFF_FFFF_0000_0001L);
     public static bool InvokesLong() {
         ParamType = typeof(long);

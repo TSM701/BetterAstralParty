@@ -44,6 +44,29 @@ internal static class ShapeRaster
         return pixels;
     }
 
+    // The game's cost capsule (measured on a capture, 2026-12-24): blue-grey on the left, then squares of two dark greys, leaning a little, that
+    // fade in. Opaque, rows bottom-up, one pixel a UI unit.
+    internal static byte[] Checker(int width, int height)
+    {
+        const float cell = 11.5f, from = 30, to = 100;
+        var pixels = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                float u = (x + .12f * y) / cell, v = (y - .06f * x) / cell + 100;
+                float left = MathF.Floor(u), top = MathF.Floor(v);
+                u -= left; v -= top;
+                var edge = Math.Min(Math.Min(u, 1 - u), Math.Min(v, 1 - v)) * cell / 1.5f;
+                var light = Math.Clamp(((int)left + (int)top) % 2 == 0 ? .5f + edge : .5f - edge, 0, 1);
+                var fade = Math.Clamp((x - from) / (to - from), 0, 1);
+                fade *= fade * (3 - 2 * fade);
+                var i = ((height - 1 - y) * width + x) * 4;
+                pixels[i] = Mix(41, 35, 23); pixels[i + 1] = Mix(45, 35, 23); pixels[i + 2] = Mix(51, 40, 25); pixels[i + 3] = 255;
+                byte Mix(float plain, float bright, float dark) => (byte)MathF.Round(plain + (dark + (bright - dark) * light - plain) * fade);
+            }
+        return pixels;
+    }
+
     // Copies a mask (rows bottom-up) into an atlas page (rows bottom-up) with its top-left at (x, y) counted from the page's
     // top, extruding the mask's edge texels into the padding around it as Clamp would, so filtering at a sprite's edge reads
     // the sprite itself.

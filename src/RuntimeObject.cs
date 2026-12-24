@@ -1025,7 +1025,7 @@ internal sealed unsafe class RuntimeObject
         switch (value)
         {
             case int: CheckValue<int>(klass); return;
-            case long: CheckValue<long>(klass); return; // Player IDs (BattleLogic.RequestGetHeroInfoC2S, GetPlayerDataById)
+            case long: CheckValue<long>(klass); return; // Player IDs (BattleLogic.GetPlayerDataById)
             case float: CheckValue<float>(klass); return;
             case double: CheckValue<double>(klass); return;
             case bool: CheckValue<bool>(klass); return;

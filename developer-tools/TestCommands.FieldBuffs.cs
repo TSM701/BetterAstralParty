@@ -63,37 +63,25 @@ internal static partial class TestCommands
         Pattern(Il("UI.BattlePlayerInfoWindow", "RefreshActiveSkillCD", 2), @"::SkillType\nIL_[0-9a-f]+: ldc.i4.1\n[\s\S]*""\[color=#7FFD37\]""[\s\S]*UIBattlePlayerInfo_Com_Skill::txt_CD", "Native active skill countdown colour");
         Contains(ReadSource(context, "src/PlayerTabUi.cs"), new[] { "\"[color=#7FFD37]{0}[/color]/{1}\"", "Call(\"GetBattleActiveSkillId\")", "Field(\"activeSkillCD\")?.Get<int>(\"Value\")",
             "!config.Get<bool>(\"IsShow\") || config.Get<int>(\"SkillType\") != 1", "NativeUi.Icon(tab.Panel, \"时间\"" }, "Player list tab turns follow the native window");
-        // Other players' turns (user-chosen 2026-11-01): round starts used to copy the receiver's own skill map onto all
-        // characters, so the PvE window asks the server and shows the reply's SkillCD; the tab asks the same way. Since the
-        // 2026-12-08 update each player gets its own map (PlayerSkillCds); the window and the tab still ask the server.
+        // Everybody's turns from the game's own countdown, nothing asked of the server (user-directed 2026-12-24): the tab's
+        // request met the end of a match five times and the game showed error 11001. It rests on the game's 2026-12-08 update,
+        // before which UpdateBaseAttr set the countdown only behind AccountLogic.IsSelf and a round start brought the
+        // receiver's own map alone. If one of these fails after a game update, others' turns are late or wrong again.
         Contains(Body(NativeAsyncMoveNext(native, "GameLogic.BattleLogic", "OnRoundStartS2CServerCallBack")), new[] { "RoundStartS2C::get_PlayerSkillCds()", "HeroSkillCds::get_PlayerId()", "HeroSkillCds::get_SkillCds()", "Character::UpdateActiveSkillCD" }, "Round start gives each player its own skill map");
-        Contains(Il("UI.BattlePlayerInfoWindow", "RefreshHeroInfo_PVE", 1), new[] { "BattlePlayerInfoWindow::IsVailGetInfo()", "BattleLogic::RequestGetHeroInfoC2S(System.Int64)", "RPCAsyncResult::OnFinishedOnly" }, "Native window asks the server for a player's turns");
-        Contains(Body(NativeAsyncMoveNext(native, "GameLogic.BattleLogic", "OnGetHeroInfoS2CServerCallBackAsync")), new[] { "GetHeroInfoS2C::get_Cd()", "BattlePlayerData::SkillCD" }, "Native reply stores SkillCD");
-        Pattern(Body(NativeAsyncMoveNext(native, "Core.Net.RPCMsgManager", "ProcessNextPushRPCMsg")), @"RPCMsgManager::DealServerCallback[\s\S]*RPCAsyncResult::Finish\(\)", "A reply's callback runs before it completes");
-        var rpc = native.MainModule.GetType("Core.Net.RPCAsyncResult"); string FieldType(TypeDefinition type, string name) => type.Fields.Single(field => field.Name == name).FieldType.FullName;
-        Check(FieldType(rpc, "isCompleted") == "System.Boolean" && FieldType(rpc, "isTimeOut") == "System.Boolean" && FieldType(rpc, "errId") == "System.Int32"
-            && FieldType(native.MainModule.GetType("GameLogic.BattlePlayerData"), "SkillCD") == "System.Int32"
-            && NativeMethod(native, "GameLogic.BattleLogic", "GetPlayerDataById", 1).Parameters[0].ParameterType.FullName == "System.Int64"
-            && native.MainModule.GetType("GameLogic.RoomInfo").Methods.Any(method => method.Name == "get_Round")
-            && native.MainModule.GetType("GameLogic.Replay.ReplaySession").Methods.Count(method => method.Name is "get_IsReplay" or "get_CanSendC2S") == 2, "Native reply state, stored turns, player lookup, round and send gate");
-        var tabSource = ReadSource(context, "src/PlayerTabUi.cs");
-        Contains(tabSource, new[] { "Call(\"RequestGetHeroInfoC2S\", id)", "Call(\"GetPlayerDataById\", id)?.Field<int>(\"SkillCD\")", "Get<bool>(\"CanSendC2S\")", "room.Get<int>(\"Round\")", "if (room!.Pointer != _asksRoom) { Asks.Clear(); _asksRoom = room.Pointer; }", "Compatibility.Block(SkillFeature, ex, Asks.Clear)" }, "Player list tab asks the server like the window");
-        var skillHarness = Template(context, "focus-tests/csharp-migration/player-tab-skill.template.cs", pin)
-            .Replace("__ASK__", Fragment(tabSource, @"(?s)    private sealed class Ask\b.*?    private readonly record struct Server\(RuntimeObject Battle, long Self, int Round, bool Open, int Table, bool Running\);", "Player tab server state"), StringComparison.Ordinal)
-            .Replace("__ASKED__", MethodFragment(tabSource, "private static int Asked"), StringComparison.Ordinal);
-        RunEmbedded(context, stage, "player-tab-skill", skillHarness, "PlayerTabSkillTest.Check.Run()", pin);
-        var spam = skillHarness.Replace("if (ask.Reply == null && (round", "if ((round", StringComparison.Ordinal); Check(spam != skillHarness, "One request at a time anchor exists");
-        RunEmbedded(context, stage, "player-tab-skill-spam-mutant", spam.Replace("PlayerTabSkillTest", "PlayerTabSkillSpam", StringComparison.Ordinal), "PlayerTabSkillSpam.Check.Run()", pin, expectedFailure: "no second request while one is pending");
-        Contains(tabSource, new[] { "Field(\"roomStateType\")?.Value<int>() == 4", "&& !GameUi.FightOn(logic);" }, "Player list tab asks only a running room outside fights");
+        Pattern(Il("Core.Unit.Character", "UpdateActiveSkillCD", 1), @"BattleLogic::GetPlayerDataById[\s\S]*ldc.i4.0\n[^\n]*::GetValueOrDefault<[^\n]*\n[^\n]*BattleProperty::UpdateSkillCD\(System.Int32\)", "A skill map sets the player's countdown, 0 when the skill is not in it");
+        Contains(Body(NativeAsyncMoveNext(native, "GameLogic.CardLogic", "TriggerSkill")), new[] { "BattleLogic::GetPlayerDataById(System.Int64)", "Character::UpdateActiveSkillCD" }, "A skill use sets its user's countdown");
+        Pattern(Body(NativeAsyncMoveNext(native, "GameLogic.BattleLogic", "UpdateBaseAttr")), @"HeroAttrEffect::get_Cd\(\)\n[^\n]*: brfalse[^\n]*\n(?:(?![^\n]*(?:IsSelf|: b[a-z.]+ IL_))[^\n]*\n)+[^\n]*BattleProperty::UpdateSkillCD\(System.Int32\)", "A cooldown change is applied to whichever player it names, not to the local one alone");
+        foreach (var (type, label) in new[] { ("GameLogic.BattleLogic", "Cards, chips and buffs"), ("GameLogic.LandBuildingLogic", "Buildings") })
+            Pattern(Body(NativeAsyncMoveNext(native, type, "UpdateAllHeroAttr")), @"HeroAttrEffect::get_PlayerId\(\)[\s\S]*BattleLogic::GetPlayerDataById[\s\S]*BattleLogic::UpdateBaseAttr\(", label + " change the player each effect names");
+        Contains(Body(NativeAsyncMoveNext(native, "GameLogic.ActionLogic", "TryShowMoveSkillEffect")), new[] { "HeroSkillMoveEffectS2C::get_EffectData()", "ActionLogic::OnUpdateHeroAttrS2CServerCallBack" }, "Effects met on a move are applied like the others");
+        string FieldType(TypeDefinition type, string name) => type.Fields.Single(field => field.Name == name).FieldType.FullName;
+        Contains(ReadSource(context, "src/PlayerTabUi.cs"), new[] { "try { cooldown = Cooldown(player); }\n            catch (Exception ex) { Compatibility.Block(SkillFeature, ex); }",
+            "return total > 0 && left >= 0 ? (left, total) : null;" }, "Player list tab shows the game's countdown as it is");
+        foreach (var file in Directory.GetFiles(Path.Combine(context.Root, "src"), "*.cs"))
+            NoPattern(File.ReadAllText(file), "GetHeroInfoC2S", "No request for a player's info, which the server refuses with 11001 once the match is over: " + Path.GetFileName(file));
         // A fight status a match left set (its stage open when it ended) is no fight once the fight window is gone (2026-12-13).
         Contains(ReadSource(context, "src/GameUi.cs"), new[] { "internal static bool FightOn(RuntimeObject? logic)", "Field<bool>(\"fightStatus\") != true) return false;",
             "Visible(RuntimeObject.StaticField(_windowsClass, \"_inst\")?.Field(\"_cachedFightWindow\"))" }, "A fight on screen needs the fight window");
-        // GameFinishS2C waits in the push queue behind the final fight's presentation (2026-11-16, 11001 on dev.10): a push
-        // leaves the queue only after its handler, and the handler switches the room to SETTLEMENT first.
-        Pattern(Body(NativeAsyncMoveNext(native, "Core.Net.RPCMsgManager", "ProcessNextPushRPCMsg")), @"RPCMsgManager::_OnPushRPCMsg[\s\S]*::get_Item\([\s\S]*RPCMsgManager::DealServerCallback[\s\S]*RPCMsgManager::_OnPushRPCMsg[\s\S]*::RemoveAt\(", "A push leaves the queue only after its handler");
-        Pattern(Body(NativeAsyncMoveNext(native, "GameLogic.BattleResultLogic", "OnGameFinishS2CServerCallBack")), @"RoomController::roomStateType\n[\s\S]*?ldc.i4.5\nIL_[0-9a-f]+: callvirt [^\n]*GameLogic.RoomController::SwitchRoomState\(","Game finish switches the room to SETTLEMENT first");
-        Check(FieldType(native.MainModule.GetType("Core.Net.NetManager"), "RPC") == "Core.Net.RPCMsgManager"
-            && FieldType(native.MainModule.GetType("Core.Net.RPCMsgManager"), "_OnPushRPCMsg") == "System.Collections.Generic.List`1<Core.Net.OnPushRPCMsgData>", "Native push queue");
         // Pick & Buy All (2026-12-08): the exchange shop becomes currentPanel when shown, its tab 2 is the Star Coin Store with Buy
         // All, and each purchase's reward waits in BagLogic's queue (ShowReward, then ApplyBagItemChange) behind the window on
         // screen. The first one-argument RewardWindow.ShowReward is the BagItemChangeS2C one, which RuntimeObject's lookup by name
@@ -157,14 +145,6 @@ internal static partial class TestCommands
         Contains(ReadSource(context, "src/RoomCopyUi.cs"), new[] { "panel?.TypeName == \"RoomWaitPanel\" ? panel.Get(\"ui\")?.Field(\"com_SetRoom\")", "var password = room.Get(\"Pwd\")?.String() ?? \"\";",
             "room.Get<long>(\"Id\").ToString(CultureInfo.InvariantCulture)", "Plugin.Diagnostics.Write(\"roomCopy.copy kind=\" + kind); // never the value" },
             "Copy Room ID & Password: the room screen only, values from the room, never logged");
-        Contains(tabSource, new[] { "RuntimeObject.StaticField(_netClass, \"_inst\")?.Field(\"RPC\")?.Field(\"_OnPushRPCMsg\")", "&& pushes?.Get<int>(\"Count\") == 0;" }, "Player list tab asks only once every server push is handled");
-        // 11001 at a match's end on dev.21 (2026-11-17) with the room RUNNING and no push waiting: requests also wait for a
-        // quiet room, and replies are polled every scan so a failure at the end is still recorded.
-        Contains(tabSource, new[] { "var quiet = Quiet(open, changed, now);", "room.Get<int>(\"Round\"), quiet, _tableChanges, running)", "var open = running && pushes?.Get<int>(\"Count\") == 0;","if (state != _tableState) { _tableState = state; _tableChanges++; changed = true; }",
-            "foreach (var ask in Asks.Values) ask.Finish(now);", "\"; sentMs=\" + (int)((now - At) * 1000)" }, "Player list tab asks only into a quiet room and records late failures");
-        Contains(tabSource, new[] { "var state = TableState(battle!);", "data.Field(\"CharacterInst\")?.Get(\"standLand\")?.Get<int>(\"Id\")", "Field(\"_buffDict\")?.Get<int>(\"Count\")" }, "Player list tab asks again when the public table changes");
-        var closed = skillHarness.Replace(") && server.Open)", "))", StringComparison.Ordinal); Check(closed != skillHarness, "Open room gate anchor exists");
-        RunEmbedded(context, stage, "player-tab-skill-open-mutant", closed.Replace("PlayerTabSkillTest", "PlayerTabSkillOpen", StringComparison.Ordinal), "PlayerTabSkillOpen.Check.Run()", pin, expectedFailure: "no request during a fight or once the game is ending");
         // Option 1 narrows the role label beside the skill part: the label hands its new size to its shrinking text, which
         // marks itself for a re-fit on its next redraw.
         Pattern(Il("FairyGUI.GTextField", "HandleSizeChanged", 0), @"ldc.i4.2\nIL_[0-9a-f]+: bne.un.s (IL_[0-9a-f]+)\n[\s\S]*\n\1: ldarg.0\nIL_[0-9a-f]+: call FairyGUI.DisplayObject FairyGUI.GObject::get_displayObject\(\)\n(IL_[0-9a-f]+: [^\n]*\n){4}IL_[0-9a-f]+: callvirt System.Void FairyGUI.DisplayObject::SetSize\(System.Single,System.Single\)", "Shrinking label passes a new size to its text");

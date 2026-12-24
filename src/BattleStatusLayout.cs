@@ -23,6 +23,8 @@ internal static class BattleStatusLayout
     internal const int Places = 5, MorePlaces = 7, MostLines = 3, HandPlaces = 2;
     internal const float CardWidth = 80, IconStep = 48, Height = 52, Smaller = .75f;
     // Square buff art needs clearance from the capsule's curved ends, not just its rectangular bounds.
+    // The largest row as it stands on the screen, inside its outline: the size of the ground's picture (CheckerGround).
+    internal const int GroundWidth = 280, GroundHeight = 148;
     internal const float EdgePadding = 20, IconSize = 44, IconInset = (IconStep - IconSize) / 2;
     // The hand-count cell is optional (Combat Status > Hand Count).
     internal static (int Places, int Lines, float Width, float Height, float Scale) Grid(int count, bool hand)

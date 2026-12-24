@@ -103,6 +103,19 @@ static class ShapeRasterCheck
         var halfRing = ShapeRaster.HalfRing(144, 64, 12, 16);
         Check(At(halfRing, 136, 72, 144).A == 255 && At(halfRing, 8, 72, 144).A == 0 && At(halfRing, 72, 8, 144).A == 0 && At(halfRing, 72, 136, 144).A == 0
             && At(halfRing, 117, 27, 144).A == 255 && At(halfRing, 117, 117, 144).A == 255 && At(halfRing, 100, 72, 144).A == 0, "half ring: the right band, open ends, clear inside");
+        // The Battle Status row's checker (2026-12-24): opaque, plain on the left, two greys in squares on the right.
+        var checker = ShapeRaster.Checker(BattleStatusLayout.GroundWidth, BattleStatusLayout.GroundHeight);
+        (int R, int G, int B, int A) Tile(int x, int y) { var i = ((BattleStatusLayout.GroundHeight - 1 - y) * BattleStatusLayout.GroundWidth + x) * 4; return (checker[i], checker[i + 1], checker[i + 2], checker[i + 3]); }
+        var greys = Enumerable.Range(0, 100).Select(i => Tile(150 + i, 40)).ToArray();
+        Check(checker.Length == BattleStatusLayout.GroundWidth * BattleStatusLayout.GroundHeight * 4 && Enumerable.Range(0, checker.Length / 4).All(i => checker[i * 4 + 3] == 255)
+            && Tile(0, 0) == (41, 45, 51, 255) && Tile(29, 140) == (41, 45, 51, 255) && greys.Contains((35, 35, 40, 255)) && greys.Contains((23, 23, 25, 255)), "checker: opaque, plain left, two greys right");
+        var turns = Enumerable.Range(1, 99).Count(i => greys[i - 1].R > 29 != greys[i].R > 29);
+        Check(turns is 8 or 9, "checker: squares of about 11.5: " + turns);
+        // Every row up to 26 effects shows its squares unstretched.
+        for (var effects = 0; effects <= 26; effects++)
+            foreach (var hand in new[] { false, true })
+                if (BattleStatusLayout.Grid(effects, hand) is var grid && (grid.Width * grid.Scale - 3 * grid.Scale > BattleStatusLayout.GroundWidth + 2 || grid.Height * grid.Scale - 3 * grid.Scale > BattleStatusLayout.GroundHeight))
+                    throw new Exception($"checker smaller than the row of {effects}");
         // Ground fit: turn * scale * spin rebuilds the axes it was given, squashed, sheared or turned; a plain turn stays one.
         foreach (var (ax, ay, bx, by) in new[] { (1f, 0f, 0f, .55f), (.8f, .35f, -.2f, .5f), (0f, -.55f, 1f, 0f), (-.6f, .2f, -.15f, -.5f) })
         {

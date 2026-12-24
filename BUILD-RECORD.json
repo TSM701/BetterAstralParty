@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "configuration": "Release",
-  "sourceManifestSha256": "40E2219AE1201535CCDAF1F582718C6F4D7B0A0DBE580432918F1594949BE6CF",
+  "sourceManifestSha256": "D17D53F5088F98893B1BD48F2013FE8B7C4CF75C9F7098C4EF4F605EBA40331C",
   "checks": [
     "sdk-path-safety",
     "source-mode",
@@ -117,17 +117,17 @@
     "--release-updates-only",
     "--settings-only"
   ],
-  "versionOverride": "2026.12.7",
+  "versionOverride": "2026.12.8",
   "generatedPlugin": {
     "path": "version-override/Plugin.cs",
     "bytes": 67430,
-    "sha256": "98C0AEED1AC7BD5D5A0C0F47F00793C100E21B3DC48A77DC17C3884DB622155C"
+    "sha256": "8ED275902B1521B2F204FB87A4F0A56F9F0271557A2BA656825C5CE6831134FE"
   },
   "files": [
     {
       "path": "plugin/BetterAstralParty.dll",
-      "bytes": 2312192,
-      "sha256": "F68D458F4CFA2DF2BA0B5D0CC8D845E335BEF83884A76B96EE54E0131689C300"
+      "bytes": 2309632,
+      "sha256": "14D19C0EA3A8C6C760F56D51130A9E8189936918D6B54672FB5010B590F8A33E"
     },
     {
       "path": "setup/BetterAstralParty-Setup.exe",
