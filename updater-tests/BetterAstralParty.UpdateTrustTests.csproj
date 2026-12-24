@@ -15,6 +15,7 @@
     <Compile Include="..\src\AutomaticUpdates.cs" Link="AutomaticUpdates.cs" />
     <Compile Include="..\src\AutomaticUpdateSnapshot.cs" Link="AutomaticUpdateSnapshot.cs" />
     <Compile Include="..\src\UpdateSafety.cs" Link="UpdateSafety.cs" />
+    <Compile Include="..\src\UpdateHandoff.cs" Link="UpdateHandoff.cs" />
     <Reference Include="SemanticVersioning">
       <HintPath>..\.deps\bepinex\BepInEx\core\SemanticVersioning.dll</HintPath>
     </Reference>

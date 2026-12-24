@@ -2,30 +2,10 @@ using UnityEngine;
 
 namespace BetterAstralParty;
 
-// One centred row "[native buff icons] 미반영 효과 [?]" for effects the combat model does not count, shared by the
-// KO dice indicator and the damage indicator. Mod-owned and never touchable; icons are native Button_Buff clones.
-internal sealed class UnknownEffectsRow
+// The game's buff icons as Combat Status shows them: a native Button_Buff of our own, only its icon loader filled, never RefreshBuff.
+internal static class BuffIcons
 {
-    internal const float IconSize = 26, Gap = 4, Height = 28, MarkSize = 22;
-    private readonly RuntimeObject _label;
-    private readonly List<RuntimeObject> _icons = new();
-    private readonly RuntimeObject? _mark;
-    private readonly float _width, _y;
-    private (UnknownEffects Effects, int Language)? _shown;
-    internal int[] Ids { get; private set; } = Array.Empty<int>();
-
-    internal UnknownEffectsRow(RuntimeObject parent, float width, float y, bool help)
-    {
-        _width = width; _y = y;
-        _label = NativeUi.Label(parent, "", 0, y, width, Height, 16, dark: true);
-        _label.Set("verticalAlign", 1);
-        for (var i = 0; i < 4; i++) _icons.Add(BuffIcon(parent, IconSize));
-        // The settlement-styled "?" (NoteUi, user-chosen 2026-11-16).
-        if (help) { _mark = NoteUi.Badge(parent, MarkSize / 2, MarkSize / 2, MarkSize / 2); _mark.Set("visible", false); }
-    }
-
-    // Same native button the Combat Status row uses; only its icon loader is filled, never RefreshBuff.
-    internal static RuntimeObject BuffIcon(RuntimeObject parent, float size)
+    internal static RuntimeObject Create(RuntimeObject parent, float size)
     {
         var icon = NativeUi.Create("Common_Internal", "Button_Buff") ?? throw new InvalidOperationException("Required buff icon unavailable");
         icon.Set("touchable", false);
@@ -40,52 +20,22 @@ internal sealed class UnknownEffectsRow
     internal static RuntimeObject? Config(int id) =>
         RuntimeObject.StaticCall(RuntimeObject.FindClass("UI", "UIHelper"), "GetBuffConfigure", id);
 
-    internal static bool SetIcon(RuntimeObject icon, int id, float x, float y)
+    // art: makes the picture of a small icon sharp; its Tick follows until the picture has loaded.
+    internal static bool Show(RuntimeObject icon, int id, float x, float y, BuffArt? art = null)
     {
         var url = Config(id)?.Get("Icon")?.String();
         icon.Set("visible", !string.IsNullOrEmpty(url));
         if (string.IsNullOrEmpty(url)) return false;
-        icon.Field("loader_Icon")!.Set("url", url);
+        if (art != null) art.Show(url); else icon.Field("loader_Icon")!.Set("url", url);
         NativeUi.Position(icon, x, y, icon.Get<float>("scaleX"));
         return true;
     }
-
-    internal void Show(UnknownEffects unknown)
-    {
-        if (_shown == (unknown, ModText.Revision)) return;
-        _shown = (unknown, ModText.Revision);
-        Ids = unknown.Shown;
-        var any = Ids.Length > 0;
-        _label.Set("text", any ? ModText.Text("미반영 효과") : "");
-        _label.Call("SetSize", _width, Height);
-        var text = any ? _label.Get<float>("textWidth") + 4 : 0;
-        var mark = any && _mark != null ? MarkSize + Gap : 0;
-        var x = (_width - Ids.Length * (IconSize + Gap) - text - mark) / 2;
-        for (var i = 0; i < _icons.Count; i++)
-            if (i >= Ids.Length || !SetIcon(_icons[i], Ids[i], x + i * (IconSize + Gap), _y + 1)) _icons[i].Set("visible", false);
-        var textX = x + Ids.Length * (IconSize + Gap);
-        _label.Call("SetXY", textX, _y);
-        _label.Call("SetSize", Math.Max(1, text), Height);
-        if (_mark == null) return;
-        _mark.Set("visible", any);
-        _mark.Call("SetXY", textX + text + Gap, _y + (Height - MarkSize) / 2);
-    }
-
-    internal bool Contains(Vector2 point) =>
-        Ids.Length > 0 && (NativeUi.Contains(_label, point) || NativeUi.Contains(_mark, point) || IconAt(point) != 0);
-
-    internal int IconAt(Vector2 point)
-    {
-        for (var i = 0; i < Ids.Length && i < _icons.Count; i++)
-            if (NativeUi.Contains(_icons[i], point)) return Ids[i];
-        return 0;
-    }
 }
 
-// Hover help under the KO dice indicator's uncounted-effects row: what the row means, each effect's native icon and
-// name, and the hovered effect's native description. It stays open while the pointer is over the row or the help
+// Hover help under the KO view's "?" for effects the combat model does not count: what the mark means, each effect's native icon and
+// name, and the hovered effect's native description. It stays open while the pointer is over the mark or the help
 // itself, and opens once by itself the first time uncounted effects appear (remembered in the settings file).
-// Since 2026-11-16 its title sits in the notes' striped light grey header band with a light grey "?" (NoteUi, user-chosen with
+// Since 2026-11-16 its title sits in the notes' light grey header band with a light grey "?" (NoteUi, user-chosen with
 // Received Likes' muted note); the body keeps the panel opacity setting, so it has no shadow.
 internal sealed class UnknownEffectsHelp
 {
@@ -93,19 +43,18 @@ internal sealed class UnknownEffectsHelp
     private const float Band = 42, Ring = 3, Radius = 18, BodyTop = Band + 10;
     private readonly RuntimeObject _panel, _title, _body, _detail, _ring;
     private readonly NativeUi.Surface _background;
-    private readonly List<(RuntimeObject Icon, RuntimeObject Name)> _items = new();
+    private readonly List<(RuntimeObject Icon, BuffArt Art, RuntimeObject Name)> _items = new();
     private (int[] Ids, int Detail, int Language)? _drawn;
     private float _hoverSince = -1, _autoUntil;
 
-    internal UnknownEffectsHelp(RuntimeObject parent, float centreX, float y)
+    internal UnknownEffectsHelp(RuntimeObject parent)
     {
         _panel = NativeUi.Component(parent, Width, 120);
         _panel.Set("touchable", false);
         _panel.Set("visible", false);
-        _panel.Call("SetXY", centreX - Width / 2, y);
         _background = new NativeUi.Surface(_panel, Width, 120);
         // The band covers the top of the panel's ring and a ring copy goes back over it, hiding the band's edge.
-        NoteUi.Striped(_panel, Ring / 2, Ring / 2, Width - Ring, Band - Ring / 2, Radius - Ring / 2, Radius - Ring / 2, 0f, 0f, 0f, Ring / 2);
+        SmoothShape.Create(_panel, Ring / 2, Ring / 2, Width - Ring, Band - Ring / 2, NoteUi.Grey, Radius - Ring / 2, Radius - Ring / 2, 0f, 0f);
         SmoothShape.Create(_panel, Ring, Band, Width - 2 * Ring, 2.5f, Color.black, 0f, 0f, 0f, 0f);
         _ring = SmoothShape.Create(_panel, 0f, 0f, Width, 120, new Color(0f, 0f, 0f, 0f), Radius, Radius, Radius, Radius, Ring, Color.black);
         NoteUi.Badge(_panel, Padding + NoteUi.BadgeRadius, Band / 2 + 1, NoteUi.BadgeRadius);
@@ -118,7 +67,8 @@ internal sealed class UnknownEffectsHelp
             var name = NativeUi.Label(_panel, "", 0, 0, Width - 2 * Padding - 30, 26, 15, dark: true);
             name.Set("align", 0);
             name.Set("verticalAlign", 1);
-            _items.Add((UnknownEffectsRow.BuffIcon(_panel, 22), name));
+            var icon = BuffIcons.Create(_panel, 22);
+            _items.Add((icon, new BuffArt(icon.Field("loader_Icon")!), name));
         }
         // RefreshHyperlinkDesc takes a rich text field (the Combat Status tooltip's native txt_Desc is one).
         _detail = GameUi.NewLabel(_panel, "", 14, rich: true, dark: true);
@@ -130,32 +80,36 @@ internal sealed class UnknownEffectsHelp
     // The help has its own session breaker: its failure hides only the help, never the dice indicator or the advice.
     private const string Feature = "UnknownEffectsHelp";
 
-    internal void Tick(UnknownEffectsRow row)
+    // mark: the "?"; the help hangs with its top middle at (x, y).
+    internal void Tick(int[] ids, RuntimeObject mark, float x, float y, float scale)
     {
         if (!Compatibility.Allowed(Feature)) return;
-        try { TickCore(row); }
+        try { TickCore(ids, mark, x, y, scale); }
         catch (Exception ex) { Compatibility.Block(Feature, ex, Hide); }
     }
 
-    private void TickCore(UnknownEffectsRow row)
+    private void TickCore(int[] ids, RuntimeObject mark, float x, float y, float scale)
     {
         var now = Time.unscaledTime;
-        if (row.Ids.Length == 0) { _hoverSince = -1; _autoUntil = 0; Hide(); return; }
+        if (ids.Length == 0) { _hoverSince = -1; _autoUntil = 0; Hide(); return; }
         if (!Plugin.UnknownHelpSeen.Value) { Plugin.UnknownHelpSeen.Value = true; _autoUntil = now + AutoSeconds; }
         var point = NativeUi.Pointer();
         // Only an open help keeps itself open; a hidden one still has its rectangle under a resting pointer.
         var overHelp = _panel.Get<bool>("visible") && NativeUi.Contains(_panel, point);
-        var overRow = row.Contains(point);
-        if (overRow || overHelp) { if (_hoverSince < 0) _hoverSince = now; } else _hoverSince = -1;
-        var open = overHelp || overRow && now - _hoverSince >= HoverDelay || now < _autoUntil;
+        var overMark = NativeUi.Contains(mark, point);
+        if (overMark || overHelp) { if (_hoverSince < 0) _hoverSince = now; } else _hoverSince = -1;
+        var open = overHelp || overMark && now - _hoverSince >= HoverDelay || now < _autoUntil;
         if (!open) { Hide(); return; }
-        var detail = overHelp ? HelpIconAt(row.Ids, point) : overRow ? row.IconAt(point) : 0;
-        Draw(row.Ids, detail);
+        Draw(ids, overHelp ? IconAt(ids, point) : 0);
+        for (var i = 0; i < ids.Length && i < _items.Count; i++) _items[i].Art.Tick();
+        BuffArt.Settle();
+        _panel.Call("SetScale", scale, scale);
+        _panel.Call("SetXY", x - Width / 2 * scale, y);
         _background.Refresh();
         _panel.Set("visible", true);
     }
 
-    private int HelpIconAt(int[] ids, Vector2 point)
+    private int IconAt(int[] ids, Vector2 point)
     {
         for (var i = 0; i < ids.Length && i < _items.Count; i++)
             if (NativeUi.Contains(_items[i].Icon, point) || NativeUi.Contains(_items[i].Name, point)) return ids[i];
@@ -171,15 +125,15 @@ internal sealed class UnknownEffectsHelp
         var y = BodyTop + _body.Get<float>("textHeight") + 10;
         for (var i = 0; i < _items.Count; i++)
         {
-            var (icon, name) = _items[i];
-            var shown = i < ids.Length && UnknownEffectsRow.SetIcon(icon, ids[i], Padding, y + 2);
+            var (icon, art, name) = _items[i];
+            var shown = i < ids.Length && BuffIcons.Show(icon, ids[i], Padding, y + 2, art);
             name.Set("visible", shown);
             if (!shown) { icon.Set("visible", false); continue; }
-            name.Set("text", Local(UnknownEffectsRow.Config(ids[i]), "NameId"));
+            name.Set("text", Local(BuffIcons.Config(ids[i]), "NameId"));
             name.Call("SetXY", Padding + 30, y);
             y += ItemHeight;
         }
-        var config = detail == 0 ? null : UnknownEffectsRow.Config(detail);
+        var config = detail == 0 ? null : BuffIcons.Config(detail);
         _detail.Set("visible", config != null);
         if (config != null)
         {

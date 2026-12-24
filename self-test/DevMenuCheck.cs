@@ -21,8 +21,9 @@ static class DevMenuCheck
             "the open settings hide the progress preview and add their item last");
         Check(Ids(Match) == "frameProbe,monsterPlates,pipGuide,airbagShow," + anywhere && Ids(Match | BotMarker) == "frameProbe,monsterPlates,botMarker,pipGuide,airbagShow," + anywhere,
             "the connection step only with BOT Marker on");
-        Check(Ids(Match | Fight | BotMarker) == Ids(Match | BotMarker) && Ids(Match | Fight | BotMarker | SoloPip) == "frameProbe,monsterPlates,botMarker,pipGuide,airbagShow,pipSolo," + anywhere
-            && Ids(Match | SoloPip) == Ids(Match), "the solo bubble only in a solo practice fight with Fight PiP on");
+        Check(Ids(Match | Fight | BotMarker) == "frameProbe,monsterPlates,botMarker,pipGuide,airbagShow,fakeBuffs," + anywhere && Ids(Match | Fight | BotMarker | SoloPip) == "frameProbe,monsterPlates,botMarker,pipGuide,airbagShow,pipSolo,fakeBuffs," + anywhere
+            && Ids(Match | SoloPip) == Ids(Match), "the solo bubble only in a solo practice fight with Fight PiP on, the fake buffs only in a fight");
+        Check(Ids(Match | Fight | Settings) == Ids(Match) + ",settingUnavailable", "the open settings take the battle rows and with them the fake buffs away");
         Check(Ids(Anywhere) == blacklist + anywhere && Ids(full).Split(',').Length == 10, "outside a match the blacklist item and every screen's; the fullest screen uses all ten");
         Check(DevMenuPlan.Digit(0) == 1 && DevMenuPlan.Digit(8) == 9 && DevMenuPlan.Digit(9) == 0, "digits follow the keyboard's row");
         var home = DevMenuPlan.Shown(Home);

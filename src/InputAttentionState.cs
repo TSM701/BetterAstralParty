@@ -11,7 +11,7 @@ internal static class InputAttentionState
     internal static string Next(string mode) => Normalize(mode) switch
     { "Taskbar" => "Windows", "Windows" => "Off", _ => "Taskbar" };
     internal static string Label(string mode) => Normalize(mode) switch
-    { "Taskbar" => "작업표시줄", "Windows" => "Windows 알림", _ => "OFF" };
+    { "Taskbar" => "작업 표시줄", "Windows" => "Windows 알림", _ => "OFF" };
     // Native action-entry dialogs; deliberately exclude settings, chat and information windows.
     internal static bool InputWindow(string type) => type is "RelicWindow" or "LoseCardWindow"
         or "ChooseRoundCardWindow" or "AssistVoteWindow" or "AssistVoteS7Window"

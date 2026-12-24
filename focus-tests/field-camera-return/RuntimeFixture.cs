@@ -220,6 +220,7 @@ namespace FieldCameraReturnTest
         }
         internal void SetField(string name, bool value)
         { Owned(); if (name != "changeStateOnClick") throw new InvalidOperationException("Forbidden native field write"); ChangeState = value; }
+        internal T Result<T, A>(string name, A a, RuntimeObject? b) where T : unmanaged where A : unmanaged => (T)Call(name, a, b)!.Boxed!;
         internal RuntimeObject? Call(string name, params object?[] args)
         {
             if (name == "GetChild" && Kind == "Button" && args is [string childName]) return Children.SingleOrDefault(child => child.Kind == childName);
@@ -306,6 +307,7 @@ namespace FieldCameraReturnTest
         internal static RuntimeObject? Root;
         internal static readonly List<RuntimeObject> FreshHit = new(), StaleHit = new();
         internal static bool TreeHit;
+        internal static bool OnPath(IReadOnlyList<RuntimeObject> path, RuntimeObject item) => path.Any(hit => hit.Pointer == item.Pointer);
         internal static IReadOnlyList<RuntimeObject> PointerPath(bool refresh = false)
         {
             Check.RefreshCalls++; if (!refresh) throw new InvalidOperationException("Must request fresh draw-order hit");

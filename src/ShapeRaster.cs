@@ -75,24 +75,6 @@ internal static class ShapeRaster
         return Coverage(distance * Density);
     }
 
-    // The settlement dark bars' stripes (2026-11-16, NoteUi): `count` "/" stripes (top right to bottom left) across a
-    // size x size tile, each `fill` of its period wide and antialiased across its edges. The period divides the tile, so tiles
-    // set side by side continue the stripes without a seam.
-    internal static byte[] Stripes(int size, int count, float fill)
-    {
-        var pixels = new byte[size * size * 4];
-        float period = (float)size / count, width = period * fill, root = MathF.Sqrt(2f);
-        for (var y = 0; y < size; y++)
-            for (var x = 0; x < size; x++)
-            {
-                // x + y is constant along a stripe (y measured down); u is the place in its period, along x.
-                var u = ((x + y + 1f) % period + period) % period;
-                var inside = u < width ? Math.Min(u, width - u) : -Math.Min(u - width, period - u);
-                White(pixels, size, x, y, Coverage(-inside / root));
-            }
-        return pixels;
-    }
-
     // Move direction masks (2026-11-06), white with the same one-pixel ramp, rows bottom-up, centred in a size x size mask.
     // A notched arrowhead pointing right (the drafts' sticker shape), `length` pixels from notch corners to tip; `grow` widens
     // it all round by that many pixels, rounding its corners, for the outline bands drawn under it.
@@ -123,6 +105,118 @@ internal static class ShapeRaster
                 var gap = BoxDistance(px, py, P(.42f), P(.12f), P(.9f), P(.58f), 0f);
                 var shaft = SegmentDistance(px, py, P(.38f), P(.62f), P(.86f), P(.14f)) - line / 2;
                 White(pixels, size, x, y, Coverage(Math.Min(Math.Min(Math.Max(box, -gap), shaft), PolygonDistance(head, px, py))));
+            }
+        return pixels;
+    }
+
+    // What lies at each distance (pixels, negative inside) from the edge of a rounded box that stands `inset` pixels inside a
+    // size x size mask: a film, a ring or a glow with a see-through edge of its own, so it stays smooth when it is turned.
+    internal static byte[] Contour(int size, float inset, float radius, Func<float, float> alpha)
+    {
+        var pixels = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+                White(pixels, size, x, y, alpha(BoxDistance(x + .5f, y + .5f, inset, inset, size - inset, size - inset, radius)));
+        return pixels;
+    }
+
+    // The part of a contour from `inner` to `outer` pixels outside the edge.
+    internal static Func<float, float> Between(float inner, float outer) => distance => Coverage(Math.Max(inner - distance, distance - outer));
+
+    // The game blends in linear light, where a dark film or shadow looks much weaker and a light glow much stronger than the same opacity in
+    // a drawing program: the opacity a dark part needs there to look like `alpha` in a draft.
+    internal static float Film(float alpha) => 1 - MathF.Pow(1 - alpha, 2.2f);
+
+    // The share of an edge softened over `soft` pixels (a Gaussian's sigma), `distance` pixels outside it.
+    internal static float Soft(float distance, float soft) => 1 / (1 + MathF.Exp(1.7f * distance / soft));
+
+    // A die's face as the game draws it in a fight (Fight/骰子底P1, 160 pixels): the colour out to 52 of its pixels with the die's double
+    // square in it, `mark` darker, a black rim to 58, a grey line to 61 and a soft shadow; `unit` pixels of the mask to one of those.
+    internal static byte[] Die(int size, float unit, (float R, float G, float B) fill, float mark)
+    {
+        var pixels = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                float px = Math.Abs(x + .5f - size / 2f), py = Math.Abs(y + .5f - size / 2f), far = MathF.Sqrt(px * px + py * py);
+                float inside = Coverage(far - 52 * unit), rim = Coverage(far - 58 * unit), line = Coverage(far - 61 * unit), corner = (px + py) / MathF.Sqrt(2), side = unit / MathF.Sqrt(2);
+                var dark = mark * Coverage(Math.Max(corner - 44 * side, far - 41 * unit)) * (1 - Coverage(Math.Max(29 * side - corner, corner - 33.7f * side)));
+                var shadow = Film(.45f * MathF.Pow(Math.Clamp(1 - (far / unit - 61) / 14, 0f, 1f), 2));
+                float Mix(float colour) => line * (rim * inside * colour * (1 - dark) + (1 - rim) * .52f);
+                var alpha = Math.Max(line, shadow);
+                var i = ((size - 1 - y) * size + x) * 4;
+                pixels[i] = Byte(Mix(fill.R)); pixels[i + 1] = Byte(Mix(fill.G)); pixels[i + 2] = Byte(Mix(fill.B)); pixels[i + 3] = Byte(alpha);
+            }
+        return pixels;
+    }
+
+    // A yellow ring `wide` pixels across around a disc of `radius`, an ink line round it and a glow beyond, with its colours (the advised
+    // button of Defend/Evade Advice).
+    internal static byte[] Halo(int size, float radius, float wide, float line, float glow)
+    {
+        var pixels = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                float px = x + .5f - size / 2f, py = y + .5f - size / 2f, far = MathF.Sqrt(px * px + py * py) - radius;
+                float ring = Coverage(far - wide), rim = Coverage(far - wide - line), out_ = (far - wide - line) / glow;
+                // The settled draft's glow, as it looks in linear light: a dim gold that darkens on its way out.
+                float soft = .48f * Math.Clamp((MathF.Exp(-2.35f * out_ * out_) - .09f) / .91f, 0f, 1f), gold = .43f * Math.Clamp(1 - out_, 0f, 1f);
+                float yellow = Math.Max(ring, gold * (1 - rim)), alpha = Coverage(-far) * Math.Max(rim, soft);
+                var i = ((size - 1 - y) * size + x) * 4;
+                pixels[i] = Byte(.08f * rim + (1 - .08f * rim) * yellow); pixels[i + 1] = Byte(.07f * rim + (.886f - .07f * rim) * yellow); pixels[i + 2] = Byte(.06f * rim * (1 - yellow)); pixels[i + 3] = Byte(alpha);
+            }
+        return pixels;
+    }
+
+    // Dashes along the edge of a rounded box around the mask's middle, alike in all four quarters, a dash in the middle of its top
+    // side: Card Advice's outline of a further card (2026-12-23). An outer line in its colour and over it an inner one, each `Wide`
+    // across and `Longer` at both ends of a dash; the period is fitted to the box. The colours are in the mask, as two masks of a
+    // whole card would take an atlas page each.
+    internal static byte[] Dashed(int size, float halfX, float halfY, float radius, float on, float off,
+        (float Wide, float Longer, float R, float G, float B) outer, (float Wide, float Longer, float R, float G, float B) inner)
+    {
+        var pixels = new byte[size * size * 4];
+        float a = halfX - radius, b = halfY - radius, arc = radius * MathF.PI / 2, quarter = a + arc + b;
+        var period = 2 * quarter / MathF.Max(1, MathF.Round(2 * quarter / (on + off)));
+        var dash = period * on / (on + off);
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                float px = Math.Abs(x + .5f - size / 2f), py = Math.Abs(y + .5f - size / 2f), dx = px - a, dy = py - b;
+                // How far the pixel lies from the edge, and how far along it from the top's middle.
+                var (aside, along) = dx > 0 && dy > 0 ? (Math.Abs(MathF.Sqrt(dx * dx + dy * dy) - radius), a + radius * MathF.Atan2(dx, dy))
+                    : dx <= 0 && (dy > 0 || halfY - py < halfX - px) ? (Math.Abs(py - halfY), px) : (Math.Abs(px - halfX), a + arc + b - py);
+                var from = Math.Abs(along - period * MathF.Round(along / period)) - dash / 2;
+                float over = Coverage(aside - inner.Wide / 2) * Coverage(from - inner.Longer), under = Math.Max(over, Coverage(aside - outer.Wide / 2) * Coverage(from - outer.Longer));
+                var part = under > 0 ? over / under : 0;
+                var i = ((size - 1 - y) * size + x) * 4;
+                pixels[i] = Byte(outer.R + (inner.R - outer.R) * part); pixels[i + 1] = Byte(outer.G + (inner.G - outer.G) * part); pixels[i + 2] = Byte(outer.B + (inner.B - outer.B) * part);
+                pixels[i + 3] = Byte(under);
+            }
+        return pixels;
+    }
+
+    // A band `width` pixels wide through the middle of the mask from side to side, for a line of stretched and turned pieces.
+    internal static byte[] Band(int size, float width)
+    {
+        var pixels = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++) White(pixels, size, x, y, Coverage(Math.Abs(y + .5f - size / 2f) - width / 2));
+        return pixels;
+    }
+
+    // A square standing on its corner, `radius` pixels from its middle to a corner: a line `line` wide around it, half see-through
+    // inside and fading out `glow` pixels beyond.
+    internal static byte[] Diamond(int size, float radius, float line, float glow)
+    {
+        var pixels = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var distance = (Math.Abs(x + .5f - size / 2f) + Math.Abs(y + .5f - size / 2f) - radius) / MathF.Sqrt(2f);
+                var soft = .5f * (distance <= 0 ? 1 : MathF.Pow(Math.Max(0, 1 - distance / glow), 2));
+                White(pixels, size, x, y, Math.Max(soft, Coverage(Math.Abs(distance) - line / 2)));
             }
         return pixels;
     }

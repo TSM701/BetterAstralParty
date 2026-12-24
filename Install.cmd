@@ -53,7 +53,7 @@ pause
 exit /b 0
 :missing
 if "%BAP_PREVIEW%"=="1" (
-    echo Native installer missing. No maintenance executed.
+    echo Native installer missing. Nothing was changed.
     exit /b 1
 )
 if exist "\\?\%BAP_ENTRYROOT%src\Plugin.cs" goto source
@@ -67,7 +67,7 @@ rem GitHub's Code - Download ZIP gives this source tree (BetterAstralParty-main.
 >>"%BAP_BOOTLOG%" echo BAP-SOURCE-CHECKOUT: source code, not an installation package.
 echo 이 폴더는 소스 코드라서 설치할 수 없습니다. GitHub의 Code - Download ZIP으로 받은 파일은 소스 코드입니다.
 echo Releases 페이지에서 BetterAstralParty-^<버전^>-install.zip을 받아 새 폴더에 압축을 풀고 Install.cmd를 실행하세요.
-echo This folder is source code and cannot be installed. GitHub's Code - Download ZIP gives the source code.
+echo This folder contains the source code and cannot be installed. GitHub's Code - Download ZIP downloads the source code.
 echo Download BetterAstralParty-^<version^>-install.zip from the Releases page, extract it to a new folder and run Install.cmd.
 echo https://github.com/TSM701/BetterAstralParty/releases
 pause
@@ -84,7 +84,7 @@ set "BAP_EXIT=%errorlevel%"
 popd
 >>"%BAP_BOOTLOG%" echo BAP-BOOTSTRAP-WINDOW: started %BAP_EXIT%
 if "%BAP_EXIT%"=="0" exit /b 0
-echo Native installer could not start. No maintenance executed.
+echo Native installer could not start. Nothing was changed.
 echo Bootstrap log: "%BAP_BOOTLOG%"
 pause
 exit /b %BAP_EXIT%

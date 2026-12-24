@@ -234,6 +234,7 @@ __COUNTER__
                 {attacker?"com_Attack":"com_Defend",new RuntimeObject{Data={{"header",new RuntimeObject()}}}}}};
             mark.Refresh(actor);
             if(!mark._available||mark._icon==null)throw new Exception("Player/monster counter omitted, attacker="+attacker);
+            mark.Refresh(actor,true);if(mark._available)throw new Exception("A counterattack is not answered with another one");
             value.Set("Value",false);mark.Refresh(actor);
             if(mark._available)throw new Exception("Removed counter still available");
             // The other role's data and panel never light this side.
@@ -519,7 +520,6 @@ public static class Check {
 public static class SpectatorKoProbe {
     static int shown, cleared;
     static class Plugin {
-        internal static class AdviceDetails { internal static bool Value=true; }
         internal static class ActionAdvice { internal static bool Value=true; }
         internal static class KoDiceTarget { internal static bool Value=true; }
         internal static class FinalDamage { internal static bool Value=true; }
@@ -528,27 +528,22 @@ public static class SpectatorKoProbe {
         internal static class CardAdvice { internal static bool Value=true; }
     }
     static class CardDiceUi {
-        internal static void Show(int ui, int point, int input, object card, bool hover, bool unsupported) {
-            if (card != null || hover || unsupported) throw new System.Exception("Spectator preview leaked");
-            shown++;
-        }
+        internal static void Show(int ui, int attack, int defense, int input) { shown++; } // No card to preview.
         internal static void Clear() { cleared++; }
     }
     static void Clear(bool keepDice) {
         if (!keepDice) throw new System.Exception("Spectator animation reset");
     }
     static void Update(int role) {
-        int ui = 0, attackPoint = 0, input = 0;
+        int ui = 0, attack = 0, defense = 0, input = 0;
 __OBSERVER__
         throw new System.Exception("Spectator reached local ready/hand path");
     }
     public static void Run() {
         foreach (var advice in new[] { false, true })
-        foreach (var details in new[] { false, true })
         foreach (var conditions in new[] { false, true })
         foreach (var damage in new[] { false, true }) {
             Plugin.ActionAdvice.Value = advice;
-            Plugin.AdviceDetails.Value = details;
             Plugin.KoDiceTarget.Value = conditions;
             Plugin.FinalDamage.Value = damage;
             int beforeShown = shown, beforeCleared = cleared;
@@ -556,7 +551,7 @@ __OBSERVER__
             if (shown - beforeShown != (conditions ? 1 : 0) || cleared - beforeCleared != (conditions ? 0 : 1))
                 throw new System.Exception("Independent spectator indicator setting failed");
         }
-        Plugin.ActionAdvice.Value=Plugin.AdviceDetails.Value=Plugin.KoDiceTarget.Value=Plugin.FinalDamage.Value=true;
+        Plugin.ActionAdvice.Value=Plugin.KoDiceTarget.Value=Plugin.FinalDamage.Value=true;
     }
 }
 """"""";
@@ -573,6 +568,7 @@ public static class CombatSettingEntryProbe {
         internal static class Diagnostics { internal static void EndCombat() { ended++; } }
     }
     static class CardUi { internal static void Clear() { cardCleared++; } }
+    static class ChoiceAdviceUi { internal static void Clear() {} }
     static class FinalDamageUi { internal static void Clear() { damageCleared++; } }
     static int reached, ended, cardCleared, damageCleared;
     static void Update() {
@@ -650,9 +646,10 @@ static class PublicCombatEffects {
 __SERVER__
 static class CardDiceUi {
     internal static int Calls,Damage;
-    internal static void ShowFinal(RuntimeObject parent,RuntimeObject attack,int hp,int damage,HitModifiers modifiers,int die,int defenseDie=0) {
+    internal static bool Evade;
+    internal static void ShowFinal(RuntimeObject parent,int hp,int damage,int die,int defenseDie,bool evade) {
         if(!Plugin.KoDiceTarget.Value)return;
-        Calls++;Damage=damage;
+        Calls++;Damage=damage;Evade=evade;
     }
 }
 internal static class AirbagShow { internal static int? Saved; internal static int? Raw(RuntimeObject defender) => Saved; }
@@ -673,7 +670,7 @@ __CLEAR__
             Plugin.Diagnostics.Events=Plugin.Diagnostics.Results=0; Plugin.Diagnostics.LastResult=default;
             CardDiceUi.Calls=CardDiceUi.Damage=GameUi.Disposed=0;PublicCombatEffects.Fail=false;
             GameUi.Root=new();GameUi.HomeAvailable=false;
-            Fight.Data["defenderData"]=Defender;Fight.Data["attackerData"]=Attacker;Defender.Data["Property"]=null;
+            Fight.Data["_DefenderData"]=Defender;Fight.Data["_AttackerData"]=Attacker;Defender.Data["Property"]=null;
             Attacker.Data["characterType"]=RuntimeObject.Box(1);
             Parent.Data["txt_Failure"]=new RuntimeObject();((RuntimeObject)Parent.Data["txt_Failure"]!).Data["visible"]=false;
             Attack.Data["com_Point"]=new RuntimeObject();
@@ -710,7 +707,11 @@ __CLEAR__
         Check(ServerFight.Rolled(Director(false,9,7))==null,"another fight's rolled values are not this fight's");
         // Powerful Attack (10010) in CardCombatBonus: 24 before the die, then 24 + die 3 = 27 -> 41 from the server.
         Check(ServerFight.Boost(Director(false,7,9,new[]{10001,10010}))==new FinalBoost(50,1) && ServerFight.Boost(Director(false,7,9,new[]{10001}))==default
-            && ServerFight.Boost(Director(false,9,7,new[]{10010}))==default,"the shown attacker's Powerful Attack cards are counted by card ID");
+            && ServerFight.Boost(Director(false,9,7,new[]{10010}))==default,"the shown attacker's Powerful Attack card is known by its card ID");
+        Check(ServerFight.Boost(Director(false,7,9,new[]{10010,10010}))==new FinalBoost(50,1),"a second Powerful Attack adds nothing");
+        RuntimeObject Counter(long attacker,long defender,bool flag,bool end) { var director=Director(end,attacker,defender);director.Data["COUNTERATTACK"]=RuntimeObject.Box(flag);return director; }
+        Check(!ServerFight.Counterattack(null) && !ServerFight.Counterattack(Counter(7,9,true,true)) && ServerFight.Counterattack(Counter(9,7,true,false))
+            && ServerFight.Counterattack(Counter(9,7,false,true)) && !ServerFight.Counterattack(Counter(7,9,false,false)),"the announced counterattack is told from the attack before and after it");
         Check(ServerFight.Rolled(Director(false,7,9,new[]{10010},0,24))==((int?)24,(int?)3) && ServerFight.Rolled(Director(false,7,9,new[]{10010},3,41))==((int?)24,(int?)3)
             && ServerFight.Rolled(Director(false,7,9,new[]{10010},3,40))==((int?)null,(int?)3),"a boosted attacker's rolled value comes back from the server's total");
         // Dodge cards (EffectType 9, card 10014 +2) among the shown defender's cards, before the choice: their CardBonus summed.
@@ -752,7 +753,7 @@ __CLEAR__
         Update(w.Fight,w.Parent,w.Attack,w.Defense,6,5,null);Time.unscaledTime=8;Update(w.Fight,w.Parent,w.Attack,w.Defense,6,5,null);
         Check(_resultAt==7 && Plugin.Diagnostics.Results==1,"the result step starts the figure's fade once");
         w=new World();w.Capture();w.Decide(0,dodge:true);
-        Check(_prediction==0 && CardDiceUi.Calls==0 && Rendered==1,"an escaped dodge shows no damage and leaves the defense-only KO view alone");
+        Check(_prediction==0 && CardDiceUi.Calls==1 && CardDiceUi.Evade && Rendered==1,"an escaped evade shows no damage and settles the KO view as one");
         // A hit the Airbag chip took (AirbagShow set the message's IncHp to 0): no damage to show, the raw change kept, and no
         // prediction line, so combat-audit compares nothing with a hit that never landed.
         AirbagShow.Saved=-22;Check(ServerFight.Decided(Director(true,7,9)) is { Airbag: -22 } && ServerFight.Decided(Director(false,7,9))==null,"the raw change of a save is read with the decided fight");AirbagShow.Saved=null;

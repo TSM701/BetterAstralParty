@@ -8,6 +8,7 @@ internal static class CombatEffectsCheck
         CombatSimulationCheck.Run();
         CombatLogReplayCheck.Run();
         CheckThresholdRanges();
+        Airbag();
         void Require(bool condition, string name)
         {
             if (!condition) throw new Exception("Combat effects: " + name);
@@ -39,9 +40,8 @@ internal static class CombatEffectsCheck
             var forced = normal with { Modifiers = normal.Modifiers with { ShushuShield = true } };
             var advice = VisibleCombatAdvisor.Calculate(forced)!.Value;
             var baseline = VisibleCombatAdvisor.Calculate(normal)!.Value;
-            Require(advice.Recommendation == RecommendedAction.Dodge
-                && !advice.Defend.Contains("추천") && advice.Dodge.Contains("회피 추천"), "Shushu always recommends dodge");
-            Require(advice.DefendQuick == baseline.DefendQuick && advice.DodgeQuick == baseline.DodgeQuick,
+            Require(advice.Recommendation == RecommendedAction.Dodge, "Shushu always recommends dodge");
+            Require(advice.Defending == baseline.Defending && advice.Evading == baseline.Evading,
                 "recommendation override preserves probabilities and availability facts");
             Require(normal != forced, "shield identity invalidates advice cache");
         }
@@ -49,7 +49,7 @@ internal static class CombatEffectsCheck
         var cardInput = new PreRollCombat(9, 2, 2, 2, 4, 4);
         Require(cardInput != cardInput with { Modifiers = new(1) }, "card cache invalidation");
         Require(CardAdvisor.BeforeRoll(2, 2, 4, false, new(1)).KnockoutChance == 1, "pre-roll shared resolver");
-        Require(CardAdvisor.Calculate(cardInput with { Modifiers = new(1) }, new(true, 1, 3, 1)) != null, "card effect context accepted");
+        Require(CardPlanner.Choose(new(true, 2, 2, new[] { 1d }, 4, 4) { Modifiers = new(1) }, new CardBonus?[] { new CardBonus(true, 1, 3, 1) }, 1) is { Kind: PlanKind.NoCards, Now.EnemyKo: 1 }, "card effect context accepted");
         var encounter = new EncounterInput(9, 10, 2, 4, 2, 2, 4, false);
         Require(EncounterAdvisor.Calculate(encounter with { EnemyModifiers = new(1) })!.Value.EnemyKoMax == 1, "outgoing encounter modifier");
         Require(EncounterAdvisor.Calculate(encounter with { Modifiers = new(1) }) == EncounterAdvisor.Calculate(encounter), "no incoming hit without counter");
@@ -107,6 +107,7 @@ internal static class CombatEffectsCheck
         Require(CombatAdvisor.FinalDamage(9, 7, 5, true, 4, new(1, 0)) == 0, "damage successful dodge");
         Require(AdviceText.DamageAlpha(0, 4) == 0 && AdviceText.DamageAlpha(0.06f, 4) is > 0 and < 1
             && AdviceText.DamageAlpha(0.12f, 4) == 1, "fast damage entrance fade");
+        Require(AdviceText.DamageAlpha(-.5f, 4) == 0 && AdviceText.DamageAlpha(-.5f, 4, true) == 0, "nothing shows while it waits for the KO view's faces");
         Require(AdviceText.DamageAlpha(0, 4, true) == 1 && AdviceText.DamageAlpha(4, 4, true) == 0,
             "lethal starts fully visible and retains exit fade");
         Require(AdviceText.DamageEnd(-1) == AdviceText.DamageLifetime && AdviceText.DamageEnd(5.75f) == 6.25f
@@ -115,6 +116,43 @@ internal static class CombatEffectsCheck
             && AdviceText.DamageAlpha(6f, 6.25f) is > 0 and < 1 && AdviceText.DamageAlpha(6.25f, 6.25f) == 0, "damage exit fade once the result step starts");
         Require(AdviceText.RecommendationScale(0) < 1 && AdviceText.RecommendationScale(0.5f) == 1, "native style entrance scale");
         Console.WriteLine("Damage indicator: 9 calculation and animation checks passed");
+    }
+
+    // The Airbag chip (user-decided 2026-12-22): with its energy a hit for more than the HP left takes none, so only one for
+    // exactly that HP knocks out.
+    private static void Airbag()
+    {
+        void Check(bool ok, string reason) { if (!ok) throw new Exception("Airbag: " + reason); }
+        var chip = new HitModifiers { Airbag = true };
+        const RecommendedAction Defend = RecommendedAction.Defend, Dodge = RecommendedAction.Dodge;
+        foreach (var (hp, attack, die, defense, defendKo, dodgeKo, failed, advice, bare) in new[]
+        {
+            (10, 14, 5, 1, 1 / 6d, 0d, 0, Dodge, Defend), // Defending takes 7 to 12: of these only 10 knocks out.
+            (10, 11, 4, 8, 0d, 0d, 0, Defend, Defend),    // 1 or 2 damage is not worth the energy a saved dodge costs.
+            (5, 30, 4, 0, 0d, 0d, 0, Dodge, Dodge),       // Every hit is taken; a dodge may also keep the energy.
+            (10, 10, 4, 1, 0d, 4 / 6d, 10, Defend, Defend) // A failed dodge for exactly the HP left.
+        })
+        {
+            var input = new CombatInput(hp, attack, die, defense);
+            var with = CombatAdvisor.Calculate(input with { Modifiers = chip }); var without = CombatAdvisor.Calculate(input);
+            Check(Math.Abs(with.Defend.KnockoutChance - defendKo) < 1e-9 && Math.Abs(with.Dodge.KnockoutChance - dodgeKo) < 1e-9
+                && CombatAdvisor.FailedDodgeDamage(input with { Modifiers = chip }) == failed, $"chances at HP {hp}, ATK {attack}");
+            Check(with.Recommendation == advice && without.Recommendation == bare, $"advice at HP {hp}, ATK {attack}");
+        }
+        Check(Math.Abs(CombatAdvisor.Calculate(new CombatInput(10, 14, 5, 1) { Modifiers = chip }).Defend.ExpectedDamage - 34 / 6d) < 1e-9, "a taken hit loses no HP");
+        Check(CombatAdvisor.Calculate(new CombatInput(10, 11, 4, 8) { Modifiers = chip with { ShushuShield = true } }).Recommendation == Dodge, "the Shushu shield still decides first");
+        Check(CombatAdvisor.FinalDamage(5, 30, 0, false, 4, chip) == 30, "the damage model itself leaves the chip out");
+        var shown = VisibleCombatAdvisor.Calculate(new(9, 5, 26, 26, 4, 0, 0, true) { Modifiers = chip })!.Value;
+        Check(shown.Recommendation == Dodge && shown.Defending is { Risk: 0, Damage: "0" } && shown.Evading is { Risk: 0, Damage: "0" }, "the panel shows the same figures");
+        var counter = new EncounterInput(9, 5, 0, 0, 1000, 30, 100, true);
+        Check(EncounterAdvisor.Calculate(counter)!.Value.SelfKoMin > 0 && EncounterAdvisor.Calculate(counter with { Modifiers = chip })!.Value.SelfKoMax == 0, "the encounter counts it for the counterattack");
+        foreach (var survival in new[] { false, true })
+        {
+            string Status(int defenseDie, long min, long max, bool airbag = true) => CardDiceLayout.Status(new(3, defenseDie), (min, max), 10, survival, airbag);
+            Check(Status(1, 11, 20) == "KO 불가" && Status(1, 4, 9) == "KO 불가" && Status(1, 10, 10) == "확정 KO", "every roll over or under the HP, or on it");
+            Check(Status(0, 10, 12) == "보장 조건 없음" && Status(0, 10, 12, false) == "확정 KO", "no certain KO while some hits are taken");
+            Check(Status(1, 4, 14) == (survival ? "" : "보장 조건 없음") && Status(1, 4, 14, false) == "", "only the survival view keeps its condition");
+        }
     }
 
     private static void CheckThresholdRanges()
@@ -152,8 +190,8 @@ internal static class CombatEffectsCheck
                 : CardKoMinimum.Calculate(input, card, die, possible: true);
             Check(pair == new KoPair(die, best == 7 ? 0 : best),
                 "best achievable single threshold: public stats/cards, HP equality, immunity, cap and floor");
-            var display = CardDiceLayout.Content(pair, die, 1, survival);
-            Check(!display.Empty.Contains('~') && display.Die is >= 0 and <= 6, "single numeric glyph, no endpoint clamping");
+            var lit = Enumerable.Range(1, 6).Where(face => best is not (0 or 7) && (survival ? face >= best : face <= best)).Sum(face => 1 << face);
+            Check(CardDiceLayout.Lit(pair, 1, survival, default) == lit, "exactly the achievable faces are lit");
             cases++;
         }
         // Best-case presentation deliberately selects the achievable endpoint, not a guarantee.
@@ -180,11 +218,12 @@ internal static class CombatEffectsCheck
         {
             var boundary = survival ? faces.Min : faces.Max;
             var pair = new KoPair(4, boundary);
-            Check(CardDiceLayout.Content(pair, 4, 1, survival, false, faces) == (0, "", "—"), "vacuous defender bound follows achievable faces");
-            Check(CardDiceLayout.Content(pair, 4, 0, survival, false, faces) == (4, "=", ""), "vacuous defense does not erase revealed attack");
+            var all = Enumerable.Range(1, 6).Where(faces.Contains).Sum(face => 1 << face);
+            Check(CardDiceLayout.Lit(pair, 1, survival, faces) == all, "a vacuous defender bound lights every face the dice can show");
+            Check(CardDiceLayout.Lit(pair, 0, survival, faces, 4) == 1 << 4, "vacuous defense does not erase revealed attack");
             if (faces.Count > 1)
-                Check(CardDiceLayout.Content(new(4, survival ? faces.Max : faces.Min), 4, 1, survival, false, faces).Die > 0,
-                    "real endpoint-only defense conditions stay numeric");
+                Check(CardDiceLayout.Lit(new(4, survival ? faces.Max : faces.Min), 1, survival, faces) == 1 << (survival ? faces.Max : faces.Min),
+                    "an endpoint-only defense condition lights its one face");
         }
         var mixed = new PreRollCombat(9, 5, 0, 10, 0, 0);
         var mixedPair = CardKoMinimum.Calculate(mixed, null, possible: true);
@@ -195,7 +234,7 @@ internal static class CombatEffectsCheck
         var lucky = new PreRollCombat(9, 6, 2, 21, 0, 0);
         var luckyPair = CardKoMinimum.Calculate(lucky, null, 1, possible: false);
         Check(luckyPair == new KoPair(1, 0) && CardDiceLayout.Status(luckyPair, CardKoMinimum.OutcomeRange(lucky, null, 1), lucky.Hp) == "보장 조건 없음"
-            && CardDiceLayout.Content(luckyPair, 1, 1) == (0, "", "—"), "guaranteed target: a lucky card roll is not a threshold");
+            && CardDiceLayout.Lit(luckyPair, 1, false, default) == 0, "guaranteed target: a lucky card roll is not a threshold");
         // Shown: the guaranteed pair first, the best case's named as such only without one (issue #21, 2026-12-05).
         Check(CardKoMinimum.Shown(lucky, null, 1, false, false) == (CardKoMinimum.Calculate(lucky, null, 1, true), true), "a lucky-roll-only KO shows its best case by name");
         var certain = new PreRollCombat(9, 5, 4, 9, 1, 1);
@@ -209,17 +248,13 @@ internal static class CombatEffectsCheck
                 "final arithmetic known without pre-roll support in either role");
             Check(CardDiceLayout.Status(null, null, 10, survival) == "계산 정보 부족"
                 && CardDiceLayout.Status(null, (0, 10), 10, survival) == "계산 정보 부족"
-                && CardDiceLayout.Content(null, 0, 1, survival) == (0, "", "?"),
+                && CardDiceLayout.View(null, "계산 정보 부족", false, survival, default) is { Word: "계산 불가", Alone: true, DefenseLit: 0 },
                 "unsupported unknown/mixed outcomes stay unknown");
             foreach (var fixedDie in new[] { 0, 1, 6 })
             {
-                Check(CardDiceLayout.Content(null, fixedDie, 1, survival, true) == (0, "", "—"),
-                    "known final condition-free defense does not need a pre-roll pair");
-                Check(CardDiceLayout.Content(null, fixedDie, 0, survival, true)
-                    == (fixedDie > 0 ? (fixedDie, "=", "") : (0, "", "—")),
-                    "known final preserves revealed attack equality before hiding conditions");
-                Check(CardDiceLayout.Content(null, fixedDie, 1, survival) == (0, "", "?"),
-                    "visible attack alone cannot resolve unknown defender condition");
+                var view = CardDiceLayout.View(null, "확정 KO", false, survival, default, fixedDie);
+                Check(view.Alone && view.AttackLit == (fixedDie > 0 ? 1 << fixedDie : 0), "a known outcome needs no pre-roll pair and keeps the revealed attack die");
+                Check(CardDiceLayout.Lit(null, 1, survival, default) == 0, "visible attack alone cannot resolve unknown defender condition");
             }
         }
         Check(CardKoMinimum.Survival(new(9, 2, 6, 6, 0, 0), null, 1, true) == new KoPair(1, 6), "six really survives");

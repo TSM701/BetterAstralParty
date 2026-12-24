@@ -8,7 +8,7 @@ internal static partial class TestCommands
     private static void RemainingHpProjection(DevContext context, string stage, Action<string> pin)
     {
         var view = ReadSource(context, "src/FinalDamageUi.cs"); var game = ReadSource(context, "src/GameUi.cs"); var dice = ReadSource(context, "src/CardDiceUi.cs");
-        Contains(view, new[] { "GameUi.Visible(parent.Field(\"txt_Failure\"))", "fight.Get(\"attackerData\")?.Get(\"characterType\")?.Value<int>() == 2", "if (step == 6 && !_resultLogged && _prediction >= 0" }, "Monster defeat result gates");
+        Contains(view, new[] { "GameUi.Visible(parent.Field(\"txt_Failure\"))", "fight.Field(\"_AttackerData\")?.Get(\"characterType\")?.Value<int>() == 2", "if (step == 6 && !_resultLogged && _prediction >= 0" }, "Monster defeat result gates");
         using var native = Native(context);
         var result = Il(NativeAsyncMoveNext(native, "BattleShowDirector", "PlayDefenderDead"));
         Check(Regex.IsMatch(result, "get_characterType\\(\\)") && result.Contains("ldc.i4.2", StringComparison.Ordinal) && Regex.IsMatch(result, @"ldc.i4.1\r?\n[^\n]*Mathf::Max") && result.Contains("UIFight_PlayerInfo::RefreshLife", StringComparison.Ordinal), "Native monster defeat HP display clamp");
@@ -47,7 +47,7 @@ internal static partial class TestCommands
             && native.MainModule.GetType("Core.PropertyData`1").Fields.Single(field => field.Name == "property").FieldType.FullName == "Tools.ReactiveProperty`1<T>"
             && Regex.IsMatch(attrShow, @"BattleProperty::LockHP[\s\S]*?UICom_AttrInfo::TryUpdateLockHP"), "Native LockHP is what the target's plate shows");
         Contains(ReadSource(context, "src/PublicCombatEffects.cs"), new[] { "player!.Get(\"Property\")?.Field(\"LockHP\")?.Field(\"property\")?.Get<int>(\"Value\") == 1" }, "Locked HP is read from the plate's own source");
-        Contains(dice, new[] { "var locked = !survival && input.Modifiers.HpLocked && finalDamage is not >= 0;", "Plugin.KoBestCase.Value || locked);", "if (locked && status == \"확정 KO\") status = \"\";" },
+        Contains(dice, new[] { "var locked = !survival && input.Modifiers.HpLocked;", "Plugin.KoBestCase.Value || locked) : default;", "locked && status == \"확정 KO\" ? \"\" : status, best || locked, survival" },
             "A locked defender gets the best-case pair and no guaranteed KO before the server decides");
         Contains(ReadSource(context, "src/ServerFight.cs"), new[] { "if (Shown(director) is not { } fight || !fight.Data.Field(\"isEnd\")!.Value<bool>()) return null;", "boost.Count == 0 || point == 0 ? atk - point : boost.Before(atk) - point,",
             "attacker.Get<long>(\"PlayerId\") != director.Field(\"attackerId\")!.Value<long>()", "defender.Get<long>(\"PlayerId\") != director.Field(\"defendeId\")!.Value<long>()",
@@ -56,10 +56,10 @@ internal static partial class TestCommands
         // for the local defender's own cards and for viewers who see rolled values; a dodge face counts as min(face + bonus, 6).
         Contains(ReadSource(context, "src/ServerFight.cs"), new[] { "try { return Shown(director) is { } fight ? DodgeCardBonus(fight.Defender) : 0; }",
             "if (PublicCombatEffects.CardEffect(card.Get<int>(\"CardId\")) == DodgeEffect) sum += card.Get<int>(\"CardBonus\");" }, "A dodge card is the shown defender's card of EffectType 9, its bonus summed");
-        Contains(game, new[] { "var dodgeBonus = viewer == 1 || CardKoMinimum.SeesRolled(viewer, step) ? ServerFight.DodgeBonus(director) : 0;",
-            "{ Modifiers = incomingBonus.Value with { DodgeBonus = dodgeBonus }, Boost = boost };" }, "The defend/dodge advice counts the dodge cards the viewer may know");
-        Contains(ReadSource(context, "src/CombatAdvisor.cs"), new[] { "var value = die == 0 ? 0 : Math.Min(die + input.Modifiers.DodgeBonus, 6);",
-            "successes += value > input.AttackerDie || value == 6 && input.AttackerDie == 6 ? 1 : 0;", "DodgeBonus is >= 0 and <= 6" }, "A dodge face plus its bonus, at most 6, against the attack die");
+        Contains(game, new[] { "var chosen = step == 5 && ChoiceAdviceUi.Chosen && !ChoiceAdviceUi.Open(ui.Field(\"btn_Defend\")!, ui.Field(\"btn_Dodge\")!);", "var seesRolled = CardKoMinimum.SeesRolled(viewer, step, chosen);", "CardKoMinimum.SeesBoost(viewer, chosen) ? ServerFight.Boost(director)", "incomingBonus.Value with { DodgeBonus = viewer == 1 || seesRolled ? ServerFight.DodgeBonus(director) : 0 }",
+            "{ Modifiers = resolved.Modifiers, Boost = resolved.Boost };", "CounterAvailable = counter?.Get<bool>(\"Value\") == true && !answering", "var answering = ServerFight.Counterattack(director);" }, "The defend/dodge advice counts the dodge cards the viewer may know");
+        Contains(ReadSource(context, "src/CombatAdvisor.cs"), new[] { "var value = die == 0 ? 0 : Math.Min(die + bonus, 6);",
+            "return value > attackerDie || value == 6 && attackerDie == 6;", "Evades(die, input.Modifiers.DodgeBonus, input.AttackerDie)) successes++;", "DodgeBonus is >= 0 and <= 6" }, "A dodge face plus its bonus, at most 6, against the attack die");
         var pointInfos = native.MainModule.GetType("BattleShowDirector").Methods.Single(method => method.Name == "GetPointInfos").Body.Instructions;
         Check(pointInfos.Any(instruction => instruction.Operand is MethodReference method && method.Name == "get_EffectType" && method.DeclaringType.Name == "CardInfoConfigure")
             && pointInfos.Any(instruction => instruction.Operand is MethodReference method && method.Name == "get_CardBonus" && method.DeclaringType.Name == "cardCombat")
@@ -100,40 +100,42 @@ internal static partial class TestCommands
         Check(!Regex.IsMatch(view, "PKMainCamera|ProjectBattlePoint|LocalToGlobal|GlobalToLocal"), "Final damage artwork is screen-fixed");
         Contains(view, new[] { "Ensure(root)", "AdviceText.DamageEnd(_resultAt < 0 ? -1 : _resultAt - _shownAt)", "AdviceText.DamageAlpha(elapsed, end, _lethal)", "if (step == 6 && _showing && _resultAt < 0) _resultAt = Time.unscaledTime;", "_shownAt = Time.unscaledTime; _resultAt = -1;", "AdviceText.RecommendationScale", "damage.layout", 
             "step == 6 && !_resultLogged && _prediction >= 0", "Plugin.Diagnostics.CombatResult(_hp, _prediction, hp, _modifiers, monsterDefeat, changeHp)", "_resultLogged = false;",
-            "PublicCombatEffects.Read(defender, \"remainingHP\", fight.Get(\"attackerData\"))", "RefreshArtwork(a)", "_pointContext == _parent?.Pointer",
+            "PublicCombatEffects.Read(defender, \"remainingHP\", fight.Field(\"_AttackerData\"))", "RefreshArtwork(a)", "_pointContext == _parent?.Pointer",
             "_point.Get(\"parent\")?.Pointer == parent.Pointer", "image.Set(\"texture\", texture)", "damage.artwork", "if (_layout != layout)", "if (_alpha != alpha)",
-            "decided is not { } server) return;", "_prediction = Math.Max(0, -server.HpChange);", "if (!Plugin.FinalDamage.Value) return; // Retain public final evidence",
+            "decided is not { } server) return;", "_prediction = Math.Max(0, -server.HpChange);", "if (_modifiers.Airbag && _prediction > _hp) _prediction = 0;", "if (!Plugin.FinalDamage.Value) return; // Retain public final evidence",
             "damage.server before=", "incHp={server.Airbag ?? server.HpChange}; model={model}", "if (model >= 0 && server.Airbag == null)" }, "Final evidence from the server, modifiers, artwork caching and independent lifetime");
         Check(view.IndexOf("?? _modifiers;", StringComparison.Ordinal) < view.IndexOf("LogModel(server);", StringComparison.Ordinal), "Final modifiers refreshed before the model check and the KO view");
         Check(!Regex.IsMatch(view, "&& elapsed >= 0.5f"), "Damage does not wait for the entrance fade");
         NoPattern(view, @"com_value|FinalDamageReady|int\.TryParse|""PointChange""\)!\.Get<bool>|UnknownEffectsRow", "Damage figure reads no dice, totals or arithmetic text, and the server's figure leaves no effect uncounted");
-        Contains(game, new[] { "CardKoMinimum.RevealedDie(attackerUi.Field(\"showPoint\")", "PublicCombatEffects.Read(fight.Get(\"defenderData\"), \"defender\", fight.Get(\"attackerData\"))",
-            "PublicCombatEffects.Read(fight.Get(\"attackerData\"), \"encounter.self\", enemy)", "PublicCombatEffects.Read(enemy, \"encounter.enemy\", fight.Get(\"attackerData\"))",
-            "FinalDamageUi.Update(fight, ui, attackerUi, defenderUi, step, hp, step == 5 ? ServerFight.Decided(director) : null);", "FinalDamageUi.Animate();", "FinalDamageUi.ResetCapture();", "CardDiceUi.PollResolved();", "CardUi.Clear(keepDice: step is 4 or 5 or 6 || spectatorCards)", "CardDiceUi.BindResolved",
-            "(role is 0 or 1 || role == 2 && Plugin.KoSpectator.Value)", "director!.Field(\"_attackerData\")?.Pointer != fight.Get(\"attackerData\")?.Pointer" }, "Advice direction, final evidence polling and revealed-roll lifecycle");
+        Contains(game, new[] { "CardKoMinimum.RevealedDie(attackerUi.Field(\"showPoint\")", "PublicCombatEffects.Read(fight.Field(\"_DefenderData\"), \"defender\", fight.Field(\"_AttackerData\"))",
+            "PublicCombatEffects.Read(fight.Field(\"_AttackerData\"), \"encounter.self\", enemy)", "PublicCombatEffects.Read(enemy, \"encounter.enemy\", fight.Field(\"_AttackerData\"))",
+            "var gain = PublicCombatEffects.OnAttack(self, enemy); var back = PublicCombatEffects.OnAttack(enemy, self).Attack;", "player.Field(\"ATK\")!.Get<int>(\"Value\") + gain.Attack,", "Bonus = enemyBonus.Value.Bonus + gain.Damage",
+            "FinalDamageUi.Update(fight, ui, attackerUi, defenderUi, step, hp, step == 5 ? ServerFight.Decided(director) : null);", "FinalDamageUi.Animate();", "FinalDamageUi.ResetCapture();", "CardDiceUi.PollResolved();", "if (step == 4 && !spectating) { CardDiceUi.Settle(); FinalDamageUi.ResetCapture(); if (viewer != 0) return; }", "if (step == 4) return;", "CardUi.Clear(keepDice: step is 4 or 5 or 6 || spectatorCards)", "CardDiceUi.BindResolved",
+            "(viewer is 0 or 1 || viewer == 2 && Plugin.KoSpectator.Value)", "director!.Field(\"_attackerData\")?.Pointer != fight.Field(\"_AttackerData\")?.Pointer" }, "Advice direction, final evidence polling and revealed-roll lifecycle");
         Check(game.IndexOf("CardKoMinimum.RevealedDie(attackerUi.Field(\"showPoint\")", StringComparison.Ordinal) < game.IndexOf("var input = new VisibleCombat(", StringComparison.Ordinal), "Advice rejects final totals before constructing raw-die input");
         Contains(ReadSource(context, "src/NativeUi.cs"), new[] { "LocalToWorld", "WorldToViewportPoint", "BattleStatusLayout.Project", "RootToLocal" }, "Shared world-space buff projection");
         Check(ReadSource(context, "src/BattleStatusUi.cs").Contains("NativeUi.ProjectBattlePoint", StringComparison.Ordinal), "Buff rows retain world-space projection");
-        Contains(dice, new[] { "CombatAdvisor.IsDodge(defense.Field(\"changeState\")", "defense.Field(\"showResult\")" }, "Public announced dodge after native icon reset");
-        Contains(dice, new[] { "pair == null ? null : CardKoMinimum.OutcomeRange(input, card, thresholdDie)", "var unconditional = status is \"KO 불가\" or \"확정 KO\";",
-            "CardDiceLayout.Content(pair, thresholdDie, index, survival, unconditional, input.Modifiers.DefenseDice, fixedDefense, input.Modifiers.AttackDice)", "CardDiceLayout.Title(survival)", "var survival = role == 1 || role == 2 && input.DefenderPlayer;", "var thresholdDie = fixedDie;",
-            "ModText.Revision, role, finalDamage, revealed)", "CardKoMinimum.Shown(input, card, thresholdDie, survival, Plugin.KoBestCase.Value || locked)",
-            "CardDiceLayout.Status(pair, damage, input.Hp, survival)", "koMinimum.content", "supported={pair != null}", "status={status}; metadataOnly=True",
-            "reason={(unsupported ? \"card-effect\" : pair == null ? \"public-input\" : \"none\")}",
-            "if (finalDamage is >= 0) damage = ((long)finalDamage.Value, (long)finalDamage.Value);", "_resolvedUi?.Pointer != ui.Pointer",
-            "NativeUi.Create(\"Fight\", \"修改为 90-90\")", "diamond.Call(\"SetXY\", 35f, 35f)", "NativeUi.Label(point, \"\", 38, 30, 36, 100, 36", "format.SetField(\"letterSpacing\", 0)",
-            "TintArtwork(disc, Color.cyan)", "index == 0 ? Color.red : Color.cyan", "filter.Call(\"Tint\", color, 1f)", "image.Set(\"filter\", filter)", "CardDiceLayout.Row(row)",
-            "NativeUi.Component(_panel, 160, 160)", "row.Empty.Set(\"text\", content.Empty)", "if (!revealed) { _resolvedUi = _attacker = _defender = null; _final = false; }", "defenseDie is >= 1 and <= 6 ? defenseDie : 0, revealed: true);", "Show(_resolvedUi, point, input, null, false, false, die, revealed: true);",
-            "GameUi.Visible(number), die, _resolvedInput.Modifiers.AttackDice.ZeroOnly)", "Get<int>(\"selectedIndex\") != 5 || _final)", "row == 0 ? \"骰子底P1\" : \"骰子底P3\"", "if (!Plugin.KoDiceTarget.Value) { Clear(); return; }",
-            "_unknownRow!.Show(finalDamage is >= 0 ? default : input.Modifiers.Unknown);" }, "Minimum-condition policy, native dice presentation and independent setting");
+        Contains(dice, new[] { "CombatAdvisor.IsDodge(_defense!.Field(\"changeState\")", "_defense.Field(\"showResult\")" }, "Public announced dodge after native icon reset");
+        Contains(dice, new[] { "CardKoMinimum.Shown(input, card, die, survival, Plugin.KoBestCase.Value || locked)", "pair == null ? null : CardKoMinimum.OutcomeRange(input, card, die), input.Hp, survival, input.Modifiers.Airbag)",
+            "_survival = role == 1 || role == 2 && input.DefenderPlayer;", "koMinimum.content", "metadataOnly=True", "_ui?.Pointer != ui.Pointer", "if (!Plugin.KoDiceTarget.Value) { Clear(); return; }",
+            "GameUi.Visible(number), die, input.Modifiers.AttackDice.ZeroOnly)", "if (_final && rolling) return;", "var rolling = step == 5 || step == 4 && !own;", "if (another || _final && Step == 4) Reset();", "_early = _held = _covered = _final = false;", "var shown = (_covered || step == 5) && CardKoMinimum.RevealedDie(", "!own || GameUi.Visible(number), die", "if (!Plugin.KoDiceTarget.Value || !GameUi.Visible(_ui)) { if (_attacker != null) Clear(); return; }", "if (_moved != moved) { _moved = moved; GameUi.ScanSoon(); }", "if (_final || !rolling || !GameUi.Visible(_attacker) || !GameUi.Visible(_defender)) { Hide(); return; }", "_unknown = Array.Empty<int>(); // The server counts every effect.",
+            "if (!shown) { if (_rolledAt < 0) Draw(input, null, false, 0, false, false, false); return; }", "if (evade && !own) { Hide(); return; }",
+            "evade || own && ChoiceAdviceUi.Evade, own && !evade && !ChoiceAdviceUi.Chosen);", "catch (Exception ex) { Compatibility.Block(Feature, ex, () => Clear()); }" }, "Minimum-condition policy, the last answer kept, the own choice followed, its own breaker");
+        // A figure stands in its disc by its drawn glyph (user, 2026-12-23), and an empty mesh is never taken for one.
+        Contains(dice, new[] { "text.Call(\"Redraw\");", "if (mesh.vertexCount == 0) return false;", "label.Call(\"SetPivot\", x, y, true);", "if (!_centred) CentreDigits();" }, "Die faces are centred by their glyphs");
+        // The fight window's batching reorders loose parts, which put the band over the faces (user, 2026-12-23).
+        Contains(dice, new[] { "foreach (var layer in new[] { _root, _bands, Rows[0], Rows[1], _tag }) layer.Set(\"fairyBatching\", true);" }, "The KO view's layers are batches of their own");
+        // The word stays in the middle (user, 2026-12-23), and the damage waits for the faces that stand in its place.
+        Contains(dice, new[] { "CardDiceLayout.Word(_ui.Get<float>(\"width\"), _headers * scale, scale);", "if (_partedAt >= 0) return true;", "if (_attacker == null && apart < .05f) _headers = Math.Min(a.Y, d.Y) / scale;", "DamageAt = 0;", "if (_foldAt >= 0) DamageAt = _foldAt + .3f;" }, "The KO view's fixed word and its place for the damage");
+        Contains(view, new[] { "_shownAt = Math.Max(_shownAt, CardDiceUi.DamageAt);", "if (_resultAt >= 0) _shownAt = Math.Min(_shownAt, _resultAt);", "if (_lethal && !_animated && elapsed >= 0)" }, "Final damage waits for the KO view's faces, never past the result step");
         // Before the server decides, only the attack die is read, at showPoint 1; the decided hit settles the view (ShowFinal).
         NoPattern(dice, @"com_value|""PointChange""\)|RevealedDefenseDie|FightValues|defensePoint", "KO view reads no arithmetic panel, totals or defense die text");
         Check(!Regex.IsMatch(dice, "ThresholdRange|DefenseThresholds|생존 가능 조건|KO 가능 조건|rangeText") && !dice.Contains("공격 눈 공개", StringComparison.Ordinal), "No mixed threshold policy or redundant revealed subtitle");
         var layout = ReadSource(context, "src/CardDiceLayout.cs");
         Check(!layout.Contains("피해량", StringComparison.Ordinal) && !layout.Contains("/ HP", StringComparison.Ordinal) && !dice.Contains("방어 선택 시 피해량", StringComparison.Ordinal), "Minimum conditions never become a damage presentation");
-        foreach (var forbidden in new[] { "NativeUi.Arrow(", "\"이상\"", "\"이하\"", "\"확정\"", "\"Fight_Com_Point\"", "Set(\"visible\", possible)", "hpTop", "Local(life,", "NativeUi.Surface", "HigherAlsoPossible", "Plugin.AdviceDetails.Value", "Plugin.ActionAdvice.Value" })
+        foreach (var forbidden in new[] { "\"이상\"", "\"이하\"", "\"확정\"", "\"Fight_Com_Point\"", "Set(\"visible\", possible)", "hpTop", "Local(life,", "NativeUi.Surface", "HigherAlsoPossible", "Plugin.ActionAdvice.Value" })
             Check(!dice.Contains(forbidden, StringComparison.Ordinal), "Dice preserve numeric semantics without legacy presentation " + forbidden);
-        Check(view.Contains("try { if (!server.Dodge) CardDiceUi.ShowFinal(parent, a, _hp, _prediction, _modifiers, server.AttackDie, server.DefenseDie); }", StringComparison.Ordinal)
+        Check(view.Contains("try { CardDiceUi.ShowFinal(parent, _hp, _prediction, server.AttackDie, server.DefenseDie, server.Dodge); }", StringComparison.Ordinal)
             && view.IndexOf("CardDiceUi.ShowFinal(", StringComparison.Ordinal) > view.IndexOf("_prediction = Math.Max(0, -server.HpChange);", StringComparison.Ordinal)
             && view.IndexOf("_prediction = Math.Max(0, -server.HpChange);", StringComparison.Ordinal) > view.IndexOf("decided is not { } server) return;", StringComparison.Ordinal)
             && view.IndexOf("if (!Plugin.FinalDamage.Value) return;", StringComparison.Ordinal) > view.IndexOf("CardDiceUi.ShowFinal(", StringComparison.Ordinal)
@@ -143,13 +145,14 @@ internal static partial class TestCommands
         NoPattern(animate, @"Plugin\.(ActionAdvice|KoDiceTarget)\.Value", "Final damage artwork is independent of advice and KO settings");
         NoPattern(displayClear, @"ResetCapture|_hp|_die|_prediction|_captured|_resultLogged", "Display cleanup retains public hit evidence");
         Check(ReadSource(context, "src/ModUi.cs").Contains("case \"FinalDamage\": Plugin.FinalDamage.Value = !Plugin.FinalDamage.Value; FinalDamageUi.ClearDisplay(); break;", StringComparison.Ordinal), "Final damage toggle uses display-only cleanup rather than resetting the in-flight hit");
-        var cards = ReadSource(context, "src/CardUi.cs"); var observerStart = cards.IndexOf("        if (role == 2)", StringComparison.Ordinal); var observerEnd = cards.IndexOf("        if (role is not (0 or 1))", StringComparison.Ordinal);
+        var cards = ReadSource(context, "src/CardUi.cs"); var observerStart = cards.IndexOf("        if (role == 2)", StringComparison.Ordinal); var observerEnd = cards.IndexOf("        if (role is not (0 or 1)) {", StringComparison.Ordinal);
         Check(observerStart >= 0 && observerEnd > observerStart && observerEnd < cards.IndexOf("var ready =", StringComparison.Ordinal) && observerEnd < cards.IndexOf("var cards =", StringComparison.Ordinal), "Spectator branch precedes ready and private-hand access");
         RunGeneralFixture(context, Path.Combine(stage, "spectator"), GeneralRemainingHp0.Replace("__OBSERVER__", cards[observerStart..observerEnd], StringComparison.Ordinal), "SpectatorKoProbe.Run()", pin);
-        Check(!cards.Contains("Plugin.AdviceDetails.Value", StringComparison.Ordinal), "KO card previews independent of hover-details setting");
         Contains(cards, new[] { "var hit = Plugin.KoDiceTarget.Value && Plugin.KoCardHover.Value", "preview ? hovered.Bonus : null", "parsed.Attack != (role == 0)", "if (!CardAdviceOn) { candidates.Clear(); return; }" }, "Local defender card validation and conditions-only observation");
-        var adviceAt = game.IndexOf("        if (!Plugin.ActionAdvice.Value || !Plugin.DefenseAdvice.Value) return;", game.IndexOf("CardDiceUi.BindResolved", StringComparison.Ordinal), StringComparison.Ordinal);
+        var adviceAt = game.IndexOf("        if (!advised && (viewer != 1 || !Plugin.KoDiceTarget.Value)) { ChoiceAdviceUi.Clear(); return; }", game.IndexOf("CardDiceUi.BindResolved", StringComparison.Ordinal), StringComparison.Ordinal);
         Check(adviceAt >= 0 && adviceAt < game.IndexOf("var input = new VisibleCombat(", StringComparison.Ordinal), "Advice OFF keeps public dice observation without recommendation art");
+        Contains(game, new[] { "var advised = Plugin.ActionAdvice.Value && Plugin.DefenseAdvice.Value;", "ChoiceAdviceUi.Show(defend, dodge, advice.Value, advised);" }, "Without Defend/Evade Advice the own choice is only followed for the KO view");
+        Contains(ReadSource(context, "src/ChoiceAdviceUi.cs"), new[] { "if (!drawn) return;", "_advised = drawn && advice.Recommendation == RecommendedAction.Dodge && advice.Evading != null;", "if ((index == 0 ? advice.Defending : advice.Evading) is not { } figure || index == 0 && locked) return;" }, "Own choice capsules only where the advice is on and the button works");
         var entryStart = game.IndexOf("        if (!Plugin.ActionAdvice.Value && !Plugin.KoDiceTarget.Value && !Plugin.FinalDamage.Value)", StringComparison.Ordinal); var entryEnd = game.IndexOf("        if (HomeAvailable) RuntimeObject.RequireClasses(\"ActionAdvice\"", StringComparison.Ordinal);
         Check(entryStart >= 0 && entryEnd > entryStart && entryEnd < game.IndexOf("FinalDamageUi.Update(", StringComparison.Ordinal), "Three independent combat settings guard only the all-OFF entry boundary");
         RunGeneralFixture(context, Path.Combine(stage, "combat-entry"), GeneralRemainingHp1.Replace("__ENTRY__", game[entryStart..entryEnd], StringComparison.Ordinal), "CombatSettingEntryProbe.Run()", pin);

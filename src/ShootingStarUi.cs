@@ -62,8 +62,8 @@ internal static class ShootingStarUi
         _root = NativeUi.Component(button, Star, Star);
         _root.Set("touchable", false);
         _root.Call("SetPivot", 0.5f, 0.5f, true);
-        _icon = UnknownEffectsRow.BuffIcon(_root, Star);
-        if (!UnknownEffectsRow.SetIcon(_icon, ShootingStar.Starlight, 0, 0)) { _iconMissing = true; Plugin.Diagnostics.State("shootingStar.icon", "missing"); Clear(); return; }
+        _icon = BuffIcons.Create(_root, Star);
+        if (!BuffIcons.Show(_icon, ShootingStar.Starlight, 0, 0)) { _iconMissing = true; Plugin.Diagnostics.State("shootingStar.icon", "missing"); Clear(); return; }
         var capsule = NativeUi.Component(_root, 120, 26);
         capsule.Set("touchable", false);
         capsule.Call("SetXY", 8f, Star - 8);

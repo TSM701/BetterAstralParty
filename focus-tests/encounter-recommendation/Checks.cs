@@ -41,8 +41,8 @@ public static class EncounterRecommendationCheck
             Check(result == EncounterAdvisor.Calculate(input), "deterministic snapshot");
             Check(result.SelfKoMin >= 0 && result.SelfKoMax <= 1 && result.SelfKoMin <= result.SelfKoMax
                 && result.EnemyKoMin >= 0 && result.EnemyKoMax <= 1 && result.EnemyKoMin <= result.EnemyKoMax, "public probability bounds preserved");
-            Check(result.Quick == "상대 KO " + CombatAdvisor.Probability(result.EnemyKoMax)
-                + "%\n내 KO " + CombatAdvisor.Probability(result.SelfKoMin) + "%", "existing favorable display unchanged");
+            Check(result.Quick == "상대 KO " + CombatAdvisor.WholePercent(result.EnemyKoMax)
+                + "\n내 KO " + CombatAdvisor.WholePercent(result.SelfKoMin), "existing favorable display unchanged");
             var oldChoices = pairs.Select(pair => Math.Abs(pair.Ko) > 1e-6 ? (bool?)(pair.Ko > 0)
                 : Math.Abs(pair.Damage) > 1e-6 ? pair.Damage > 0 : null).ToArray();
             formerlyAmbiguous |= oldChoices.Any(choice => !choice.HasValue) || oldChoices.Distinct().Count() > 1;
@@ -79,22 +79,31 @@ public static class EncounterRecommendationCheck
             where set.All(card => card.Attack == attack) && set.Sum(card => card.Cost) <= limit select set;
         static IEnumerable<int> Sums(CardBonus[] set) => set.Aggregate(new[] { 0 }.AsEnumerable(),
             (sums, card) => (from sum in sums from bonus in Enumerable.Range(card.Min, card.Max - card.Min + 1) select sum + bonus).ToArray());
+        static double Seen(double chance) => CombatAdvisor.WholePercent(chance) switch { "<1%" => .5, ">99%" => 99.5, var text => double.Parse(text[..^1]) };
         static (double Gain, double Enemy, double Self) Brute(EncounterInput input) {
             var hand = input.Cards!;
             var incoming = !input.Counter ? 0 : (from dodge in new[] { false, true } from set in Subsets(hand, false, input.CostLimit)
                 select Sums(set).Average(sum => CardAdvisor.BeforeRoll(input.Hp, input.EnemyAttack, input.Defense + sum, dodge, input.Modifiers).KnockoutChance)).Min();
-            return (from dodge in new[] { false, true } from set in Subsets(hand, true, input.CostLimit)
+            // Card Advice's rule (2026-12-23): the best chances as they are shown, then the cheapest set, then the one with fewer cards. Attack
+            // cards are left out where Card Advice would show them for damage: a KO chance below one in two that they raise by 5 points or less.
+            var sets = (from set in Subsets(hand, true, input.CostLimit)
                 let boost = set.Aggregate(default(FinalBoost), (total, card) => total.Plus(card.FinalPercent))
                 let defense = Math.Max(input.EnemyDefense - set.Sum(card => card.TargetDefense), Math.Min(input.EnemyDefense, 0))
-                let enemy = Sums(set).Average(sum => CardAdvisor.BeforeRoll(input.EnemyHp, input.Attack + sum, defense, dodge, input.EnemyModifiers, boost).KnockoutChance)
+                let enemy = new[] { false, true }.Max(dodge => Sums(set).Average(sum => CardAdvisor.BeforeRoll(input.EnemyHp, input.Attack + sum, defense, dodge, input.EnemyModifiers, boost).KnockoutChance))
                 let self = set.Any(card => card.PreventCounter) ? 0 : incoming * (1 - enemy)
-                select (enemy - self, enemy, self)).OrderByDescending(pair => Math.Round(pair.Item1, 9)).First();
+                let hurt = new[] { false, true }.Max(dodge => Sums(set).Average(sum => CardAdvisor.BeforeRoll(input.EnemyHp, input.Attack + sum, defense, dodge, input.EnemyModifiers, boost).ExpectedDamage))
+                select (Gain: enemy - self, Enemy: enemy, Self: self, Hurt: hurt, Cost: set.Sum(card => card.Cost), Count: set.Length)).ToArray();
+            var best = sets.OrderByDescending(set => Seen(set.Enemy) - Seen(set.Self)).ThenBy(set => set.Cost).ThenBy(set => set.Count).ThenByDescending(set => Math.Round(set.Gain, 9)).First();
+            var none = sets.Single(set => set.Count == 0);
+            var worst = sets.OrderByDescending(set => Math.Round(set.Hurt, MidpointRounding.AwayFromZero)).ThenBy(set => set.Cost).ThenBy(set => set.Count).ThenByDescending(set => Math.Round(set.Hurt, 9)).First();
+            var damage = none.Enemy < .5 && best.Gain - none.Gain <= .05 && best.Enemy < 1 - 1e-9 && (none.Self <= 1e-9 || best.Self > 1e-9) && worst.Hurt - none.Hurt >= 1;
+            return damage ? (none.Gain, none.Enemy, none.Self) : (best.Gain, best.Enemy, best.Self);
         }
         var hands = new[] {
             new[] { Atk(1, 3, 1) }, new[] { Def(1, 6, 2) }, new[] { Atk(1, 6, 2), Atk(1, 3, 1), Def(1, 3, 1) }, new[] { Atk(1, 3, 1), Def(1, 3, 1), Atk(1, 3, 1), Atk(1, 3, 1) },
             new[] { Atk(1, 6, 2) with { PreventCounter = true }, Atk(1, 10, 3) }, new[] { Atk(2, 4, 2) with { FinalPercent = 50 }, Atk(1, 3, 1) },
             new[] { Atk(3, 3, 2) with { TargetDefense = 3 }, Def(1, 6, 2), Def(1, 3, 1) } };
-        int improved = 0, flipped = 0;
+        int improved = 0, flipped = 0, spared = 0;
         foreach (var hand in hands)
         foreach (var limit in new[] { 0, 3, 4 })
         foreach (var (hp, atk, def, enemyHp, enemyAtk, enemyDef) in new[] { (6, 4, 1, 8, 5, 1), (3, 2, 0, 12, 6, 2), (10, 8, 3, 5, 2, 0), (1, 0, 0, 30, 20, 5), (7, 5, 2, 14, 9, 4) })
@@ -107,7 +116,7 @@ public static class EncounterRecommendationCheck
             Check(with with { Attack = null, WithCards = null } == without with { Attack = null }, "the bare chances stay as they were");
             Check(without.WithCards == null && without.Table == null, "no hand, no table");
             static string Shown(double enemy, double self) => CombatAdvisor.WholePercent(enemy) + "/" + CombatAdvisor.WholePercent(self);
-            Check((with.WithCards != null) == (brute.Gain > bareGain + 1e-6 && Shown(brute.Enemy, brute.Self) != Shown(without.EnemyKoMax, without.SelfKoMin)), "cards count exactly when they raise the KO gain and a shown figure");
+            Check((with.WithCards != null) == (brute.Gain > bareGain + 1e-6 && Shown(brute.Enemy, brute.Self) != Shown(without.EnemyKoMax, without.SelfKoMin)), $"cards count exactly when they raise the KO gain and a shown figure ({string.Join(" ", hand)}, limit {limit}, {hp}/{atk}/{def} against {enemyHp}/{enemyAtk}/{enemyDef}, {counter}): {brute}, {bareGain}, {with.WithCards}");
             Check((with.WithCards != null) == (with.Table != null), "counted cards and the table go together");
             if (with.WithCards is { } cards) {
                 improved++;
@@ -118,8 +127,15 @@ public static class EncounterRecommendationCheck
             }
             else Check(with.Attack == without.Attack, "cards that change no shown figure change nothing");
             if (limit == 0) Check(with.WithCards == null, "nothing affordable, nothing counted");
+            // 카드 아끼기: never better than the best cards, at most 15 points worse for the enemy's KO and in the counterattack, and both sets on show count as the best.
+            var saving = EncounterAdvisor.Calculate(input with { AttackAim = CardAim.Save, DefendAim = CardAim.Save })!.Value;
+            var attackOnly = EncounterAdvisor.Calculate(input with { AttackAim = CardAim.Save })!.Value;
+            if (with.WithCards is { } most && attackOnly.WithCards is { } fewer)
+            { spared += fewer == most ? 0 : 1; Check(fewer.EnemyKo - fewer.SelfKo <= most.EnemyKo - most.SelfKo + .01 && fewer.EnemyKo - fewer.SelfKo >= most.EnemyKo - most.SelfKo - .15 - 1e-9, "a saving set at the encounter"); }
+            if (attackOnly.WithCards is { } same && saving.WithCards is { } guarded) Check(guarded.SelfKo >= same.SelfKo - 1e-9 && guarded.SelfKo <= same.SelfKo + .15 + 1e-9 || guarded.EnemyKo != same.EnemyKo, "fewer cards in the counterattack");
+            Check(EncounterAdvisor.Calculate(input with { AttackAim = CardAim.Both, DefendAim = CardAim.Both }) == with, "both sets on show: the best one counts");
         }
-        Check(improved > 20 && flipped > 0, "improving and recommendation-changing hands exercised");
+        Check(improved > 20 && flipped > 0 && spared > 3, $"improving, recommendation-changing and card-saving hands exercised: {improved}, {flipped}, {spared}");
         var draft = new EncounterInput(9, 6, 4, 1, 8, 5, 1, true) { Cards = new[] { Atk(1, 6, 2), Atk(1, 3, 1), Def(1, 3, 1) }, CostLimit = 4 };
         Check(EncounterAdvisor.Calculate(draft)!.Value.Table!.SequenceEqual(new[] { "카드 없이", "카드 사용", "상대 KO", "3%", "62%", "내 KO", "27%", "4%" }), "the approved draft's figures");
         Check(EncounterAdvisor.Calculate(draft with { Modifiers = new() { ShushuShield = true }, Cards = new[] { Def(5, 5, 1) } })!.Value.WithCards == null, "a Shushu shield dodges, so DEF cards add nothing");
@@ -130,7 +146,7 @@ public static class EncounterRecommendationCheck
         // The production reader and table on the real encounter path.
         GameUi.Reset(); RuntimeObject.MissingAsset = false;
         var scene = Scene(draft);
-        var actor = scene.Fight.Get("attackerData")!;
+        var actor = scene.Fight.Get("_AttackerData")!;
         void Give(params (int Id, int Effect, int Cost, int[] Params)[] cards) => actor.Members["cardContainer"] = RuntimeObject.Node(("HandCards", RuntimeObject.List(cards.Select(card =>
             (object)RuntimeObject.Node(("CardId", RuntimeObject.Value(card.Id)), ("Cost", card.Cost), ("Config", RuntimeObject.Node(("Id", card.Id), ("EffectType", card.Effect), ("CardType", card.Effect),
                 ("Params", RuntimeObject.List(card.Params.Select(value => (object)RuntimeObject.Value(value)).ToArray())), ("BuffIds", RuntimeObject.List()), ("CardIds", RuntimeObject.List()))))).ToArray())));
@@ -192,12 +208,12 @@ public static class EncounterRecommendationCheck
                 case "disabled": scene.Attack.Members["touchable"] = false; break;
                 case "grayed": scene.Leave.Members["grayed"] = true; break;
                 case "hidden": scene.Attack.Members["internalVisible2"] = false; break;
-                case "enemy-player": scene.Fight.Get("defenderData")!.Members["characterType"] = 1; break;
+                case "enemy-player": scene.Fight.Get("_DefenderData")!.Members["characterType"] = 1; break;
                 case "hidden-hp": scene.Launch.Field("txt_HP")!.Members["onStage"] = false; break;
                 case "malformed-stat": scene.Launch.Field("txt_ATK")!.Members["text"] = RuntimeObject.Text("unknown"); break;
-                case "missing-property": scene.Fight.Get("attackerData")!.Members.Remove("Property"); break;
-                case "missing-counter": scene.Fight.Get("defenderData")!.Get("Property")!.Members.Remove("Counter"); break;
-                case "unsupported-effect": scene.Fight.Get("defenderData")!.Modifiers = null; break;
+                case "missing-property": scene.Fight.Get("_AttackerData")!.Members.Remove("Property"); break;
+                case "missing-counter": scene.Fight.Get("_DefenderData")!.Get("Property")!.Members.Remove("Counter"); break;
+                case "unsupported-effect": scene.Fight.Get("_DefenderData")!.Modifiers = null; break;
                 case "PvP": map = 0; break;
             }
             GameUi.RunEncounter(scene.Fight, scene.Ui, map);
@@ -227,8 +243,8 @@ public static class EncounterRecommendationCheck
                 ("player", RuntimeObject.Node(("Id", 7L))), ("cardContainer", RuntimeObject.Node(("HandCards", RuntimeObject.List()))));
             actor.Modifiers = modifiers; return actor;
         }
-        var fight = RuntimeObject.Node(("attackerData", Actor(input.Hp, input.Attack, input.Defense, false, input.Modifiers, 1)),
-            ("defenderData", Actor(input.EnemyHp, input.EnemyAttack, input.EnemyDefense, input.Counter, input.EnemyModifiers, 2)));
+        var fight = RuntimeObject.Node(("_AttackerData", Actor(input.Hp, input.Attack, input.Defense, false, input.Modifiers, 1)),
+            ("_DefenderData", Actor(input.EnemyHp, input.EnemyAttack, input.EnemyDefense, input.Counter, input.EnemyModifiers, 2)));
         return (fight, ui, launch, attack, leave);
     }
 }
@@ -283,11 +299,13 @@ internal sealed class RuntimeObject
 internal static class ModText { internal static string Text(string text) => text; }
 internal static class PublicCombatEffects {
     internal static HitModifiers? Read(RuntimeObject? actor, string key, RuntimeObject? source) => actor?.Modifiers;
+    internal static (int Attack, int Damage) OnAttack(RuntimeObject? attacker, RuntimeObject? target) => default;
 }
+internal static class CardUi { internal static CardAim Aim(bool attack) => CardAim.Best; }
 internal static class Plugin {
     internal sealed class Setting<T>(T value) { internal T Value = value; }
     internal static readonly Setting<float> UiScale = new(1);
-    internal static readonly Setting<bool> AdviceDetails = new(true), EncounterAdvice = new(true), ShootingStarShow = new(true);
+    internal static readonly Setting<bool> EncounterAdvice = new(true), ShootingStarShow = new(true);
     internal static readonly SilentLogger Logger = new();
     internal sealed class SilentLogger { internal void LogInfo(string value) { } internal void LogWarning(string value) { } }
     internal static readonly SilentDiagnostics Diagnostics = new();

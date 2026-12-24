@@ -210,6 +210,8 @@ namespace BetterAstralParty.Installation
                 var local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
                 if (string.IsNullOrEmpty(local) || backupRoot != WindowsPath.Absolute(Path.Combine(local, "BetterAstralParty", "Backups", "v5", UpdateTrust.Hash(Encoding.UTF8.GetBytes(game.Root.ToLowerInvariant())))))
                     throw Bad("RemovalBackupRootMismatch");
+                // Deleted by hand after Uninstall: the fence would refuse it as an unsafe path, which tells the user nothing.
+                if (!Directory.Exists(WindowsPath.ForIo(backupRoot))) throw Bad("RemovalBackupRequired");
                 using (var package = new WindowsFileFence(packageRoot))
                 using (var manifest = package.OpenLaunchImage("package-manifest.json"))
                 using (var backups = new WindowsFileFence(backupRoot))

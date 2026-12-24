@@ -11,13 +11,12 @@ public sealed class Plugin : BasePlugin
 {
     public const string Guid = "kr.betterastralparty.mod";
     public const string Name = "BetterAstralParty";
-    public const string Version = "2026.12.6-dev.10";
+    public const string Version = "2026.12.7-dev.19";
     public const int InstallBundleProtocol = 1;
     public const string UpdateProtocol = "5";
     public const string SettingsSchema = "1";
 
     internal static ConfigEntry<bool> ActionAdvice { get; private set; } = null!;
-    internal static ConfigEntry<bool> AdviceDetails { get; private set; } = null!;
     internal static ConfigEntry<bool> KoDiceTarget { get; private set; } = null!;
     internal static ConfigEntry<bool> UseRealNames { get; private set; } = null!;
     internal static ConfigEntry<bool> PingDetails { get; private set; } = null!;
@@ -55,6 +54,8 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<bool> EncounterAdvice { get; private set; } = null!;
     internal static ConfigEntry<bool> DefenseAdvice { get; private set; } = null!;
     internal static ConfigEntry<bool> CardAdvice { get; private set; } = null!;
+    internal static ConfigEntry<string> CardAdviceAttack { get; private set; } = null!; // CardAim's names.
+    internal static ConfigEntry<string> CardAdviceDefend { get; private set; } = null!;
     internal static ConfigEntry<bool> ShootingStarShow { get; private set; } = null!;
     internal static ConfigEntry<bool> KoCardHover { get; private set; } = null!;
     internal static ConfigEntry<bool> KoSpectator { get; private set; } = null!;
@@ -83,6 +84,7 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<bool> AutomaticChecks { get; private set; } = null!;
     internal static ConfigEntry<bool> FinalDamage { get; private set; } = null!;
     internal static ConfigEntry<bool> AirbagShow { get; private set; } = null!;
+    internal static ConfigEntry<bool> AirbagStand { get; private set; } = null!;
     internal static ConfigEntry<bool> PlayerIndicators { get; private set; } = null!;
     internal static ConfigEntry<string> WalkDirection { get; private set; } = null!;
     internal static ConfigEntry<bool> FieldZoom { get; private set; } = null!;
@@ -97,17 +99,23 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<float> ZoomOutLimit { get; private set; } = null!;
     internal static ConfigEntry<float> FreeCameraSpeed { get; private set; } = null!;
     internal static BepInEx.Configuration.ConfigFile Settings { get; private set; } = null!;
+    internal static SettingsFile SettingsFile { get; private set; } = null!;
 
     // Every setting back to its first-install value. A few defaults were derived at bind time from older
     // settings for upgrades; recompute those from the reset values, as a fresh installation would.
     internal static void ResetAllSettings()
     {
-        foreach (var entry in Settings.Values) entry.BoxedValue = entry.DefaultValue;
-        FinalDamage.Value = ActionAdvice.Value;
-        KoDiceTarget.Value = ActionAdvice.Value && AdviceDetails.Value;
-        ShushuShield.Value = BattleStatus.Value;
-        ShushuDefendLock.Value = ShushuShield.Value;
-        IndicatorDisplay.Value = IndicatorHide.Value ? "HideFar" : "Native";
+        SettingsFile.Hold();
+        try
+        {
+            foreach (var entry in Settings.Values) entry.BoxedValue = entry.DefaultValue;
+            FinalDamage.Value = ActionAdvice.Value;
+            KoDiceTarget.Value = ActionAdvice.Value;
+            ShushuShield.Value = BattleStatus.Value;
+            ShushuDefendLock.Value = ShushuShield.Value;
+            IndicatorDisplay.Value = IndicatorHide.Value ? "HideFar" : "Native";
+        }
+        finally { SettingsFile.Release(); }
     }
     internal static ConfigEntry<bool> MatchFocus { get; private set; } = null!;
     internal static ConfigEntry<string> InputAttention { get; private set; } = null!;
@@ -204,6 +212,7 @@ public sealed class Plugin : BasePlugin
         StartupGuard.Stage("BootstrapGate");
         LoadStage(DiagnosticPhase.Configuration);
         Settings = Config;
+        SettingsFile = new SettingsFile(Config, ex => Log.LogWarning("[설정] 저장 실패, 저장될 때까지 다시 시도함 / Settings not saved, trying again: " + ex.GetType().Name));
         try
         {
             // Only a missing or blank game-side file is restored, so existing settings are never overwritten.
@@ -214,22 +223,21 @@ public sealed class Plugin : BasePlugin
             }
         }
         catch (Exception ex) { Log.LogWarning("[설정 보관] 복원 실패: " + ex.GetType().Name); }
-        ActionAdvice = Config.Bind("일반", "활성화", true, "[설정 창: 행동 추천 / Settings: Action Advice] PvE 공격·놓아주기, 방어·회피와 카드 사용을 추천합니다. / PvE advice for attacking, letting go, defending, dodging and playing cards.");
-        FinalDamage = Config.Bind("화면", "최종 피해 표시", ActionAdvice.Value, "[설정 창: 최종 피해 / Settings: Final Damage] 전투의 최종 수치로 계산한 피해를 표시합니다. / Shows damage calculated from final combat values.");
-        AdviceDetails = Config.Bind("전투 추천", "상세 확률 표시", true, "[설정 창: 추천 상세 수치 / Settings: Advice Details] 추천 호버에 피해·전투불능 확률을 표시합니다. / Shows damage and KO chances when hovering over advice.");
+        ActionAdvice = Config.Bind("일반", "활성화", true, "[설정 창: 행동 추천 / Settings: Action Advice] PvE 공격·놓아주기, 방어·회피와 카드 조합을 추천합니다. / Recommends Attack or Let Go, Defend or Evade, and card combinations in PvE.");
+        FinalDamage = Config.Bind("화면", "최종 피해 표시", ActionAdvice.Value, "[설정 창: 최종 피해 / Settings: Final Damage] 양쪽 선택이 끝나면 서버가 정한 피해를 보여줍니다. / Shows the final damage from the server once both sides have chosen.");
         // Preserve the previously effective indicator state on the first upgrade only.
-        KoDiceTarget = Config.Bind("화면", "KO 최소 조건 표시", ActionAdvice.Value && AdviceDetails.Value,
-            "[설정 창: KO 주사위 조건 / Settings: KO Dice Target] KO·생존에 필요한 주사위 조건을 표시합니다. / Shows the dice needed to KO or survive.");
-        UseRealNames = Config.Bind("화면", "캐릭터 본명 표시", true, "[설정 창: 이름 표기 / Settings: Name Style] 캐릭터를 본명으로 표시합니다. OFF는 이명입니다. / Shows characters' real names; OFF shows titles.");
+        KoDiceTarget = Config.Bind("화면", "KO 최소 조건 표시", ActionAdvice.Value,
+            "[설정 창: KO 주사위 조건 / Settings: KO Dice Target] KO·생존에 필요한 주사위 눈을 밝게 보여줍니다. / Lights up the dice faces needed to KO or survive.");
+        UseRealNames = Config.Bind("화면", "캐릭터 본명 표시", true, "[설정 창: 이름 표기 / Settings: Name Style] 캐릭터를 본명으로 표시합니다. OFF는 이명입니다. / Shows characters by name; OFF shows them by title.");
         PingDetails = Config.Bind("화면", "카드 확대 팝업", true, "[설정 창: 핑 상세 보기 / Settings: Ping Details] 카드·칩 핑을 클릭하면 이미지와 설명을 엽니다. / Click a card or chip ping to open its image and details.");
-        GroupHand = Config.Bind("화면", "손패 기능별 정렬", false, "[설정 창: 손패 묶기 / Settings: Group Hand] 필드 손패를 기능별로 모읍니다. OFF는 기본 배치입니다. / Groups field cards by function; OFF uses the native layout.");
-        BattleStatus = Config.Bind("화면", "전투 공개 상태", true, "[설정 창: 전투 상태 / Settings: Combat Status] PvE HP 아래 공개 손패 장수·효과와 플레이어·몬스터의 반격 가능 여부를 표시합니다. / Public hand counts, effects and player/monster counter indicators in PvE.");
-        ShushuShield = Config.Bind("화면", "슈슈 쉴드 표시", BattleStatus.Value, "[설정 창: 슈슈 쉴드 효과 / Settings: Shiyu-Shiyu Shield Effect] 전투 중 캐릭터에 슈슈 쉴드 효과를 표시합니다. / Shows Shiyu-Shiyu Shield effects on combat characters.");
-        ShushuDefendLock = Config.Bind("화면", "슈슈 쉴드 방어 제한", ShushuShield.Value, "[설정 창: 슈슈 쉴드 방어 잠금 / Settings: Shiyu-Shiyu Shield Defend Lock] 쉴드가 있는 내가 방어자이면 방어 버튼·방어 카드를 잠급니다. / Locks Defend and defense cards when you are the shielded defender.");
-        AutoThanks = Config.Bind("편의", "자동 감사합니다", true, "[설정 창: 감사합니다 자동 전송 / Settings: Auto Thanks] 게임 기본 감사합니다 추천을 추천마다 한 번 전송합니다. / Confirm each native Thanks recommendation at most once.");
-        CustomFrameOn = Config.Bind("화면", "사용자 정의 프레임 사용", false, "[게임 설정: 화면 설정 > 주사율 > 사용자 정의 / Game settings: Display > Refresh Rate > Custom] V-Sync가 꺼져 있을 때 게임 프레임을 아래 수로 제한합니다. 게임이 저장하는 선택은 바꾸지 않습니다. / While V-Sync is off, limits the game's frame rate to the number below; the game's own saved choice stays.");
+        GroupHand = Config.Bind("화면", "손패 기능별 정렬", false, "[설정 창: 손패 묶기 / Settings: Group Hand] 필드 손패를 기능별로 모읍니다. OFF는 기본 배치입니다. / Groups field cards by function; OFF uses the game's default layout.");
+        BattleStatus = Config.Bind("화면", "전투 공개 상태", true, "[설정 창: 전투 상태 / Settings: Battle Status] PvE HP 아래 공개 손패 장수·효과와 플레이어·몬스터의 반격 가능 여부를 표시합니다. / Shows public hand counts and effects below HP in PvE, and whether players and monsters can counterattack.");
+        ShushuShield = Config.Bind("화면", "슈슈 쉴드 표시", BattleStatus.Value, "[설정 창: 슈슈 쉴드 효과 / Settings: Shiyu-Shiyu Shield Effect] 전투 중 캐릭터에 슈슈 쉴드 효과를 표시합니다. / Shows Shiyu-Shiyu Shield effects on characters in battle.");
+        ShushuDefendLock = Config.Bind("화면", "슈슈 쉴드 방어 제한", ShushuShield.Value, "[설정 창: 슈슈 쉴드 방어 잠금 / Settings: Shiyu-Shiyu Shield Defend Lock] 쉴드가 있는 내가 방어자이면 방어 버튼·방어 카드를 잠급니다. / Locks Defend and defense cards when you are the defender and have a shield.");
+        AutoThanks = Config.Bind("편의", "자동 감사합니다", true, "[설정 창: 감사합니다 자동 전송 / Settings: Auto Thanks] 게임 기본 감사합니다 추천을 추천마다 한 번 전송합니다. / Sends the game's Thanks suggestion once each time it appears.");
+        CustomFrameOn = Config.Bind("화면", "사용자 정의 프레임 사용", false, "[게임 설정: 화면 설정 > 주사율 > 사용자 정의 / Game settings: Display > Refresh Rate > Custom] V-Sync가 꺼져 있을 때 게임 프레임을 아래 수로 제한합니다. 게임이 저장하는 선택은 바꾸지 않습니다. / While V-Sync is off, limits the game's frame rate to the number below without changing the choice the game saves.");
         CustomFrame = Config.Bind("화면", "사용자 정의 프레임", 240, new ConfigDescription("사용자 정의 프레임 수(30~999)입니다. / The custom frame rate (30-999).", new AcceptableValueRange<int>(CustomFrameRatePlan.Min, CustomFrameRatePlan.Max)));
-        AutoThanksDelay = Config.Bind("편의", "자동 감사합니다 무작위 지연", true, "[설정 창: 감사합니다 자동 전송 > 무작위 지연 / Settings: Auto Thanks > Random Delay] 자동 전송을 지연 범위 안에서 무작위로 늦춥니다. / Delays each automatic send by a random time inside the Delay Range.");
+        AutoThanksDelay = Config.Bind("편의", "자동 감사합니다 무작위 지연", true, "[설정 창: 감사합니다 자동 전송 > 무작위 지연 / Settings: Auto Thanks > Random Delay] 자동 전송을 지연 범위 안에서 무작위로 늦춥니다. / Delays each automatic send by a random time within the Delay Range.");
         // The Delay Range (user-chosen 2026-12-13, draft 다 with the paper plane in artifacts/cc/thanks-range-drafts): seconds from
         // the frame the recommendation is first seen, 0-4.8 in 0.1 steps; AutoThanksUi.Range clamps and orders what it reads.
         AutoThanksMinDelay = Config.Bind("편의", "자동 감사합니다 최소 지연", 0.8f, new ConfigDescription(
@@ -239,69 +247,73 @@ public sealed class Plugin : BasePlugin
             "[설정 창: 무작위 지연 > 지연 범위 / Settings: Random Delay > Delay Range] 감사 핑이 뜬 뒤 자동 전송까지 기다리는 가장 긴 시간(초)입니다. 감사 핑은 5초 뒤 사라집니다. / The longest wait in seconds from the Thanks ping to the automatic send; the ping disappears after 5 seconds.",
             new AcceptableValueRange<float>(0f, 4.8f)));
         SendAllLikes = Config.Bind("편의", "좋아요 일괄 전송", true, "[설정 창: 좋아요 일괄 전송 / Settings: Send All Likes] 게임 결과 화면의 확인 버튼 위 버튼을 누르면 다른 플레이어 모두에게 좋아요를 보냅니다. / A button above Confirm on the results screen sends likes to every other player when pressed.");
-        ReceivedLikes = Config.Bind("편의", "받은 좋아요 표시", true, "[설정 창: 받은 좋아요 표시 / Settings: Received Likes] 게임 결과 화면 카드마다 받은 좋아요를 보낸 사람의 캐릭터 아이콘으로 표시합니다. / Shows each results card's received likes as their senders' character icons.");
-        PickBuyAll = Config.Bind("편의", "스타 코인 상점 일괄 구매", true, "[설정 창: 골라서 일괄 구매 / Settings: Pick & Buy All] 스타 코인 상점 오른쪽 아래에 무료 일괄 수령과 골라서 구매 버튼을 둡니다. 골라서 구매는 상품 목록에서 고른 상품을 한 번에 사고, 무료 일괄 수령은 무료 상품을 바로 받습니다. / Adds Claim All Free and Pick & Buy at the Star Coin Shop's lower right: Pick & Buy buys the goods ticked in its list at once, Claim All Free takes the free goods.");
-        PickBuyAllPresets = Config.Bind("편의", "골라서 구매 기억", "", "[내부 / Internal] 골라서 구매 카드에서 켜 둔 프리셋(1 무료, 2 배지, 3 50% 이상 할인, 4 전부)입니다. 다음 카드는 이 프리셋의 상품을 미리 체크합니다. 그날 상품이 없는 프리셋은 그대로 둡니다. 비어 있으면 아무것도 체크하지 않습니다. 모든 설정 초기화 때 비워집니다. / The presets (1 Free, 2 Badges, 3 50%+ Off, 4 All) turned on in the Pick & Buy card; the next card ticks their goods. A preset with no goods that day keeps its value. Empty ticks nothing. Reset All Settings clears it.");
+        ReceivedLikes = Config.Bind("편의", "받은 좋아요 표시", true, "[설정 창: 받은 좋아요 표시 / Settings: Received Likes] 게임 결과 화면 카드마다 받은 좋아요를 보낸 사람의 캐릭터 아이콘으로 표시합니다. / Shows received likes on each results card as the senders' character icons.");
+        PickBuyAll = Config.Bind("편의", "스타 코인 상점 일괄 구매", true, "[설정 창: 골라서 일괄 구매 / Settings: Pick & Buy All] 스타 코인 상점 오른쪽 아래에 무료 일괄 수령과 골라서 구매 버튼을 둡니다. 골라서 구매는 상품 목록에서 고른 상품을 한 번에 사고, 무료 일괄 수령은 무료 상품을 바로 받습니다. / Adds Claim All Free and Pick & Buy at the bottom right of the Star Coin Store. Pick & Buy buys every item you select at once, and Claim All Free collects the free ones.");
+        PickBuyAllPresets = Config.Bind("편의", "골라서 구매 기억", "", "[내부 / Internal] 골라서 구매 카드에서 켜 둔 프리셋(1 무료, 2 배지, 3 50% 이상 할인, 4 전부)입니다. 다음 카드는 이 프리셋의 상품을 미리 체크합니다. 그날 상품이 없는 프리셋은 그대로 둡니다. 비어 있으면 아무것도 체크하지 않습니다. 모든 설정 초기화 때 비워집니다. / The presets (1 Free, 2 Badges, 3 50%+ Off, 4 All) turned on in the Pick & Buy window; their items are already selected the next time it opens. A preset with no items that day stays on. If empty, nothing is selected. Reset All Settings clears it.");
         RoomCopy = Config.Bind("편의", "방 ID·비밀번호 복사", true, "[설정 창: 방 ID·비밀번호 복사 / Settings: Copy Room ID & Password] 방 대기 화면의 방 ID와 비밀번호 옆에 복사 버튼을 둡니다. / Puts copy buttons next to the room ID and the password on the room screen.");
-        RememberRoom = Config.Bind("편의", "방 설정 기억", true, "[설정 창: 방 설정 기억 / Settings: Remember Room Settings] 방을 만들 때 고른 비밀번호, 맵, 생각 시간, 난이도, 방 태그를 기억해 다음 실행 때 채웁니다. / Remembers the password, map, time, difficulty and room tag chosen for a room and fills them in on the next start.");
-        RememberedRoom = Config.Bind("편의", "기억한 방 설정", "", "[내부 / Internal] 방 설정 기억이 저장한 마지막 방 설정(맵, 생각 시간, 게임 속도, 방 태그, 강화, 난이도, 비밀번호)입니다. 비어 있으면 게임 기본값입니다. 모든 설정 초기화 때 비워집니다. / The last room settings Remember Room Settings saved (map, time, game speed, room tag, upgrade, difficulty, password); empty is the game's defaults. Reset All Settings clears it.");
-        PrepSkillInfo = Config.Bind("화면", "캐릭터 준비 설명", true, "[설정 창: 준비 화면 스킬 설명 / Settings: Skill Info in Preparation] 준비 화면의 초상화 호버에 공개 스킬·잠재력 설명을 표시합니다. / Public character skill and potential descriptions on preparation portraits.");
-        PlayerTab = Config.Bind("화면", "플레이어 목록 탭", true, "[설정 창: 플레이어 목록 탭 / Settings: Player List Tab] 필드 플레이어 목록 바 아래 탭에 손패 장수·역할·스킬 쿨타임을 표시합니다. / Shows hand counts, roles and skill cooldowns in a tab under the field player list bars.");
+        RememberRoom = Config.Bind("편의", "방 설정 기억", true, "[설정 창: 방 설정 기억 / Settings: Remember Room Settings] 방을 만들 때 고른 비밀번호, 맵, 생각 시간, 난이도, 방 태그를 기억해 다음 실행 때 채웁니다. / Remembers the password, map, time limit, difficulty and room tag of your last room and fills them in on the next launch.");
+        RememberedRoom = Config.Bind("편의", "기억한 방 설정", "", "[내부 / Internal] 방 설정 기억이 저장한 마지막 방 설정(맵, 생각 시간, 게임 속도, 방 태그, 강화, 난이도, 비밀번호)입니다. 비어 있으면 게임 기본값입니다. 모든 설정 초기화 때 비워집니다. / The last room settings Remember Room Settings saved (map, time limit, game speed, room tag, upgrade, difficulty, password). If empty, the game's defaults are used. Reset All Settings clears it.");
+        PrepSkillInfo = Config.Bind("화면", "캐릭터 준비 설명", true, "[설정 창: 준비 화면 스킬 설명 / Settings: Prep Screen Skill Info] 준비 화면의 초상화 호버에 공개 스킬·잠재 능력 설명을 표시합니다. / Hover a portrait on the preparation screen to see public skill and Potential descriptions.");
+        PlayerTab = Config.Bind("화면", "플레이어 목록 탭", true, "[설정 창: 플레이어 목록 탭 / Settings: Player List Tab] 필드 플레이어 목록 바 아래 탭에 손패 장수·역할·스킬 쿨타임을 표시합니다. / Shows hand count, role and skill cooldown in a tab under each player's bar in the field player list.");
         PlayerTabHand = Config.Bind("화면", "플레이어 목록 탭 손패 장수", true, "[설정 창: 플레이어 목록 탭 > 손패 장수 / Settings: Player List Tab > Hand Count] 플레이어마다 공개 손패 장수를 표시합니다. / Shows each player's public hand count.");
-        PlayerTabRole = Config.Bind("화면", "플레이어 목록 탭 역할", true, "[설정 창: 플레이어 목록 탭 > 역할 / Settings: Player List Tab > Role] 게임 내부 분류로 캐릭터 역할을 표시합니다. / Shows the character's internal role classification.");
-        PlayerTabSkill = Config.Bind("화면", "플레이어 목록 탭 스킬 쿨타임", true, "[설정 창: 플레이어 목록 탭 > 스킬 쿨타임 / Settings: Player List Tab > Skill Cooldown] 액티브 스킬의 남은 턴/전체 턴을 표시합니다. / Shows each active skill's turns left/total.");
-        BotMarker = Config.Bind("화면", "BOT 표시", true, "[설정 창: BOT 표시 / Settings: BOT Marker] 연결이 끊긴 플레이어의 바에 BOT과 연결 끊김 아이콘을 표시합니다. / Shows BOT and a connection-lost icon on the bar of a player who lost the connection.");
-        CharacterRoles = Config.Bind("화면", "캐릭터 역할 표시", true, "[설정 창: 역할 표시 / Settings: Role Labels] 게임 내부 분류로 캐릭터 역할을 표시합니다. / Shows characters' internal role classifications.");
+        PlayerTabRole = Config.Bind("화면", "플레이어 목록 탭 역할", true, "[설정 창: 플레이어 목록 탭 > 역할 / Settings: Player List Tab > Role] 게임 내부 분류로 캐릭터 역할을 표시합니다. / Shows character roles from the game's own classification.");
+        PlayerTabSkill = Config.Bind("화면", "플레이어 목록 탭 스킬 쿨타임", true, "[설정 창: 플레이어 목록 탭 > 스킬 쿨타임 / Settings: Player List Tab > Skill Cooldown] 액티브 스킬의 남은 턴/전체 턴을 표시합니다. / Shows each active skill's cooldown as turns left/total.");
+        BotMarker = Config.Bind("화면", "BOT 표시", true, "[설정 창: BOT 표시 / Settings: BOT Marker] 연결이 끊긴 플레이어의 바에 BOT과 연결 끊김 아이콘을 표시합니다. / Marks a disconnected player's bar with BOT and a disconnect icon.");
+        CharacterRoles = Config.Bind("화면", "캐릭터 역할 표시", true, "[설정 창: 역할 표시 / Settings: Role Labels] 게임 내부 분류로 캐릭터 역할을 표시합니다. / Shows character roles from the game's own classification.");
         IndicatorFade = Config.Bind("화면", "줌 아웃 인디케이터 반투명", true, "[설정 창: 줌 아웃 시 불투명도 / Settings: Opacity When Zoomed Out] 필드 줌 아웃 시 플레이어·몬스터 인디케이터의 불투명도를 낮춥니다. / Lowers field player/monster indicator opacity when zoomed out.");
         // Hide When Far became a choice of Indicator Display (2026-11-20); its key stays only to carry the old choice over.
         IndicatorHide = Config.Bind("화면", "원거리 인디케이터 숨김", true, "[이전 설정: 멀면 숨기기 / Old setting: Hide When Far] 인디케이터 표시 방식이 처음 생길 때 그 값을 정합니다. ON은 멀면 숨기기, OFF는 기본입니다. / Sets Indicator Display once when it first appears: ON becomes Hide When Far, OFF Default.");
         IndicatorDisplay = Config.Bind("화면", "인디케이터 표시 방식", IndicatorHide.Value ? "HideFar" : "Native",
-            "[설정 창: 인디케이터 표시 방식 / Settings: Indicator Display] 필드 인디케이터를 보여주는 방식입니다. Native: 기본, HideFar: 멀면 숨기기. / How field indicators show. Native (Default) or HideFar (Hide When Far).");
+            "[설정 창: 인디케이터 표시 방식 / Settings: Indicator Display] 필드 인디케이터를 보여주는 방식입니다. Native: 기본, HideFar: 멀면 숨기기. / How player and monster indicators appear on the field. Native (Default) or HideFar (Hide When Far).");
         IndicatorDisplay.Value = MenuLayout.IndicatorDisplayMode(IndicatorDisplay.Value);
-        IndicatorDetails = Config.Bind("화면", "인디케이터 상세 정보 항상 표시", true, "[설정 창: 인디케이터 상세 정보 항상 표시 / Settings: Always Show Indicator Details] 몬스터·플레이어 인디케이터에 공격력·방어력을 항상 표시합니다. OFF는 필드를 길게 누를 때만 표시합니다. / Monster and player indicators always show ATK and DEF; OFF shows them only while the field is held down.");
-        DicePin = Config.Bind("화면", "주사위 화면 고정", true, "[설정 창: 주사위 화면 고정 / Settings: Pin Dice to Screen] 줌·자유 시점에서도 굴린 주사위를 기본 시점과 같은 화면 위치·크기로 보여줍니다. OFF는 게임 기본처럼 필드 위에 둡니다. / Keeps thrown dice at the default view's screen position and size while zoomed or in free view; OFF leaves them on the field as in the base game.");
-        EncounterAdvice = Config.Bind("전투 추천", "인카운트 추천", true, "[설정 창: 인카운트 추천 / Settings: Encounter Advice] 조우 화면에서 손패 카드까지 계산해 공격·놓아주기를 추천합니다. / Recommends Attack or Let Go on the encounter screen, counting the cards in your hand.");
-        DefenseAdvice = Config.Bind("전투 추천", "방어·회피 추천", true, "[설정 창: 방어·회피 추천 / Settings: Defend/Dodge Advice] 방어를 추천하고, 회피로 살 확률이 더 높을 때는 회피를 추천합니다. / Recommends Defend, or Dodge when Dodge survives more often.");
-        CardAdvice = Config.Bind("전투 추천", "카드 추천", true, "[설정 창: 카드 추천 / Settings: Card Advice] 쓸 만한 카드 위에 효과를 표시합니다. / Marks useful cards with their effect.");
-        ShootingStarShow = Config.Bind("전투 추천", "슈팅 스타 표시", true, "[설정 창: 슈팅 스타 표시 / Settings: Shooting Star] 놓아줄 때 몬스터에게 주는 피해와 얻는 스타라이트를 보여줍니다. / Shows the damage dealt to the monster and the Starlight gained when you let it go.");
-        KoCardHover = Config.Bind("화면", "KO 카드 호버 조건", true, "[설정 창: 카드 호버 조건 / Settings: Card Hover Target] 카드에 마우스를 올리면 카드 사용 후 조건으로 보여줍니다. / Hovering a card shows the target after using it.");
-        KoSpectator = Config.Bind("화면", "KO 관전 전투 표시", true, "[설정 창: 관전 전투 표시 / Settings: Spectated Battles] 다른 사람 전투에서도 조건을 보여줍니다. / Also shows the target in fights you watch.");
-        KoBestCase = Config.Bind("화면", "KO 최선 표시", false, "[설정 창: 표시할 조건 / Settings: Shown Target] ON은 항상 최선 조건, OFF는 확정 조건을 먼저 보여줍니다. / ON always shows the best-case target; OFF shows the guaranteed one first.");
+        IndicatorDetails = Config.Bind("화면", "인디케이터 상세 정보 항상 표시", true, "[설정 창: 인디케이터 상세 정보 항상 표시 / Settings: Always Show Indicator Details] 몬스터·플레이어 인디케이터에 공격력·방어력을 항상 표시합니다. OFF는 필드를 길게 누를 때만 표시합니다. / Monster and player indicators always show ATK and DEF; OFF shows them only while you press and hold the field.");
+        DicePin = Config.Bind("화면", "주사위 화면 고정", true, "[설정 창: 주사위 화면 고정 / Settings: Pin Dice to Screen] 줌·자유 시점에서도 굴린 주사위를 기본 시점과 같은 화면 위치·크기로 보여줍니다. OFF는 게임 기본처럼 필드 위에 둡니다. / Keeps rolled dice at the default view's position and size while zoomed or in Free Camera; OFF leaves them on the field as in the base game.");
+        EncounterAdvice = Config.Bind("전투 추천", "인카운트 추천", true, "[설정 창: 인카운트 추천 / Settings: Encounter Advice] 인카운트 화면에서 손패 카드까지 계산해 공격·놓아주기를 추천합니다. / Recommends Attack or Let Go on the encounter screen, taking the cards in your hand into account.");
+        DefenseAdvice = Config.Bind("전투 추천", "방어·회피 추천", true, "[설정 창: 방어·회피 추천 / Settings: Defend/Evade Advice] 방어를 추천하고, 회피로 살 확률이 더 높을 때는 회피를 추천합니다. / Recommends Defend, or Evade when evading gives a better chance to survive.");
+        CardAdvice = Config.Bind("전투 추천", "카드 추천", true, "[설정 창: 카드 추천 / Settings: Card Advice] 낼 카드 조합을 추천하고 KO 확률·피해 변화를 보여줍니다. / Recommends which cards to play and shows how they change the KO chance or damage.");
+        CardAdviceAttack = Config.Bind("전투 추천", "카드 추천 공격 기준", "Save", "[설정 창: 카드 추천 > 공격할 때 / Settings: Card Advice > When Attacking] 공격할 때 카드를 추천하는 방식입니다. Best: 확률 우선, Save: 카드 아끼기, Both: 둘 다 표시. / How cards are recommended when you attack: Best (Best Chance), Save (Save Cards) or Both (Show Both).");
+        CardAdviceDefend = Config.Bind("전투 추천", "카드 추천 방어 기준", "Save", "[설정 창: 카드 추천 > 방어할 때 / Settings: Card Advice > When Defending] 방어할 때 카드를 추천하는 방식입니다. Best: 확률 우선, Save: 카드 아끼기, Both: 둘 다 표시. / How cards are recommended when you defend: Best (Best Chance), Save (Save Cards) or Both (Show Both).");
+        foreach (var aim in new[] { CardAdviceAttack, CardAdviceDefend }) aim.Value = CardPlanner.Aim(aim.Value).ToString();
+        ShootingStarShow = Config.Bind("전투 추천", "슈팅 스타 표시", true, "[설정 창: 슈팅 스타 표시 / Settings: Shooting Star] 놓아줄 때 몬스터에게 주는 피해와 얻는 스타라이트를 보여줍니다. / Shows the damage dealt to the monster and the Starlight gained if you let it go.");
+        KoCardHover = Config.Bind("화면", "KO 카드 호버 조건", true, "[설정 창: 카드 호버 조건 / Settings: Preview on Card Hover] 카드에 마우스를 올리면 카드 사용 후 조건으로 보여줍니다. / Hover a card to see the target as if you had played it.");
+        KoSpectator = Config.Bind("화면", "KO 관전 전투 표시", true, "[설정 창: 관전 전투 표시 / Settings: Spectated Battles] 다른 사람 전투에서도 조건을 보여줍니다. / Also shows the target in battles you spectate.");
+        KoBestCase = Config.Bind("화면", "KO 최선 표시", false, "[설정 창: 표시할 조건 / Settings: Target to Show] ON은 항상 최선 조건, OFF는 확정 조건을 먼저 보여줍니다. / ON always shows the best-case target; OFF shows the guaranteed one first.");
         StatusHand = Config.Bind("화면", "전투 상태 손패 장수", true, "[설정 창: 손패 장수 / Settings: Hand Count] 양쪽의 공개 손패 장수를 보여줍니다. / Shows the public hand counts of both sides.");
         StatusEffects = Config.Bind("화면", "전투 상태 공개 효과", true, "[설정 창: 공개 효과 아이콘 / Settings: Effect Icons] 양쪽의 공개 효과를 아이콘으로 보여줍니다. 아이콘에 마우스를 올리면 설명이 나옵니다. / Shows the public effects of both sides as icons. Hover an icon for its description.");
-        CounterIcons = Config.Bind("화면", "반격 아이콘", true, "[설정 창: 반격 아이콘 / Settings: Counter Icons] 인카운트·전투에서 반격 가능 여부를 아이콘으로 보여줍니다. / Shows whether a counterattack is possible in encounters and combat.");
-        ShushuMaster = Config.Bind("화면", "슈슈 쉴드 전체", true, "[설정 창: 슈슈 쉴드 / Settings: Shiyu-Shiyu Shield] 슈슈 쉴드 효과와 방어 잠금을 사용합니다. / Uses the Shiyu-Shiyu Shield effect and Defend Lock.");
-        UnknownHelpSeen = Config.Bind("화면", "미반영 효과 도움말 확인함", false, "[내부 / Internal] 미반영 효과 도움말을 한 번 저절로 보여 줬는지 기록합니다. 모든 설정 초기화 때 처음 상태로 돌아갑니다. / Records that the uncounted-effects help has opened once by itself; Reset All Settings clears it.");
-        HomeMenuPosition = Config.Bind("화면", "모드 설정 버튼 위치", "", "[내부 / Internal] 홈 화면 배경 조정 모드에서 옮긴 모드 설정 버튼의 자리(기본 자리에서 떨어진 거리, 홈 화면 단위 x,y)입니다. 비어 있으면 기본 자리입니다. 모든 설정 초기화 때 기본 자리로 돌아갑니다. / Where the home Mod Settings button was moved in the background-adjust mode, as its x,y offset from the default place in home units; empty is the default place. Reset All Settings clears it.");
-        CounterSound = Config.Bind("화면", "반격 표시 소리", true, "[설정 창: 반격 아이콘 > 소리 / Settings: Counter Icons > Sound] 인카운트·전투 반격 아이콘에 알림음을 재생합니다. / Plays sounds for encounter and combat counter icons.");
-        CounterAnimation = Config.Bind("화면", "반격 표시 애니메이션", true, "[설정 창: 반격 아이콘 > 애니메이션 / Settings: Counter Icons > Animation] 반격 아이콘을 애니메이션으로 표시합니다. OFF는 정적인 아이콘입니다. / Animates counter icons; OFF shows static icons.");
+        CounterIcons = Config.Bind("화면", "반격 아이콘", true, "[설정 창: 반격 아이콘 / Settings: Counterattack Icons] 인카운트·전투에서 반격 가능 여부를 아이콘으로 보여줍니다. / Shows whether a counterattack is possible in encounters and battles.");
+        ShushuMaster = Config.Bind("화면", "슈슈 쉴드 전체", true, "[설정 창: 슈슈 쉴드 / Settings: Shiyu-Shiyu Shield] 슈슈 쉴드 효과와 방어 잠금을 사용합니다. / Turns on the Shiyu-Shiyu Shield effect and Defend Lock.");
+        UnknownHelpSeen = Config.Bind("화면", "미반영 효과 도움말 확인함", false, "[내부 / Internal] 미반영 효과 도움말을 한 번 저절로 보여 줬는지 기록합니다. 모든 설정 초기화 때 처음 상태로 돌아갑니다. / Records whether the uncounted-effects help has opened automatically once. Reset All Settings clears it.");
+        HomeMenuPosition = Config.Bind("화면", "모드 설정 버튼 위치", "", "[내부 / Internal] 홈 화면 배경 조정 모드에서 옮긴 모드 설정 버튼의 자리(기본 자리에서 떨어진 거리, 홈 화면 단위 x,y)입니다. 비어 있으면 기본 자리입니다. 모든 설정 초기화 때 기본 자리로 돌아갑니다. / Where the Mod Settings button on the home screen was moved in background adjustment mode, as an x,y offset from its default position in home units. If empty, it is at the default position. Reset All Settings clears it.");
+        CounterSound = Config.Bind("화면", "반격 표시 소리", true, "[설정 창: 반격 아이콘 > 소리 / Settings: Counterattack Icons > Sound] 인카운트·전투 반격 아이콘에 알림음을 재생합니다. / Plays sounds for the counterattack icons in encounters and battles.");
+        CounterAnimation = Config.Bind("화면", "반격 표시 애니메이션", true, "[설정 창: 반격 아이콘 > 애니메이션 / Settings: Counterattack Icons > Animation] 반격 아이콘을 애니메이션으로 표시합니다. OFF는 정적인 아이콘입니다. / Animates the counterattack icons; OFF shows static icons.");
         SuppressNotices = Config.Bind("편의", "시작 공지 자동 열기 방지", true, "[설정 창: 시작 공지 끄기 / Settings: Skip Startup Notice] 로그인 공지가 자동으로 열리지 않게 합니다. / Prevents login notices from opening automatically.");
-        ReplaySaveLimit = Config.Bind("편의", "리플레이 보관", true, "[설정 창: 리플레이 저장 한도 해제 / Settings: Remove Replay Save Limit] 리플레이를 개수 제한 없이 저장하고, 저장한 리플레이 사본을 %LOCALAPPDATA%\\BetterAstralParty\\Replays에 따로 둡니다. 게임의 캐시 정리로 지워진 리플레이는 다음 실행 때 사본에서 되살립니다. / Saves replays without a count limit and keeps copies in %LOCALAPPDATA%\\BetterAstralParty\\Replays; replays the game's cache cleanup deleted come back from them on the next start.");
+        ReplaySaveLimit = Config.Bind("편의", "리플레이 보관", true, "[설정 창: 리플레이 저장 한도 해제 / Settings: Remove Replay Save Limit] 리플레이를 개수 제한 없이 저장하고, 저장한 리플레이 사본을 %LOCALAPPDATA%\\BetterAstralParty\\Replays에 따로 둡니다. 게임의 캐시 정리로 지워진 리플레이는 다음 실행 때 사본에서 되살립니다. / Saves any number of replays and keeps copies in %LOCALAPPDATA%\\BetterAstralParty\\Replays; replays deleted by the game's cache cleanup are restored from the copies on the next launch.");
         BlacklistLimit = Config.Bind("편의", "차단 목록 한도 해제", true, "[설정 창: 차단 목록 한도 해제 / Settings: Remove Blacklist Limit] 차단 목록이 가득 차도 차단할 수 있게 합니다. 추가로 차단한 사람은 %LOCALAPPDATA%\\BetterAstralParty\\Blacklist에 계정별로 저장합니다. / Lets you blacklist players past the game's limit; the extra players are kept per account in %LOCALAPPDATA%\\BetterAstralParty\\Blacklist.");
-        SkillCheck = Config.Bind("편의", "이동 전 스킬 확인", false, "[설정 창: 이동 전 스킬 확인 / Settings: Skill Check Before Moving] 스킬을 쓸 수 있는데 이동을 누르면 굴리지 않고 스킬 버튼을 강조합니다. 한 번 더 누르면 이동하며, 한 차례에 한 번만 알려줍니다. / Pressing Move while your skill can still be used highlights the skill button instead of rolling; the next press moves. Reminds you once a turn.");
-        PingFocus = Config.Bind("편의", "창 전환 후 핑 모드 해제", true, "[설정 창: Alt+Tab 핑 모드 해제 / Settings: Clear Ping Mode on Alt+Tab] Alt+Tab 후 남은 핑 선택 모드를 전송 없이 해제합니다. / Cancel lingering ping mode after task switching without sending a ping.");
-        OldReplays = Config.Bind("실험", "구버전 리플레이 재생", false, "[설정 창: 구버전 리플레이 재생 / Settings: Old Version Replays] 전적의 버전이 다른 리플레이도 재생 버튼을 켭니다. 규칙이 달라 도중에 멈추거나 화면이 틀릴 수 있습니다. / Enables the play button for replays from other game versions; they may stop midway or show wrong results.");
-        FreeCameraRotation = Config.Bind("실험", "자유 시점 회전", false, "[설정 창: 자유 시점 회전 / Settings: Free Camera Rotation] 자유 시점에서 휠 버튼을 누른 채 끌면 시점을 좌우로 돌리거나 위아래로 기울입니다. 턴 바의 '회전 시점 초기화'나 자유 시점 종료로 원래 각도로 돌아갑니다. / In the free camera, dragging with the wheel button held turns the view or tilts it up and down; Reset Angle on the turn bar or leaving the free camera returns the game's angle.");
-        AirbagShow = Config.Bind("화면", "에어백 발동 연출", true, "[설정 창: 에어백 발동 연출 / Settings: Air Bag Effect] PvE 전투에서 에어백이 KO를 막으면 KO 대신 하얗게 빛나며 버티는 연출을 보여줍니다. / When Air Bag saves its holder from a KO in a PvE fight, shows the character standing in a white glow instead of the KO.");
-        FightPip = Config.Bind("화면", "전투 PIP", true, "[설정 창: 전투 PIP / Settings: Fight PiP] 전투를 작은 창으로 보여주고 필드는 계속 보고 조작할 수 있게 합니다. 창은 끌어서 옮기고 모서리를 끌어 크기를 바꾸며, 누르면 전체 화면이 됩니다. / Shows fights in a small window while the field stays in view and in your hands; drag it to move it, drag a corner to size it, click it for full screen.");
-        FightPipStartFull = Config.Bind("화면", "전투 PIP 전체 화면으로 시작", true, "[설정 창: 관전 전투 시작 화면 / Settings: Watched Fight Start View] 켜면 경기마다 관전 전투를 전체 화면으로, 끄면 작은 창으로 시작합니다. / ON starts the watched fights of each match full screen, OFF in the small window.");
-        FightPipOwnStartFull = Config.Bind("화면", "전투 PIP 내 전투 전체 화면으로 시작", true, "[설정 창: 내 전투 시작 화면 / Settings: My Fight Start View] 켜면 경기마다 내가 공격하거나 방어하는 전투를 전체 화면으로, 끄면 작은 창으로 시작합니다. / ON starts the fights you attack or defend in of each match full screen, OFF in the small window.");
-        FightPipTutorialDone = Config.Bind("화면", "전투 PIP 안내 완료", false, "[내부 / Internal] 전투 PIP 첫 안내를 끝냈거나 PIP를 이미 쓰는지입니다. 모든 설정 초기화로 다시 나옵니다. / Whether the Fight PiP first-time tutorial was finished or the PiP is already in use; Reset All Settings shows it again.");
-        FightPipPlace = Config.Bind("화면", "전투 PIP 자리", "", "[내부 / Internal] 옮기고 크기를 바꾼 전투 PIP 창의 자리(화면 비율로 x,y와 너비)입니다. 비어 있으면 오른쪽 위 처음 자리입니다. 모든 설정 초기화 때 처음 자리로 돌아갑니다. / Where the Fight PiP window was moved and sized, as x,y and width shares of the screen; empty is its first place at the top right. Reset All Settings clears it.");
+        SkillCheck = Config.Bind("편의", "이동 전 스킬 확인", false, "[설정 창: 이동 전 스킬 확인 / Settings: Skill Check Before Moving] 스킬을 쓸 수 있는데 이동을 누르면 굴리지 않고 스킬 버튼을 강조합니다. 한 번 더 누르면 이동하며, 한 턴에 한 번만 알려줍니다. / Pressing Move while your skill can still be used highlights the skill button instead of rolling. Press again to move. Reminds you once per turn.");
+        PingFocus = Config.Bind("편의", "창 전환 후 핑 모드 해제", true, "[설정 창: Alt+Tab 핑 모드 해제 / Settings: Cancel Ping Mode on Alt+Tab] Alt+Tab 후 남은 핑 선택 모드를 전송 없이 해제합니다. / Cancels ping mode if it is still on after Alt+Tab, without sending a ping.");
+        OldReplays = Config.Bind("실험", "구버전 리플레이 재생", false, "[설정 창: 구버전 리플레이 재생 / Settings: Old Version Replays] 전적의 버전이 다른 리플레이도 재생 버튼을 켭니다. 규칙이 달라 도중에 멈추거나 화면이 틀릴 수 있습니다. / Enables the play button for replays from other game versions; the rules have changed since, so they may stop midway or show the wrong outcome.");
+        FreeCameraRotation = Config.Bind("실험", "자유 시점 회전", false, "[설정 창: 자유 시점 회전 / Settings: Free Camera Rotation] 자유 시점에서 휠 버튼을 누른 채 끌면 시점을 좌우로 돌리거나 위아래로 기울입니다. 턴 바의 '회전 시점 초기화'나 자유 시점 종료로 원래 각도로 돌아갑니다. / In Free Camera, hold the wheel button and drag to turn the view or tilt it up and down. Reset Angle on the turn bar or leaving Free Camera returns to the default angle.");
+        AirbagStand = Config.Bind("화면", "에어백 준비 표시", true, "[설정 창: 에어백 준비 표시 / Settings: Air Bag Indicator] PvE 전투에서 에어백 칩이 있고 에너지가 6 이상인 방어자 앞에 에어백을 보여줍니다. / Shows an airbag in front of the defending character in PvE battles while they have the Air Bag chip and at least 6 energy.");
+        AirbagShow = Config.Bind("화면", "에어백 발동 연출", true, "[설정 창: 에어백 발동 연출 / Settings: Air Bag Effect] PvE 전투에서 에어백이 KO를 막으면 KO 대신 하얗게 빛나며 버티는 연출을 보여줍니다. / When Air Bag prevents a KO in a PvE battle, the character glows white and stays standing instead of falling.");
+        FightPip = Config.Bind("화면", "전투 PIP", true, "[설정 창: 전투 PIP / Settings: Fight PiP] 전투를 작은 창으로 보여주고 필드는 계속 보고 조작할 수 있게 합니다. 창은 끌어서 옮기고 모서리를 끌어 크기를 바꾸며, 누르면 전체 화면이 됩니다. / Shows fights in a small window so you can keep watching and controlling the field. Drag to move it, drag a corner to resize it, or click it for full screen.");
+        FightPipStartFull = Config.Bind("화면", "전투 PIP 전체 화면으로 시작", true, "[설정 창: 관전 전투 시작 화면 / Settings: Spectated Fight Start View] 켜면 경기마다 관전 전투를 전체 화면으로, 끄면 작은 창으로 시작합니다. / ON starts each match with spectated fights in full screen, OFF in the small window.");
+        FightPipOwnStartFull = Config.Bind("화면", "전투 PIP 내 전투 전체 화면으로 시작", true, "[설정 창: 내 전투 시작 화면 / Settings: My Fight Start View] 켜면 경기마다 내가 공격하거나 방어하는 전투를 전체 화면으로, 끄면 작은 창으로 시작합니다. / ON starts each match with your own fights in full screen, OFF in the small window.");
+        FightPipTutorialDone = Config.Bind("화면", "전투 PIP 안내 완료", false, "[내부 / Internal] 전투 PIP 첫 안내를 끝냈거나 PIP를 이미 쓰는지입니다. 모든 설정 초기화로 다시 나옵니다. / Whether you have finished the first Fight PiP tutorial or already used the PiP. Reset All Settings shows it again.");
+        FightPipPlace = Config.Bind("화면", "전투 PIP 자리", "", "[내부 / Internal] 옮기고 크기를 바꾼 전투 PIP 창의 자리(화면 비율로 x,y와 너비)입니다. 비어 있으면 오른쪽 위 처음 자리입니다. 모든 설정 초기화 때 처음 자리로 돌아갑니다. / Position and size of the Fight PiP window after you move or resize it, as x, y and width relative to the screen. If empty, it is at its default position at the top right. Reset All Settings clears it.");
         MiniSlimeOpacity = Config.Bind("화면", "미니 슬라임 불투명도", 1f, new ConfigDescription(
-            "[설정 창: 미니 슬라임 불투명도 / Settings: Mini Slime Opacity] 루루의 잠재력으로 칸 위에 생기는 미니 슬라임의 불투명도입니다. 100%는 원래대로 보입니다. / Opacity of the Mini Slimes Lulu's Potential puts on panels; 100% shows them as they are.",
+            "[설정 창: 미니 슬라임 불투명도 / Settings: Mini Slime Opacity] 루루의 잠재 능력으로 칸 위에 생기는 미니 슬라임의 불투명도입니다. 100%는 원래대로 보입니다. / Opacity of the Mini Slimes that Lulu's Potential puts on panels; 100% leaves them unchanged.",
             new AcceptableValueRange<float>(0.2f, 1f)));
         FightPipOpacity = Config.Bind("화면", "전투 PIP 불투명도", 1f, new ConfigDescription(
-            "[설정 창: PIP 불투명도 / Settings: PiP Opacity] 작은 창 안 전투 장면의 불투명도입니다. 100%는 원래대로 보입니다. / Opacity of the fight inside the small window; 100% shows it as it is.",
+            "[설정 창: PIP 불투명도 / Settings: PiP Opacity] 작은 창 안 전투 장면의 불투명도입니다. 100%는 원래대로 보입니다. / Opacity of the fight inside the small window; 100% leaves it unchanged.",
             new AcceptableValueRange<float>(0.2f, 1f)));
-        UpdateNotifications = Config.Bind("업데이트", "업데이트 알림 팝업", true, "새 버전 알림과 변경 내역을 표시합니다. 자동으로 설치할 수 없는 새 버전은 처음 한 번 윈도우 경고창으로 알립니다. / Shows new-version alerts and release notes. A new version that cannot install automatically is announced once in a Windows warning.");
+        UpdateNotifications = Config.Bind("업데이트", "업데이트 알림 팝업", true, "새 버전 알림과 변경 내역을 표시합니다. 자동으로 설치할 수 없는 새 버전은 처음 한 번 윈도우 경고창으로 알립니다. / Shows new-version alerts and release notes. A new version that cannot be installed automatically is announced once in a Windows warning.");
         AutomaticChecks = Config.Bind("업데이트", "자동 업데이트 확인", true, "주기적으로 새 버전을 확인합니다. / Periodically checks for new versions.");
         PlayerIndicators = Config.Bind("화면", "필드 버프 표시", true, "[설정 창: 플레이어 인디케이터 / Settings: Player Indicators] 필드 플레이어의 이름·HP·공개 효과를 표시합니다. 아이콘을 클릭하면 효과 설명을 엽니다. / Shows field player names, HP and public effects. Click an icon for effect details.");
         WalkDirection = Config.Bind("화면", "이동 방향 강조", "Arrows",
-            "[설정 창: 이동 방향 강조 / Settings: Move Direction Highlight] 발밑 이동 방향을 캐릭터보다 위에 그립니다. Off: 끄기, Arrows: 화살표만, Circles: 원과 화살표. / Draws walk directions above characters. Off, Arrows (arrows only) or Circles (circles and arrows).");
+            "[설정 창: 이동 방향 강조 / Settings: Move Direction Highlight] 발밑 이동 방향을 캐릭터보다 위에 그립니다. Off: 끄기, Arrows: 화살표만, Circles: 원과 화살표. / Draws the move directions on top of characters. Off, Arrows (arrows only) or Circles (circles and arrows).");
         WalkDirection.Value = MenuLayout.WalkDirectionMode(WalkDirection.Value);
         FieldZoom = Config.Bind("화면", "필드 휠 줌", true,
-            "[설정 창: 휠 줌·자유 시점 / Settings: Wheel Zoom and Free Camera] 필드 휠 줌과 자유 시점 이동을 사용합니다. ‘자유 시점 카메라 종료’로 기본 시점에 돌아갑니다. / Enables field wheel zoom and free-camera movement. Exit Free Camera returns to the default view.");
+            "[설정 창: 휠 줌·자유 시점 / Settings: Wheel Zoom and Free Camera] 필드 휠 줌과 자유 시점 이동을 사용합니다. ‘자유 시점 카메라 종료’로 기본 시점에 돌아갑니다. / Turns on wheel zoom and Free Camera on the field. Exit Free Camera returns to the default view.");
         // 1 keeps the native marker height (face level at the native camera distance); 0 is the character's base.
         IndicatorHeight = Config.Bind("화면", "필드 인디케이터 점 높이", 1f, new ConfigDescription("[설정 창: 인디케이터 높이 / Settings: Indicator Height] 필드 플레이어 인디케이터 점의 높이입니다. 100%는 원래 위치입니다. / Height of the field player indicator marker; 100% is the original position.", new AcceptableValueRange<float>(0f, 1f)));
         UiScale = Config.Bind("화면", "UI 배율", 1.0f, new ConfigDescription("추천·전투 상태 표시의 크기를 조절합니다. / Scales advice and battle status panels.", new AcceptableValueRange<float>(0.75f, 1.5f)));
@@ -310,10 +322,10 @@ public sealed class Plugin : BasePlugin
         Language = Config.Bind("일반", "언어", "Auto", "모드 안내 언어를 선택합니다. Auto는 게임 메뉴 언어를 따릅니다. / Selects the mod text language. Auto follows the game menu language.");
         ModText.Select(Language.Value);
         UpdateChannel = Config.Bind("일반", "업데이트 채널", "Stable",
-            "Stable: 릴리즈, PreRelease: 프리 릴리즈, Beta: 비공개 베타. 선택한 채널의 최신 버전을 확인합니다. 비공개 베타는 토큰이 필요합니다. / Checks the latest Release, Pre-release or Private Beta. Private Beta requires a token.");
+            "Stable: 릴리즈, PreRelease: 프리 릴리즈, Beta: 비공개 베타. 선택한 채널의 최신 버전을 확인합니다. 비공개 베타는 토큰이 필요합니다. / Stable: Release, PreRelease: Pre-release, Beta: Private Beta. Checks the latest version on the selected channel. Private Beta requires a token.");
         AutoDownload = Config.Bind("업데이트", "자동 다운로드", true, "검증한 새 버전을 자동으로 다운로드합니다. / Automatically downloads verified new versions.");
         // Same key keeps each player's saved choice; protocol 5 applies in game and takes effect at the next launch.
-        ApplyAfterExit = Config.Bind("업데이트", "종료 후 적용", true, "다운로드한 업데이트를 바로 적용하고 다음 실행부터 사용합니다. / Applies downloaded updates now; they take effect at the next launch.");
+        ApplyAfterExit = Config.Bind("업데이트", "종료 후 적용", true, "다운로드한 업데이트를 바로 적용하고 다음 실행부터 사용합니다. / Applies downloaded updates right away; they take effect on the next launch.");
         DiagnosticHub.Stage(DiagnosticFeature.Loader, DiagnosticPhase.Configuration, DiagnosticOutcome.Completed);
         LoadStage(DiagnosticPhase.UpdateReadiness);
         UpdateSession?.Dispose(); UpdateSession = null;
@@ -333,7 +345,7 @@ public sealed class Plugin : BasePlugin
         SelectUpdateChannel();
         UpdateChannel.SettingChanged += (_, _) => SelectUpdateChannel();
         DiagnosticLogging = Config.Bind("진단", "충돌 진단 로그", false,
-            "[설정 창: 진단 로그 / Settings: Diagnostic Log] 오류·성능·공개 전투 계산의 상세 로그를 기록합니다. / Records detailed error, performance and public combat calculation logs.");
+            "[설정 창: 진단 로그 / Settings: Diagnostic Log] 오류·성능·공개 전투 계산의 상세 로그를 기록합니다. / Records detailed error, performance and public battle calculation logs.");
 
         DiagnosticHub.Stage(DiagnosticFeature.Loader, DiagnosticPhase.UpdateReadiness, DiagnosticOutcome.Completed);
         StartupGuard.Stage("Updates");
@@ -344,31 +356,32 @@ public sealed class Plugin : BasePlugin
             if (!LoaderRescue.Running) Log.LogWarning($"안전 모드: 시작이 {StartupGuard.Failures}번 연속 실패해 모드 기능을 끄고 업데이트만 확인합니다. / Safe mode after {StartupGuard.Failures} failed starts: features off, updates only.");
             AppDomain.CurrentDomain.ProcessExit += (_, _) => { UpdateSession?.ProcessExiting(); Updates.Dispose(); };
             SafeModeUpdater.Start();
+            SettingsFile.Release();
             return;
         }
         System.Threading.Tasks.Task.Run(LoaderRescue.Place);
         // Keep the saved key so upgrades preserve each user's existing choice.
         // Default 1: down to 30 % (user-decided 2026-11-20 after testing the even fade, from their own setting).
         IndicatorFadeStrength = Config.Bind("화면", "줌 아웃 반투명 정도", 1f, new ConfigDescription(
-            "[설정 창: 줌 아웃 시 불투명도 슬라이더 / Settings: Opacity When Zoomed Out slider] 저장값 0은 가장 흐려졌을 때 불투명도 100%, 1은 30%, 1.43은 0%입니다. / Stored value: 0 is 100% opacity when most faded, 1 is 30%, 1.43 is 0%.",
+            "[설정 창: 줌 아웃 시 불투명도 슬라이더 / Settings: Opacity When Zoomed Out slider] 저장값 0은 가장 흐려졌을 때 불투명도 100%, 1은 30%, 1.43은 0%입니다. / Stored value for the lowest opacity: 0 is 100%, 1 is 30%, 1.43 is 0%.",
             new AcceptableValueRange<float>(0f, 100f / 70f)));
         // Where the zoom-out opacity starts (user-requested 2026-11-20); default 0, from the first zoom-out (user-decided the same
         // day after testing, from their own setting, with a 30 % hide distance and 30 % opacity).
         IndicatorFadeDistance = Config.Bind("화면", "줌 아웃 불투명도 시작 거리", 0f, new ConfigDescription(
-            "[설정 창: 적용 거리 / Settings: Start Distance] 줌 아웃 시 불투명도가 낮아지기 시작하는 줌 아웃 거리입니다. 0은 줌 아웃하자마자 낮아집니다. / Zoom-out distance at which Opacity When Zoomed Out starts; 0 starts as soon as you zoom out.",
+            "[설정 창: 적용 거리 / Settings: Start Distance] 줌 아웃 시 불투명도가 낮아지기 시작하는 줌 아웃 거리입니다. 0은 줌 아웃하자마자 낮아집니다. / How far you zoom out before the opacity starts to drop; at 0, it drops as soon as you zoom out.",
             new AcceptableValueRange<float>(0f, 1f)));
         FoldedHandOpacity = Config.Bind("화면", "접힌 손패 불투명도", 0.75f, new ConfigDescription(
-            "[설정 창: 접힌 카드 불투명도 / Settings: Folded Card Opacity] 묶여 접힌 카드의 불투명도입니다. / Opacity of folded grouped cards.",
+            "[설정 창: 접힌 카드 불투명도 / Settings: Folded Card Opacity] 묶여 접힌 카드의 불투명도입니다. / Opacity of the folded cards in a group.",
             new AcceptableValueRange<float>(0f, 1f)));
         ZoomSensitivity = Config.Bind("화면", "휠 줌 감도", 1f, new ConfigDescription(
-            "[설정 창: 줌 감도 / Settings: Zoom Sensitivity] 휠 한 칸에 확대·축소되는 양입니다. 100%가 기본입니다. / How far one wheel tick zooms; 100% is the default.",
+            "[설정 창: 줌 감도 / Settings: Zoom Sensitivity] 휠 한 칸에 확대·축소되는 양입니다. 100%가 기본입니다. / How much each wheel step zooms in or out; 100% is the default.",
             new AcceptableValueRange<float>(0.1f, 3f)));
         // Default 30 % (user-decided 2026-11-20 after testing the even fade into hiding, from their own setting; 20 % before).
         IndicatorHideDistance = Config.Bind("화면", "인디케이터 숨김 거리", 0.3f, new ConfigDescription(
-            "[설정 창: 숨김 거리 / Settings: Hide Distance] 멀면 숨기기에서 인디케이터가 숨는 줌 아웃 거리입니다. / Zoom-out distance at which Hide When Far hides indicators.",
+            "[설정 창: 숨김 거리 / Settings: Hide Distance] 멀면 숨기기에서 인디케이터가 숨는 줌 아웃 거리입니다. / How far you zoom out before Hide When Far hides indicators.",
             new AcceptableValueRange<float>(0f, 1f)));
         ZoomOutLimit = Config.Bind("화면", "최대 줌 아웃", 1f, new ConfigDescription(
-            "[설정 창: 최대 줌 아웃 / Settings: Max Zoom-Out] 휠로 멀어질 수 있는 최대 거리입니다. 100%는 필드 전체가 보이는 거리입니다. / How far the wheel can zoom out; 100% shows the whole field.",
+            "[설정 창: 최대 줌 아웃 / Settings: Max Zoom-Out] 휠로 멀어질 수 있는 최대 거리입니다. 100%는 필드 전체가 보이는 거리입니다. / How far you can zoom out with the wheel; 100% shows the whole field.",
             new AcceptableValueRange<float>(0f, 1f)));
         FreeCameraSpeed = Config.Bind("화면", "자유 시점 WASD 속도", 1f, new ConfigDescription(
             "[설정 창: WASD 속도 / Settings: WASD Speed] WASD로 자유 시점을 움직이는 속도입니다. 100%가 기본입니다. / How fast WASD moves the Free Camera; 100% is the default.",
@@ -376,17 +389,19 @@ public sealed class Plugin : BasePlugin
         SettingsAutoKeep = Config.Bind("일반", "설정 자동 보관", true,
             "[설정 창: 자동 보관 / Settings: Automatic Backup] 설정을 바꿀 때마다 사용자 폴더에 보관합니다. / Backs up settings to the user folder whenever they change.");
         MuteUnfocused = Config.Bind("환경", "비활성 창 음소거", true,
-            "[설정 창: 백그라운드 음소거 / Settings: Mute in Background] 다른 창으로 전환하면 소리를 끄고 게임으로 돌아오면 복원합니다. / Mutes when focus is lost and restores audio on return.");
+            "[설정 창: 백그라운드 음소거 / Settings: Mute in Background] 다른 창으로 전환하면 소리를 끄고 게임으로 돌아오면 복원합니다. / Mutes the game when you switch to another window and restores the sound when you return.");
         MatchFocus = Config.Bind("환경", "매칭 성사 시 창 포커스", true,
-            "[설정 창: 매칭 시 게임 창 띄우기 / Settings: Bring Game Forward on Match] PvE 매칭 성사·로비 방 시작 시 게임 창을 앞으로 가져옵니다. / Brings the game forward on a PvE match or when a lobby game starts.");
+            "[설정 창: 매칭 시 게임 창 띄우기 / Settings: Bring Game to Front on Match] PvE 매칭 성사·방 시작 시 게임 창을 앞으로 가져옵니다. / Brings the game to the front when a PvE match is found or the host starts the game.");
         InputAttention = Config.Bind("환경", "입력 대기 알림", "Taskbar",
-            "게임 창이 비활성 상태일 때 입력 대기를 알립니다. Taskbar: 작업표시줄, Windows: 알림, Off: 끔. / Input-wait alerts while unfocused: Taskbar, Windows or Off.");
+            "게임 창이 비활성 상태일 때 입력 대기를 알립니다. Taskbar: 작업 표시줄, Windows: 알림, Off: 끔. / Alerts you when the game needs your input in the background: Taskbar, Windows or Off.");
         // Same key: migrate 0.18's serialized true/false without losing an OFF preference.
         InputAttention.Value = InputAttentionState.Normalize(InputAttention.Value);
         InputAttentionSound = Config.Bind("환경", "입력 대기 알림 소리", true, "[설정 창: 알림음 / Settings: Alert Sound] 입력 대기를 알릴 때 Windows 알림음을 한 번 냅니다. / Plays the Windows notification sound once with an input alert.");
-        WindowRatio = Config.Bind("화면", "창 비율 16:9 고정", true, "[설정 창: 창 비율 16:9 고정 / Settings: Keep 16:9 Window] 창모드에서 창 테두리를 끌어도 16:9 비율을 유지합니다. / Keeps the window at 16:9 while its edges are dragged.");
-        WindowSize = Config.Bind("화면", "창 크기 기억", true, "[설정 창: 창 크기 기억 / Settings: Remember Window Size] 끌어서 바꾼 창 크기를 다음 실행 때 되살립니다. / Restores the dragged window size on the next start.");
+        WindowRatio = Config.Bind("화면", "창 비율 16:9 고정", true, "[설정 창: 창 비율 16:9 고정 / Settings: Lock Window to 16:9] 창모드에서 창 테두리를 끌어도 16:9 비율을 유지합니다. / Keeps the window at 16:9 when you drag its edges.");
+        WindowSize = Config.Bind("화면", "창 크기 기억", true, "[설정 창: 창 크기 기억 / Settings: Remember Window Size] 끌어서 바꾼 창 크기를 다음 실행 때 되살립니다. / Restores your resized window on the next launch.");
         WindowSizeSaved = Config.Bind("화면", "마지막 창 크기", "", "창 크기 기억이 되살리는 크기(가로x세로)입니다. 게임 설정이 창 크기를 바꾸면 비워집니다. / The size Remember Window Size restores (width x height); cleared when the game's settings resize the window.");
+        // Every setting is bound: the one write of a start, which also gives the file the options it did not have yet.
+        SettingsFile.Release();
         // Per-user folder: removal or reinstallation of the mod keeps the evidence. Legacy game-folder copies are still collected.
         Diagnostics = new DiagnosticLog(Path.Combine(StartupGuard.Directory, "Logs"),
             message => Log.LogWarning(message));
@@ -504,11 +519,12 @@ public sealed class Plugin : BasePlugin
 
     private static void RecordSettings()
     {
-        bool[] enabled = { ActionAdvice.Value, AdviceDetails.Value, KoDiceTarget.Value, UseRealNames.Value, PingDetails.Value,
+        bool[] enabled = { ActionAdvice.Value, true, KoDiceTarget.Value, UseRealNames.Value, PingDetails.Value,
             GroupHand.Value, BattleStatus.Value, ShushuShield.Value, PlayerIndicators.Value, MuteUnfocused.Value,
             DiagnosticLogging.Value, AutoDownload.Value, ApplyAfterExit.Value,
             InputAttentionState.Normalize(InputAttention.Value) == "Taskbar",
             InputAttentionState.Normalize(InputAttention.Value) == "Windows" };
+        // The second flag was Advice Details, always on since 2026.12.7: the records keep its place.
         uint flags = 0; for (var i = 0; i < enabled.Length; i++) if (enabled[i]) flags |= 1u << i;
         var language = Language.Value == "한국어" ? DiagnosticLanguage.Korean : Language.Value == "English" ? DiagnosticLanguage.English
             : Language.Value == "Auto" ? DiagnosticLanguage.Auto : DiagnosticLanguage.Unknown;
@@ -518,9 +534,9 @@ public sealed class Plugin : BasePlugin
         MinimalDiagnostics?.Settings(new DiagnosticSettings(flags, language, channel, hand,
             (int)Math.Round(UiScale.Value * 100), (int)Math.Round(Opacity.Value * 100)));
          Diagnostics.State("settings",
-        FormattableString.Invariant($"advice={ActionAdvice.Value}; details={AdviceDetails.Value}; koMinimum={KoDiceTarget.Value}; names={UseRealNames.Value}; cardPopups={PingDetails.Value}; battleStatus={BattleStatus.Value}; shushuShield={ShushuShield.Value}; fieldBuffs={PlayerIndicators.Value}; fieldZoom={FieldZoom.Value}; matchFocus={MatchFocus.Value}; muteUnfocused={MuteUnfocused.Value}; inputAttention={InputAttention.Value}; scale={UiScale.Value:F2}; opacity={Opacity.Value:F2}"));
+        FormattableString.Invariant($"advice={ActionAdvice.Value}; koMinimum={KoDiceTarget.Value}; names={UseRealNames.Value}; cardPopups={PingDetails.Value}; battleStatus={BattleStatus.Value}; shushuShield={ShushuShield.Value}; fieldBuffs={PlayerIndicators.Value}; fieldZoom={FieldZoom.Value}; matchFocus={MatchFocus.Value}; muteUnfocused={MuteUnfocused.Value}; inputAttention={InputAttention.Value}; scale={UiScale.Value:F2}; opacity={Opacity.Value:F2}"));
         Diagnostics.State("settings.features",
-            FormattableString.Invariant($"autoThanks={AutoThanks.Value}; autoThanksDelay={AutoThanksDelay.Value}; autoThanksRange={AutoThanksMinDelay.Value:0.0}-{AutoThanksMaxDelay.Value:0.0}; customFrame={(CustomFrameOn.Value ? CustomFrame.Value : 0)}; sendAllLikes={SendAllLikes.Value}; shopBulkBuy={PickBuyAll.Value}; receivedLikes={ReceivedLikes.Value}; keepReplays={ReplaySaveLimit.Value}; blacklistLimit={BlacklistLimit.Value}; skillCheck={SkillCheck.Value}; airbagShow={AirbagShow.Value}; characterGuide={PrepSkillInfo.Value}; characterRoles={CharacterRoles.Value}; indicatorFade={IndicatorFade.Value}; indicatorHide={IndicatorHide.Value}; indicatorDisplay={IndicatorDisplay.Value}; diceLock={DicePin.Value}; counterSound={CounterSound.Value}; counterAnimation={CounterAnimation.Value}; suppressNotices={SuppressNotices.Value}; pingFocus={PingFocus.Value}; oldReplays={OldReplays.Value}; fightPip={FightPip.Value}; fightPipStartFull={FightPipStartFull.Value}; fightPipOwnStartFull={FightPipOwnStartFull.Value}; updateNotifications={UpdateNotifications.Value}; automaticChecks={AutomaticChecks.Value}; shushuShieldRestrictions={ShushuDefendLock.Value}; finalDamage={FinalDamage.Value}; encounterAdvice={EncounterAdvice.Value}; defenseAdvice={DefenseAdvice.Value}; cardAdvice={CardAdvice.Value}; shootingStar={ShootingStarShow.Value}; koCardPreview={KoCardHover.Value}; koSpectator={KoSpectator.Value}; statusHand={StatusHand.Value}; statusEffects={StatusEffects.Value}; counterIcons={CounterIcons.Value}; shushuMaster={ShushuMaster.Value}; playerTab={PlayerTab.Value}; playerTabHand={PlayerTabHand.Value}; playerTabRole={PlayerTabRole.Value}; playerTabSkill={PlayerTabSkill.Value}; botMarker={BotMarker.Value}; walkDirection={WalkDirection.Value}; roomCopy={RoomCopy.Value}; rememberRoom={RememberRoom.Value}"));
+            FormattableString.Invariant($"autoThanks={AutoThanks.Value}; autoThanksDelay={AutoThanksDelay.Value}; autoThanksRange={AutoThanksMinDelay.Value:0.0}-{AutoThanksMaxDelay.Value:0.0}; customFrame={(CustomFrameOn.Value ? CustomFrame.Value : 0)}; sendAllLikes={SendAllLikes.Value}; shopBulkBuy={PickBuyAll.Value}; receivedLikes={ReceivedLikes.Value}; keepReplays={ReplaySaveLimit.Value}; blacklistLimit={BlacklistLimit.Value}; skillCheck={SkillCheck.Value}; airbagShow={AirbagShow.Value}; airbagStand={AirbagStand.Value}; characterGuide={PrepSkillInfo.Value}; characterRoles={CharacterRoles.Value}; indicatorFade={IndicatorFade.Value}; indicatorHide={IndicatorHide.Value}; indicatorDisplay={IndicatorDisplay.Value}; diceLock={DicePin.Value}; counterSound={CounterSound.Value}; counterAnimation={CounterAnimation.Value}; suppressNotices={SuppressNotices.Value}; pingFocus={PingFocus.Value}; oldReplays={OldReplays.Value}; fightPip={FightPip.Value}; fightPipStartFull={FightPipStartFull.Value}; fightPipOwnStartFull={FightPipOwnStartFull.Value}; updateNotifications={UpdateNotifications.Value}; automaticChecks={AutomaticChecks.Value}; shushuShieldRestrictions={ShushuDefendLock.Value}; finalDamage={FinalDamage.Value}; encounterAdvice={EncounterAdvice.Value}; defenseAdvice={DefenseAdvice.Value}; cardAdvice={CardAdvice.Value}; cardAdviceAttack={CardAdviceAttack.Value}; cardAdviceDefend={CardAdviceDefend.Value}; shootingStar={ShootingStarShow.Value}; koCardPreview={KoCardHover.Value}; koSpectator={KoSpectator.Value}; statusHand={StatusHand.Value}; statusEffects={StatusEffects.Value}; counterIcons={CounterIcons.Value}; shushuMaster={ShushuMaster.Value}; playerTab={PlayerTab.Value}; playerTabHand={PlayerTabHand.Value}; playerTabRole={PlayerTabRole.Value}; playerTabSkill={PlayerTabSkill.Value}; botMarker={BotMarker.Value}; walkDirection={WalkDirection.Value}; roomCopy={RoomCopy.Value}; rememberRoom={RememberRoom.Value}"));
     }
 
     private static ReleaseUpdateResult? _diagnosticRelease;

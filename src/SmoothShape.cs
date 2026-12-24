@@ -201,6 +201,33 @@ internal static unsafe class SmoothShape
         catch (Exception ex) { _failed = true; GameUi.Dispose(image); Plugin.Diagnostics.Error("SmoothShape", ex); return null; }
     }
 
+    // A mask whose corners keep their size while its two middle pixels stretch (Card Advice's card outlines, 2026-12-23).
+    internal static RuntimeObject? StretchImage(string key, int size, Func<byte[]> pixels)
+    {
+        var image = MaskImage(key, size, pixels);
+        if (image == null) return null;
+        var display = image.Get("displayObject")!;
+        display.Set("textureScale", new Vector2(ShapeRaster.Density, ShapeRaster.Density));
+        display.Set("scale9Grid", new NullableRect(new Rect(size / 2 - 1, size / 2 - 1, 2, 2)));
+        return image;
+    }
+
+    // The soft shadow the drafts put under a capsule; Lay gives it the capsule's size, both around (0, 0).
+    internal static RuntimeObject? CapsuleShadow(RuntimeObject parent)
+    {
+        var image = StretchImage("capsule.shadow", 140, () => ShapeRaster.Contour(140, 24, 46, distance => ShapeRaster.Film(.47f * ShapeRaster.Soft(distance, 4 * ShapeRaster.Density))));
+        if (image == null) return null;
+        parent.Call("AddChild", image);
+        image.Set("color", Color.black);
+        return image;
+    }
+
+    internal static void Lay(RuntimeObject? shadow, float width, float height)
+    {
+        shadow?.Call("SetSize", width + 24, height + 24);
+        shadow?.Call("SetXY", -width / 2 - 12, -height / 2 - 9);
+    }
+
     private static RuntimeObject Region(byte[] mask, int size)
     {
         var (page, x, y) = Place(size + 2 * Padding);

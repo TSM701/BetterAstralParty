@@ -8,10 +8,10 @@ internal sealed class AdviceBadge
     internal readonly RuntimeObject Panel;
     private readonly RuntimeObject _text, _parent;
     private readonly NativeUi.Surface _surface;
-    private RuntimeObject? _thumb, _fallback, _guide;
+    private RuntimeObject? _thumb, _fallback;
     private float _shownAt, _lastShown = -10, _thumbWidth, _thumbHeight, _scale = 1;
     private bool _recommended;
-    private bool _active, _visualOnly, _hovered;
+    private bool _active, _hovered;
     private float _hoverAt, _panelY;
     private static bool _assetWarning;
     private string? _lastText;
@@ -61,7 +61,7 @@ internal sealed class AdviceBadge
         for (var i = 0; i < Cells.Length; i++) _cells[i].Set("text", Cells[i].Grey ? AdviceText.Grey(table[i]) : AdviceText.Quick(table[i]));
     }
 
-    internal void Show(string text, bool recommended, float scale, float y, bool visualOnly = false, bool guide = true, string[]? table = null)
+    internal void Show(string text, bool recommended, float scale, float y, string[]? table = null)
     {
         if (table != null) text = string.Join("\n", table);
         var fresh = Time.unscaledTime - _lastShown > 0.35f;
@@ -71,36 +71,21 @@ internal sealed class AdviceBadge
         _lastShown = Time.unscaledTime;
         _recommended = recommended;
         _active = true;
-        _visualOnly = visualOnly;
         _panelY = y;
         _scale = scale;
         Panel.Call("SetScale", scale, scale);
         Panel.Call("SetXY", (_parent.Get<float>("width") - Panel.Get<float>("width") * scale) / 2, y);
         _surface.Refresh();
         if (_lastText != text) { _lastText = text; if (table != null) ShowTable(table); else _text.Set("text", AdviceText.Quick(text)); }
-        Panel.Set("visible", !visualOnly);
+        Panel.Set("visible", false); // Until the pointer is on the button.
         _panelDrawn = null;
         if (recommended && _thumb == null) TryCreateThumb();
-        if (recommended && visualOnly && guide && _guide == null)
-        {
-            _guide = NativeUi.Arrow(_parent, _parent.Get<float>("width") / 2, -28f, 46, false);
-            _guide?.Set("rotation", 90f);
-        }
-        if (_guide != null)
-        {
-            _guide.Set("visible", recommended && visualOnly && guide);
-            if (newRecommendation) NativeUi.Play(_guide, "Loop", 2);
-        }
         Animate();
     }
 
     internal void Hover(bool over)
     {
-        if (over && !_hovered)
-        {
-            _hoverAt = Time.unscaledTime;
-            if (_guide != null && _recommended) NativeUi.Play(_guide, "Loop");
-        }
+        if (over && !_hovered) _hoverAt = Time.unscaledTime;
         _hovered = over;
     }
 
@@ -134,17 +119,14 @@ internal sealed class AdviceBadge
     internal void Animate()
     {
         if (Panel.Get<bool>("isDisposed")) return;
-        if (_visualOnly)
+        var show = _active && _hovered && !string.IsNullOrEmpty(_lastText);
+        var progress = AdviceText.Reveal(Time.unscaledTime - _hoverAt);
+        var drawn = (show, show ? progress : 0f, _panelY + (show ? (1 - progress) * AdviceText.HoverSlide : 0f));
+        if (_panelDrawn != drawn)
         {
-            var show = _active && _hovered && !string.IsNullOrEmpty(_lastText) && Plugin.AdviceDetails.Value;
-            var progress = AdviceText.Reveal(Time.unscaledTime - _hoverAt);
-            var drawn = (show, show ? progress : 0f, _panelY + (show ? (1 - progress) * AdviceText.HoverSlide : 0f));
-            if (_panelDrawn != drawn)
-            {
-                _panelDrawn = drawn;
-                Panel.Set("visible", show);
-                if (show) { Panel.Set("alpha", drawn.Item2); Panel.Set("y", drawn.Item3); }
-            }
+            _panelDrawn = drawn;
+            Panel.Set("visible", show);
+            if (show) { Panel.Set("alpha", drawn.Item2); Panel.Set("y", drawn.Item3); }
         }
         if (_thumb == null)
         {
@@ -181,11 +163,10 @@ internal sealed class AdviceBadge
         if (!Panel.Get<bool>("isDisposed")) Panel.Set("visible", false);
         if (_thumb != null && !_thumb.Get<bool>("isDisposed")) _thumb.Set("visible", false);
         if (_fallback != null && !_fallback.Get<bool>("isDisposed")) _fallback.Set("visible", false);
-        if (_guide != null && !_guide.Get<bool>("isDisposed")) _guide.Set("visible", false);
     }
 
     internal void Dispose()
     {
-        GameUi.Dispose(_thumb); GameUi.Dispose(_fallback); GameUi.Dispose(_guide); GameUi.Dispose(Panel);
+        GameUi.Dispose(_thumb); GameUi.Dispose(_fallback); GameUi.Dispose(Panel);
     }
 }

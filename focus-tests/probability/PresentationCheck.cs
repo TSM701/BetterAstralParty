@@ -8,38 +8,35 @@ public static class PresentationCheck
     }
     private static void Equal(double expected, double actual, string reason) =>
         Check(Math.Abs(expected - actual) < 1e-9, reason);
-    private static string KoLine(string quick) => quick.Split('\n').Last();
 
     public static void Run()
     {
-        foreach (var (chance, expected) in new[] { (0d, "0"), (1d, "100"), (20d / 36, "55.56"),
-            (1d / 36, "2.78"), (5d / 6, "83.33"), (0.00001, "<0.01"), (0.99999, ">99.99") })
-            Check(CombatAdvisor.Probability(chance) == expected, "one value with safe rounding");
+        foreach (var (chance, expected) in new[] { (0d, "0%"), (1d, "100%"), (20d / 36, "56%"),
+            (1d / 36, "3%"), (5d / 6, "83%"), (0.00001, "<1%"), (0.99999, ">99%") })
+            Check(CombatAdvisor.WholePercent(chance) == expected, "one value with safe rounding");
 
         // The reported HP1 range is real: normal defense always loses its minimum 1 HP,
         // but 16/36 pre-roll dodge outcomes survive (including 6 against 6).
         Equal(1, CardAdvisor.BeforeRoll(1, 0, 0, false).KnockoutChance, "HP1 ordinary defense");
         Equal(20d / 36, CardAdvisor.BeforeRoll(1, 0, 0, true).KnockoutChance, "HP1 dodge remains possible");
-        Check(CardAdvisor.Calculate(new(9, 1, 0, 0, 0, 0), new(true, 0, 0, 0))!.Value.Details == "100%",
-            "attack card chooses favorable endpoint, not average or range");
-        var noEffect = CardAdvisor.Calculate(new(9, 5, 2, 5, 0, 3), new(true, 0, 0, 0))!.Value;
-        Check(noEffect.Details == "58.33%" && noEffect.KoGainMin == 0 && noEffect.KoGainMax == 0,
-            "zero-gain card preserves internal paired gains while showing favorable total KO");
+        CardPlan Card(int hp, int attack, int defense, CardBonus card, HitModifiers effect = default) =>
+            CardPlanner.Choose(new(true, hp, attack, new[] { 1d }, defense, defense) { Modifiers = effect }, new CardBonus?[] { card }, 9, must: 0)!.Value;
+        Check(Card(1, 0, 0, new(true, 0, 0, 0)).Then.EnemyKo == 1, "attack card chooses favorable endpoint, not average or range");
+        var noEffect = Card(5, 5, 0, new(true, 0, 0, 0));
+        Check(noEffect.Now == noEffect.Then, "a card without a bonus changes nothing");
         var immune = new HitModifiers(Immune: true);
         var reduced = new HitModifiers(-99);
         var spared = new HitModifiers { MinimumHp = 1 };
         foreach (var effect in new[] { immune, reduced, spared })
-            Check(CardAdvisor.Calculate(new PreRollCombat(9, 1, 0, 0, 0, 0) { Modifiers = effect },
-                new(true, 1, 1, 1))!.Value.Details == "0%", "HP1 is not forced to 100 through public protection");
-        Check(VisibleCombatAdvisor.Calculate(new(9, 1, 0, 0, 3, 0, 0, true))!.Value.DodgeQuick
-            == "예상 피해 1\n전투불능 50%", "revealed-roll HP1 dodge risk remains calculated");
+            Check(Card(1, 0, 0, new(true, 1, 1, 1), effect).Then.EnemyKo == 0, "HP1 is not forced to 100 through public protection");
+        Check(VisibleCombatAdvisor.Calculate(new(9, 1, 0, 0, 3, 0, 0, true))!.Value
+            is { Evading: { Risk: 0.5 } }, "revealed-roll HP1 dodge risk remains calculated");
 
-        // Favorable display must not change the recommendation policy.
+        // What unrolled cards leave open is averaged in the figures and in the recommendation alike.
         var uncertain = VisibleCombatAdvisor.Calculate(new(4, 2, 1, 10, 3, 0, 10, true))!.Value;
-        Check(KoLine(uncertain.DefendQuick) == "전투불능 0%", "own defense shows minimum risk");
-        Check(uncertain.DefendQuick.Split('\n')[0].Contains('~'), "damage range retained");
-        Check(KoLine(uncertain.DodgeQuick) == "전투불능 50%", "own dodge shows minimum risk");
-        Check(uncertain.Recommendation == RecommendedAction.Defend, "dodge only when it survives more often in every outcome");
+        Check(uncertain.Defending.Damage == "1~12" && CombatAdvisor.WholePercent(uncertain.Defending.Risk) == "38%", "an open defense shows its whole damage and its mean risk");
+        Check(uncertain.Evading is { Damage: "4~13" } && CombatAdvisor.WholePercent(uncertain.Evading!.Value.Risk) == "50%", "own dodge risk");
+        Check(uncertain.Recommendation == RecommendedAction.Defend, "dodge only when it survives more often");
 
         foreach (var hp in new[] { 1, 2, 5 })
         foreach (var attack in new[] { 0, 2, 5 })
@@ -52,15 +49,12 @@ public static class PresentationCheck
             var outcomes = (from a in Enumerable.Range(attack, 3)
                 from d in Enumerable.Range(defense, 3)
                 select CombatAdvisor.Calculate(new(hp, a + die, die, d))).ToArray();
-            Check(KoLine(advice.DefendQuick) == "전투불능 " + CombatAdvisor.Probability(outcomes.Min(x => x.Defend.KnockoutChance)) + "%",
-                "all visible defense endpoints");
-            Check(available ? KoLine(advice.DodgeQuick)
-                == "전투불능 " + CombatAdvisor.Probability(outcomes.Min(x => x.Dodge.KnockoutChance)) + "%" : advice.DodgeQuick == "회피 불가",
-                "all visible dodge endpoints and availability");
-            var dodgeEverywhere = outcomes.All(x => x.Dodge.KnockoutChance < x.Defend.KnockoutChance - 1e-9
-                || x.Dodge.ExpectedDamage == 0 && x.Defend.ExpectedDamage > 0);
-            var recommendation = available && dodgeEverywhere ? RecommendedAction.Dodge : RecommendedAction.Defend;
-            Check(advice.Recommendation == recommendation, "dodge only when it survives more often in every outcome");
+            double defend = outcomes.Average(x => x.Defend.KnockoutChance), dodge = outcomes.Average(x => x.Dodge.KnockoutChance);
+            Equal(defend, advice.Defending.Risk, "defense risk over every visible outcome");
+            Check(available == (advice.Evading != null), "dodge availability");
+            if (available) Equal(dodge, advice.Evading!.Value.Risk, "dodge risk over every visible outcome");
+            var safer = dodge < defend - 1e-9 || outcomes.All(x => x.Dodge.ExpectedDamage == 0) && outcomes.Any(x => x.Defend.ExpectedDamage > 0);
+            Check(advice.Recommendation == (available && safer ? RecommendedAction.Dodge : RecommendedAction.Defend), "dodge only when it survives more often");
         }
 
         foreach (var hp in new[] { 1, 5, 10 })
@@ -68,42 +62,38 @@ public static class PresentationCheck
         foreach (var defense in new[] { 0, 3 })
         foreach (var effect in new[] { default(HitModifiers), immune, reduced })
         {
-            var input = new PreRollCombat(9, hp, attack, attack + 1, defense, defense + 1) { Modifiers = effect };
-            var card = new CardBonus(true, 1, 3, 1);
-            var result = CardAdvisor.Calculate(input, card)!.Value;
-            var maximum = (from a in Enumerable.Range(attack, 2)
+            // An even range of ATK, DEF and card bonus is averaged; the unknown dodge is taken as the attacker would like it.
+            var average = new[] { false, true }.Max(dodge => (from a in Enumerable.Range(attack, 2)
                 from d in Enumerable.Range(defense, 2)
                 from bonus in Enumerable.Range(1, 3)
-                from dodge in new[] { false, true }
-                select CardAdvisor.BeforeRoll(hp, a + bonus, d, dodge, effect).KnockoutChance).Max();
-            Check(result.Details == CombatAdvisor.Probability(maximum) + "%", "card hover maximum across existing public bounds");
-            Check(!result.Details.Contains('~') && !result.Details.Contains('\n'), "one card probability only");
-            Check(CardAdvisor.Calculate(input, card with { Attack = false })!.Value.Details == "", "defense card long text remains absent");
+                select CardAdvisor.BeforeRoll(hp, a + bonus, d, dodge, effect).KnockoutChance).Average());
+            Equal(average, CardPlanner.Choose(new(true, hp, attack, new[] { .5, .5 }, defense, defense + 1) { Modifiers = effect },
+                new CardBonus?[] { new CardBonus(true, 1, 3, 1) }, 1, must: 0)!.Value.Then.EnemyKo, "card chance averaged over the public ranges");
             var encounter = EncounterAdvisor.Calculate(new EncounterInput(9, hp, attack, defense, hp, attack, defense, true)
                 { Modifiers = effect, EnemyModifiers = effect })!.Value;
-            Check(encounter.Quick == "상대 KO " + CombatAdvisor.Probability(encounter.EnemyKoMax)
-                + "%\n내 KO " + CombatAdvisor.Probability(encounter.SelfKoMin) + "%", "enemy maximum / own minimum encounter display");
+            Check(encounter.Quick == "상대 KO " + CombatAdvisor.WholePercent(encounter.EnemyKoMax)
+                + "\n내 KO " + CombatAdvisor.WholePercent(encounter.SelfKoMin), "enemy maximum / own minimum encounter display");
         }
 
         var unknown = new HitModifiers { AttackDistributionUnknown = true };
-        Check(CardAdvisor.Calculate(new PreRollCombat(9, 1, 0, 0, 0, 0) { Modifiers = unknown }, new(true, 1, 1, 1)) == null,
+        Check(CardPlanner.Choose(new(true, 1, 0, new[] { 1d }, 0, 0) { Modifiers = unknown }, new CardBonus?[] { new CardBonus(true, 1, 1, 1) }, 1) == null,
             "unknown pre-roll distribution unsupported");
         Check(EncounterAdvisor.Calculate(new EncounterInput(9, 1, 0, 0, 1, 0, 0, false) { Modifiers = unknown }) == null,
             "unknown encounter distribution unsupported");
         Check(VisibleCombatAdvisor.Calculate(new VisibleCombat(9, 1, 0, 0, 1, 0, 0, true)
             { Modifiers = new HitModifiers { DiceUnsupported = true } }) == null, "unsupported visible dice rejected");
-        Check(CardAdvisor.Calculate(new(0, 1, 0, 0, 0, 0), new(true, 1, 1, 1)) == null, "PvP/unknown map stays excluded");
+        Check(!CardAdvisor.Valid(new(0, 1, 0, 0, 0, 0)), "PvP/unknown map stays excluded");
 
         foreach (var language in new[] { "한국어", "English" })
         {
             ModText.Select(language);
-            Check(ModText.Text("전투불능 55.56%") == (language == "한국어" ? "전투불능 55.56%" : "KO 55.56%"), "existing label localization");
-            Check(ModText.Text("상대 KO 100%\n내 KO 0%") == (language == "한국어" ? "상대 KO 100%\n내 KO 0%" : "Enemy KO 100%\nSelf KO 0%"), "encounter localization");
-            var styled = AdviceText.Quick(uncertain.DefendQuick);
-            Check(styled.Contains("1~2") && !styled.Contains("최대") && !styled.Contains("최소") && !styled.Contains("내지는"),
+            Check(ModText.Text("예상 피해 3") == (language == "한국어" ? "예상 피해 3" : "Damage 3"), "existing label localization");
+            Check(ModText.Text("상대 KO 100%\n내 KO 0%") == (language == "한국어" ? "상대 KO 100%\n내 KO 0%" : "Enemy KO 100%\nKO Risk 0%"), "encounter localization");
+            var styled = AdviceText.Quick("예상 피해 " + uncertain.Defending.Damage);
+            Check(styled.Contains("1~12") && !styled.Contains("최대") && !styled.Contains("최소") && !styled.Contains("내지는"),
                 "shared hover/spectator styling retains damage only ranges, no extra wording");
-            var tiny = AdviceText.Quick("전투불능 " + CombatAdvisor.Probability(0.00001) + "%");
-            Check(System.Xml.Linq.XElement.Parse("<root>" + tiny + "</root>").Value.Contains("<0.01%"),
+            var tiny = AdviceText.Quick("KO " + CombatAdvisor.WholePercent(0.00001));
+            Check(System.Xml.Linq.XElement.Parse("<root>" + tiny + "</root>").Value.Contains("<1%"),
                 "tiny odds escape safely in rich text");
         }
         Console.WriteLine($"PASS: production probability presentation {_checks} assertions; numeric bounds and conservative advice preserved.");

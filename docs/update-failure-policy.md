@@ -22,6 +22,7 @@ helper는 BepInEx 설정 파일을 쓰지 않습니다. 적용 실패 시 영속
 | 정상 사용자 취소 | cancel 이벤트 및 marker; guard archive; 실패 latch 없음 |
 | 정확한 원래 게임/launcher/helper 생존 | 기다리고 새 작업 차단; 실패 기록/설정 OFF 저장 안 함 |
 | 정상 종료 대기 한도 만료 | FilesBusy로 종료; guard archive; 실패 latch 없음 |
+| 준비 중 다른 프로그램이 설치 기록 파일을 잡고 있음 | FilesBusy; 30초 뒤 최대 세 번 재시도; 실패 latch 없음 |
 | final download/verify/prepare/apply 오류 | 실패 latch 우선; 두 옵션 OFF |
 | journal 손상/복구 실패/owner 불확실 | 안전 차단·수동 확인; 자동 재시도 없음 |
 

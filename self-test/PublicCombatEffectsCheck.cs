@@ -24,6 +24,8 @@ namespace BetterAstralParty
         internal RuntimeObject? Call(string key, params object[] args) => Scalar is Dictionary<int, RuntimeObject> table
             ? key == "ContainsKey" ? Number(table.ContainsKey((int)args[0])) : table[(int)args[0]]
             : key == "get_Item" ? ((RuntimeObject[])Scalar!)[(int)args[0]] : Get(key);
+        // Contain(Int32) answers by ID where a test names the held buffs, else with its one scripted value.
+        internal RuntimeObject? CallOverload(string key, string[] types, params object[] args) => Get(key)?.Scalar is int[] held ? Number(held.Contains((int)args[0])) : Call(key, args);
         internal static IntPtr FindClass(string ns, string name) => IntPtr.Zero;
         internal static RuntimeObject? StaticCall(IntPtr type, string name) => Tables.GetValueOrDefault(name);
         internal static RuntimeObject? StaticField(IntPtr type, string name) => Tables.GetValueOrDefault(name);
@@ -43,6 +45,12 @@ internal static class PublicCombatEffectsCheck
                 ("Item1", RuntimeObject.List()), ("Item2", RuntimeObject.List(properties))))))), "test", null);
         void Check(bool condition) { if (!condition) throw new Exception("Public mark regression"); }
         Check(Read(Array.Empty<RuntimeObject>()) == new HitModifiers());
+        // The Airbag chip counts from the energy it costs on, and only for its holder.
+        HitModifiers? Holder(bool chip, int? energy) => PublicCombatEffects.Read(RuntimeObject.Node(
+            ("buffContainer", RuntimeObject.Node(("Contain", RuntimeObject.Number(chip)), ("GetShowBuffs", RuntimeObject.Node(("Item1", RuntimeObject.List()), ("Item2", RuntimeObject.List()))))),
+            ("Property", energy is { } value ? RuntimeObject.Node(("EnergyNum", RuntimeObject.Node(("property", RuntimeObject.Node(("Value", RuntimeObject.Number(value))))))) : RuntimeObject.Node())), "test", null);
+        Check(Holder(true, 6) == new HitModifiers() { Airbag = true } && Holder(true, 12)!.Value.Airbag);
+        Check(Holder(true, 5) == new HitModifiers() && Holder(false, 6) == new HitModifiers() && Holder(true, null) == new HitModifiers());
         var mark = Read(new[] { Property(10006, 1) });
         Check(mark == new HitModifiers(1));
         Check(Read(new[] { Property(10006, 3), Property(10006, 3), Property(10004, 7) }) == new HitModifiers(1));
@@ -117,6 +125,54 @@ internal static class PublicCombatEffectsCheck
             var advice = CombatAdvisor.Calculate(new(10,6,3,0) { Modifiers = fixedDodge });
             Check(advice.Recommendation == RecommendedAction.Dodge && advice.Dodge.ExpectedDamage == 0, "fixed-4 reproduction corrected");
             Check(VisibleCombatAdvisor.Calculate(new(9,10,3,3,3,0,0,true) { Modifiers = fixedDodge })?.Recommendation == RecommendedAction.Dodge, "choice UI shares fixed dodge");
+            // What an attack adds before its fight opens (OnAttack). The figures are those of replays and logs of 2026-09 to 12. Marks, 치유,
+            // Starlight and 증거 are property effects (Item2), as the game lists them: read as buffs, 증거 never counted up to 2026.12.7-dev.18.
+            RuntimeObject Side(int type, int[] skills, int hp, int max, int coins, int[] held, (int Id, int Count)[] properties, params RuntimeObject[] buffs) => RuntimeObject.Node(
+                ("characterType", RuntimeObject.Number(type)), ("player", RuntimeObject.Node(("GetBattlePassiveSkillId", Numbers(skills)))),
+                ("Property", RuntimeObject.Node(("HP", RuntimeObject.Node(("Value", RuntimeObject.Number(hp)))), ("maxHP", RuntimeObject.Number(max)),
+                    ("gold", RuntimeObject.Node(("Value", RuntimeObject.Number(coins)))))),
+                ("buffContainer", RuntimeObject.Node(("Contain", RuntimeObject.Number(held)), ("GetShowBuffs", RuntimeObject.Node(("Item1", RuntimeObject.List(buffs)),
+                    ("Item2", RuntimeObject.List(properties.Select(p => RuntimeObject.Node(("buffId", RuntimeObject.Number(p.Id)), ("property", RuntimeObject.Node(("Value", RuntimeObject.Number(p.Count)))))).ToArray())))))));
+            RuntimeObject Fighter(int[] held, int hp = 11, int coins = 0, int[]? skills = null, (int, int)[]? properties = null, params RuntimeObject[] buffs) =>
+                Side(1, skills ?? Array.Empty<int>(), hp, 11, coins, held, properties ?? Array.Empty<(int, int)>(), buffs);
+            RuntimeObject Monster(int marks = 0, params RuntimeObject[] buffs) => Side(2, Array.Empty<int>(), 9, 9, 0, Array.Empty<int>(), marks > 0 ? new[] { (10006, marks) } : Array.Empty<(int, int)>(), buffs);
+            void Gains(RuntimeObject attacker, RuntimeObject target, int attack, int damage, string message)
+            {
+                var gain = PublicCombatEffects.OnAttack(attacker, target);
+                Check(gain == (attack, damage), message + ": " + gain);
+            }
+            var chips = new Dictionary<int, RuntimeObject>();
+            void Chip(int id, int buff, params int[] values) => chips[id] = RuntimeObject.Node(("Params", Numbers(values)), ("BuffId", RuntimeObject.Number(buff)));
+            RuntimeObject.Tables["get_Relic"] = RuntimeObject.Node(("InfoDict", new RuntimeObject { Scalar = chips }));
+            Chip(50013, 5001301, 1,4,1); Chip(50043, 5004301, 5,20,-6,30); Chip(50044, 5004401, 1,2); Chip(50052, 5005201, 2,1);
+            Catalog(106712, 10671201, 1); Catalog(106812, 10681201, 5,1,1); configs[106812].Members["BuffId"] = Numbers(10681201, 10681202);
+            Catalog(12712, 1271201, 3,1,12702,10); Catalog(30714, 3071401, 307,3071402,2);
+            var evident = Fighter(Array.Empty<int>(), properties: new[] { (10013, 3) });
+            Gains(Side(2, new[] {104011, 106712}, 9, 9, 0, Array.Empty<int>(), Array.Empty<(int, int)>()), evident, 3, 0, "교도소장: ATK per 증거 of the target");
+            Gains(Side(2, new[] {106812}, 9, 9, 0, Array.Empty<int>(), Array.Empty<(int, int)>()), evident, 3, 0, "간수: ATK per 증거 of the target");
+            Gains(Side(2, new[] {104011}, 9, 9, 0, Array.Empty<int>(), Array.Empty<(int, int)>()), evident, 0, 0, "another monster");
+            Gains(Fighter(Array.Empty<int>()), Monster(3), 0, 0, "a hero without such an effect");
+            Check(PublicCombatEffects.OnAttack(null, evident) == default && PublicCombatEffects.OnAttack(evident, null) == default, "nobody adds nothing");
+            var cured = new[] { (10004, 5) };
+            Gains(Fighter(new[] { 5001001 }, properties: cured), Monster(), 5, 0, "커터칼 at full HP");
+            Gains(Fighter(new[] { 5001001, 5001101 }, properties: cured), Monster(), 10, 0, "both 커터칼");
+            Gains(Fighter(new[] { 5001001 }, hp: 10, properties: cured), Monster(), 0, 0, "커터칼 below full HP");
+            Gains(Fighter(new[] { 5001301 }, properties: new[] { (10005, 10) }), Monster(), 2, 0, "손전등: +1 per four Starlight");
+            Gains(Fighter(new[] { 5004301 }, coins: 43), Monster(), 13, 0, "스타 코인 해머: 30 % of 43 coins");
+            Gains(Fighter(new[] { 5004301 }, coins: 20), Monster(), 0, 0, "스타 코인 해머 needs more than 20 coins");
+            Gains(Fighter(new[] { 5005201 }), Monster(), 0, 1, "표준 조준경 marks an unmarked target");
+            Gains(Fighter(new[] { 5005201 }), Monster(2), 0, 0, "a marked target takes no more from another mark");
+            Gains(Fighter(new[] { 5004401 }), Monster(4), 10, 0, "이글 아이 조준경 counts its own mark");
+            Gains(Fighter(new[] { 5004401, 5005201 }), Monster(), 4, 1, "both marks count for 이글 아이 조준경");
+            Gains(Fighter(new[] { 5005201 }, skills: new[] { 12712 }), Monster(), 3, 1, "127 against the mark it just set");
+            Gains(Fighter(Array.Empty<int>(), skills: new[] { 12712 }), Monster(), 0, 0, "127 against an unmarked monster");
+            Gains(Fighter(new[] { 1270202 }, skills: new[] { 12712 }), Monster(1), 4, 0, "127 out of 은신");
+            Gains(Fighter(Array.Empty<int>(), skills: new[] { 30713, 30714, 30715 }), Monster(0, Buff(3071402, 0)), 2, 0, "히로 against 올바르지 않음");
+            Gains(Fighter(Array.Empty<int>(), skills: new[] { 30714 }), Monster(), 0, 0, "히로 against another monster");
+            Catalog(106712, 10671201, 1, 1); Chip(50043, 5004301, 5,20,-6);
+            Gains(Side(2, new[] {106712}, 9, 9, 0, Array.Empty<int>(), Array.Empty<(int, int)>()), evident, 0, 0, "a changed skill table");
+            Gains(Fighter(new[] { 5004301 }, coins: 43), Monster(), 0, 0, "a changed chip table");
+            RuntimeObject.Tables.Remove("get_Relic");
             // Moses's 정밀 기술 (1251201, STRSkill 12512 Params [3, 2, 1]): the dodge die is always above the stack count.
             Catalog(12512, 1251201, 3,2,1);
             var precise = PublicCombatEffects.Read(Actor(Array.Empty<int>(), Buff(1251201, 2)), "dice", ordinary)!.Value;
@@ -127,6 +183,33 @@ internal static class PublicCombatEffectsCheck
             Check(CombatAdvisor.Calculate(new(5,9,2,0) { Modifiers = precise }).Dodge.ExpectedDamage == 0
                 && CombatAdvisor.Calculate(new(5,9,2,0) { Modifiers = precise }).Recommendation == RecommendedAction.Dodge, "a floor above the attack die is a certain escape");
             Check(Math.Abs(CombatAdvisor.Calculate(new(5,9,4,0) { Modifiers = precise }).Dodge.KnockoutChance - .5) < 1e-9, "faces 3..6 against a 4: two of four escape");
+            // Chips without an icon (50057, 50059, 50024): faces, even odds and no counterattack, only for a player who holds them.
+            var relics = new Dictionary<int, RuntimeObject>();
+            void Relic(int id, int buff, params int[] values) => relics[id] = RuntimeObject.Node(("Params", Numbers(values)), ("BuffId", RuntimeObject.Number(buff)));
+            RuntimeObject.Tables["get_Relic"] = RuntimeObject.Node(("InfoDict", new RuntimeObject { Scalar = relics }));
+            Relic(50057, 5005701, 1,50,6,50); Relic(50059, 5005901, 6); Relic(50024, 5002401, 50,8,1060102);
+            RuntimeObject Holder(int hp, int[] held, int type = 1)
+            {
+                var actor = Actor(Array.Empty<int>());
+                actor.Members["characterType"] = RuntimeObject.Number(type);
+                actor.Members["buffContainer"].Members["Contain"] = new() { Scalar = held };
+                actor.Members["Property"] = RuntimeObject.Node(("HP", RuntimeObject.Node(("Value", RuntimeObject.Number(hp)))), ("maxHP", RuntimeObject.Number(11)));
+                return actor;
+            }
+            var ends = new DiceFaces(66);
+            HitModifiers Chips(RuntimeObject target, RuntimeObject from) => PublicCombatEffects.Read(target, "dice", from)!.Value;
+            Check(Chips(ordinary, Holder(10, new[] { 5005701 })) is { NoCounter: false, PreRollDiceKnown: true } two && two.AttackDice == ends && two.DefenseDice == default, "an attacker's dice of 1 and 6");
+            Check(Chips(Holder(10, new[] { 5005701 }), ordinary) is { PreRollDiceKnown: true } own && own.DefenseDice == ends && own.DodgeDice == ends && own.AttackDice == default, "a defender's dice of 1 and 6");
+            Check(Math.Abs(CardAdvisor.BeforeRoll(8, 3, 0, false, Chips(ordinary, Holder(10, new[] { 5005701 }))).KnockoutChance - 1 / 12d) < 1e-9, "half the time a 6");
+            Check(Chips(ordinary, Holder(10, new[] { 5005901 })) is { NoCounter: true } six && six.AttackDice == DiceFaces.Range(6,6), "always 6, not counterattacked");
+            Check(Chips(ordinary, Holder(10, new[] { 5005901, 5005701 })).AttackUnsupported, "the two dice chips together are not combined");
+            Check(Chips(Holder(10, new[] { 5005901 }), ordinary) is { NoCounter: false } defending && defending.DefenseDice == default, "always 6 is for the attack die alone");
+            Check(Chips(ordinary, Holder(5, new[] { 5002401 })).NoCounter && !Chips(ordinary, Holder(6, new[] { 5002401 })).NoCounter, "Adrenaline at half the HP");
+            Check(!Chips(ordinary, Holder(5, new[] { 5002401, 5005901 }, type: 2)).NoCounter, "monsters hold no chips");
+            var clash = Holder(10, new[] { 5005701 }); clash.Members["player"].Members["GetBattlePassiveSkillId"] = Numbers(104011);
+            Check(Chips(clash, ordinary).DiceUnsupported, "two rules on the same dice are not combined");
+            Relic(50057, 5005701, 1,40,6,50);
+            Check(Chips(ordinary, Holder(10, new[] { 5005701 })).AttackUnsupported, "uneven weights are not modeled");
             Catalog(12512, 1251201, 3,2);
             Check(PublicCombatEffects.Read(Actor(Array.Empty<int>(), Buff(1251201, 1)), "dice", ordinary)!.Value.DiceUnsupported, "a changed 12512 schema is unsupported");
             var source = Actor(new[] {106311});
@@ -138,9 +221,9 @@ internal static class PublicCombatEffectsCheck
             var capped = PublicCombatEffects.Read(Actor(Array.Empty<int>(), Buff(1250101)), "dice", ordinary)!.Value;
             Check(capped.DefenseDice == DiceFaces.Range(1,3) && capped.DodgeDice == default, "vulnerability caps defense, not dodge");
             Check(capped.DefenseDistributionUnknown && ranged.AttackDistributionUnknown, "support does not invent uniform weights");
-            Check(CardAdvisor.Calculate(new(9,10,5,5,2,2) { Modifiers = ranged }, new(true,1,1,1)) == null, "unknown attack weights do not fabricate card percentages");
+            Check(CardPlanner.Choose(new(true,10,5,new[]{1d},2,2) { Modifiers = ranged }, new CardBonus?[] { new CardBonus(true,1,1,1) }, 1) == null, "unknown attack weights do not fabricate card percentages");
             var bounded = VisibleCombatAdvisor.Calculate(new(9,10,3,3,3,0,0,true) { Modifiers = capped })!.Value;
-            Check(bounded.DefendQuick.Contains("3~5") && bounded.Recommendation == RecommendedAction.Defend, "unknown defense weights bound damage; a survivable defense is recommended");
+            Check(bounded.Defending.Damage == "3~5" && bounded.Recommendation == RecommendedAction.Defend, "unknown defense weights bound damage; a survivable defense is recommended");
             Check(CardKoMinimum.Calculate(new(9,10,5,5,2,2) { Modifiers = ranged }, null, possible:true) != null, "known support keeps KO thresholds despite unknown weights");
             Check(PublicCombatEffects.Read(ordinary, "dice", Actor(Array.Empty<int>(), Buff(1250101)))!.Value.AttackDice == DiceFaces.Range(1,3), "source attack cap");
             var unknown = PublicCombatEffects.Read(ordinary, "dice", Actor(new[] {106311}, Buff(1250101)))!.Value;
@@ -174,15 +257,14 @@ internal static class PublicCombatEffectsCheck
             var zeroPair = CardKoMinimum.Calculate(zeroDefense, null)!.Value;
             // HP 8, ATK 5 + die against DEF 2 + 0: 3 + die, so a 5 or 6 is a certain KO.
             Check(zeroPair == new KoPair(5, CardKoMinimum.ZeroRow) && CardDiceLayout.Status(zeroPair, CardKoMinimum.OutcomeRange(zeroDefense, null), 8) == ""
-                && CardDiceLayout.Content(zeroPair, 0, 1, defenseDice: zeroDefense.Modifiers.DefenseDice) == (0, "=", "") && CardDiceLayout.Content(zeroPair, 0, 0, defenseDice: zeroDefense.Modifiers.DefenseDice) == (5, "≥", ""),
-                "KO against a 0 defense die needs only the attack die, and the defense row reads = 0");
+                && CardDiceLayout.View(zeroPair, "", false, false, zeroDefense.Modifiers) is { DefenseFaces: 1, DefenseLit: 1, AttackFaces: CardDiceLayout.AllFaces, AttackLit: 0b1100000 },
+                "KO against a 0 defense die needs only the attack die, and the defense row is one lit 0");
             // HP 3, ATK 5 + 0 against DEF 1 + die: 4 - die (at least 1), so Moses survives from a 2.
             var zeroAttack = new PreRollCombat(4, 3, 5, 5, 1, 1) { Modifiers = markedHits };
             var zeroSurvival = CardKoMinimum.Survival(zeroAttack, null)!.Value;
             Check(zeroSurvival == new KoPair(0, 2) && CardDiceLayout.Status(zeroSurvival, CardKoMinimum.OutcomeRange(zeroAttack, null), 3, true) == ""
-                && CardDiceLayout.Content(zeroSurvival, 0, 0, true, attackDice: markedHits.AttackDice) == (0, "=", "")
-                && CardDiceLayout.Content(zeroSurvival, 0, 1, true, defenseDice: markedHits.DefenseDice, attackDice: markedHits.AttackDice) == (2, "≥", ""),
-                "survival against a 0 attack die needs only the defense die, and the attack row reads = 0");
+                && CardDiceLayout.View(zeroSurvival, "", false, true, markedHits) is { AttackFaces: 1, AttackLit: 1, DefenseLit: 0b1111100 },
+                "survival against a 0 attack die needs only the defense die, and the attack row is one lit 0");
             Check(CardKoMinimum.RevealedDie(1, true, 0, true) && !CardKoMinimum.RevealedDie(1, true, 0) && DiceFaces.Range(0, 0).Valid && !default(DiceFaces).Contains(0),
                 "a shown 0 counts as revealed only for a 0-only attacker; ordinary dice never include 0");
             var uncounted = PublicCombatEffects.Read(Actor(Array.Empty<int>(), Buff(10007), Buff(2102101), Buff(9999901, 1, 2)), "dice",
@@ -194,7 +276,7 @@ internal static class PublicCombatEffectsCheck
             Check(PublicCombatEffects.Read(Actor(Array.Empty<int>(), Buff(10711102, 2), Buff(10711103), Buff(10721101, 3), Buff(10741101), Buff(5008702), Buff(8000101), Buff(3081104)), "dice", ordinary)!.Value.Unknown.Count == 0,
                 "2026-10 stat, movement and card buffs are audited neutral");
             Check(CombatAdvisor.FinalDamage(10,7,4,false,0,unknown) == 3, "observed final totals remain calculable without dice distribution");
-            Check(CardAdvisor.Calculate(new(9,10,5,5,2,2) { Modifiers = unknown }, new(true,1,1,1)) == null, "unsupported card calculation withheld");
+            Check(CardPlanner.Choose(new(true,10,5,new[]{1d},2,2) { Modifiers = unknown }, new CardBonus?[] { new CardBonus(true,1,1,1) }, 1) == null, "unsupported card calculation withheld");
             Check(EncounterAdvisor.Calculate(new(9,10,5,2,10,5,2,false) { EnemyModifiers = unknown }) == null, "unsupported encounter cannot throw");
             foreach (var faces in new[] {default(DiceFaces), DiceFaces.Range(3,6), DiceFaces.Range(6,6), DiceFaces.Range(1,3)})
             foreach (var defense in new[] {default(DiceFaces), DiceFaces.Range(1,3)})
@@ -456,6 +538,11 @@ internal static class PublicCombatEffectsCheck
                 Check(Dealt(Buff(5010001, stacks)) == new HitModifiers() { DealtBonus = stacks }, "Ceremonial Sword deals its count");
             Check(Dealt(Buff(5010001, 2), Buff(5010201, 1)) == new HitModifiers() { DealtBonus = 3 }, "two chips' damage dealt add");
             Check(PublicCombatEffects.Read(Actor(1, null, Buff(5010001, 2)), "test.dealt", plain) == new HitModifiers(), "a sword holder taking a hit gets nothing");
+            // The tags of the Battle Status row: the defender's effects by what it takes, the attacker's by what it deals.
+            int Tag(bool attacker, int id, int stacks = 0, int delay = 0, bool property = false) => PublicCombatEffects.Change(attacker, property, id, stacks, delay, plain, plain);
+            Check(Tag(false, 8000001) == -2 && Tag(false, 6020102) == -3 && Tag(false, 10006, 3, property: true) == 1 && Tag(true, 5010001, 2) == 2, "tags show what an effect alone changes");
+            Check(Tag(true, 8000001) == 0 && Tag(false, 5010001, 2) == 0 && Tag(true, 10006, 3, property: true) == 0, "no tag on the side whose hit it does not change");
+            Check(Tag(false, 8000001, delay: 1) == 0 && Tag(false, 10006, 0, property: true) == 0 && Tag(false, 2103201) == 0, "no tag on a delayed effect, an empty mark or a mere ATK buff");
             // Logged hits by a holder, 2026-12-17 to 19 (a marked defender has Bonus 1).
             foreach (var (atk, def, bonus, stacks, server) in new[] { (32, 9, 0, 1, 24), (17, 9, 0, 1, 9), (22, 7, 1, 1, 17), (69, 11, 0, 2, 60), (29, 6, 1, 2, 26), (30, 9, 0, 2, 23) })
                 Check(CombatAdvisor.FinalDamage(999, atk, def, false, 3, new HitModifiers(bonus) { DealtBonus = stacks }) == server, "logged Ceremonial Sword hits");

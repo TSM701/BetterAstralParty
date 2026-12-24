@@ -27,6 +27,14 @@ internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int A
         catch (Exception ex) { Fail(ex); return null; }
     }
 
+    // Whether Decided has an answer, for a look each frame.
+    internal static bool Ended(RuntimeObject? director)
+    {
+        if (_failed || director == null) return false;
+        try { return Shown(director) is { } fight && fight.Data.Field("isEnd")!.Value<bool>(); }
+        catch (Exception ex) { Fail(ex); return false; }
+    }
+
     // Rolled card values (user-decided 2026-11-11): the server sends every rolled card bonus the moment the card is used
     // (a non-end BattleS2C), before either die. Atk then holds the attacker's value plus its thrown die (Point), and Def the
     // defender's value plus its die once the fight ends; in the logged match of 2026-11-10 that value equalled the final
@@ -85,11 +93,41 @@ internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int A
     private static FinalBoost AttackerBoost(RuntimeObject attacker)
     {
         var bonus = attacker.Get("CardCombatBonus");
-        var count = 0;
         for (int i = 0, total = bonus?.Get<int>("Count") ?? 0; i < total; i++)
-            if (bonus!.Call("get_Item", i)!.Get<int>("CardId") == PowerfulAttack) count++;
-        // The live card's percent (Params [ATK min, max, final percent]); an unreadable one leaves the boost invalid.
-        return count == 0 ? default : new(PublicCombatEffects.Parameter("Card", PowerfulAttack, 2, 3, 0, 0) ?? 0, count);
+            // The live card's percent (Params [ATK min, max, final percent]); an unreadable one leaves the boost invalid.
+            if (bonus!.Call("get_Item", i)!.Get<int>("CardId") == PowerfulAttack) return new(PublicCombatEffects.Parameter("Card", PowerfulAttack, 2, 3, 0, 0) ?? 0, 1);
+        return default;
+    }
+
+    // Whether the shown fight is a counterattack, which nobody answers with another one (none of the 15 logged on 2026-12-23 was, and
+    // a monster with the Counter flag did not in the reported one). Both the advice and the counter icons ask, each on its own.
+    private static readonly CounterattackTrack Counter = new();
+    private static bool _counterFailed;
+    internal static bool Counterattack(RuntimeObject? director)
+    {
+        if (_counterFailed || director == null) return false;
+        try
+        {
+            return Counter.Step((director.Field("attackerId")!.Value<long>(), director.Field("defendeId")!.Value<long>()),
+                director.Field("COUNTERATTACK")!.Value<bool>(), director.Get("fightData")?.Field("isEnd")?.Value<bool>());
+        }
+        catch (Exception ex) { _counterFailed = true; Plugin.Diagnostics.Error("ServerFight.Counterattack", ex); return false; }
+    }
+
+    // Whether the shown fight's attack has begun: its cutscene, the KO or survived show and a chain attack all follow (PK_SHow). Null while
+    // the data is a counterattack's already and the stage still the last fight's. Nothing resets the game's step, so one past the dice
+    // counts for a decided fight only: the decision and the step back to the dice come in one call.
+    private const int AttackerHit = 2; // BattleShowDirector.PKShowProcess.
+    private static bool _attackFailed;
+    internal static bool? Attacked(RuntimeObject? director)
+    {
+        if (_attackFailed || director == null) return false;
+        try
+        {
+            if (director.Field("_pkShowProcess")!.Value<int>() < AttackerHit) return false;
+            return Shown(director) is { } fight ? fight.Data.Field("isEnd")!.Value<bool>() : null;
+        }
+        catch (Exception ex) { _attackFailed = true; Plugin.Diagnostics.Error("ServerFight.Attacked", ex); return false; }
     }
 
     // ActiveBattlePlatform binds the shown fight's players; a counterattack is its own battle with its own data.

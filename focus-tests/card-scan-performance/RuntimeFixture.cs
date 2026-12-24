@@ -45,6 +45,7 @@ namespace BetterAstralParty
     internal static class Plugin
     {
         internal static readonly Setting<bool> ActionAdvice = new(true), KoDiceTarget = new(true), CardAdvice = new(true), KoSpectator = new(true), KoCardHover = new(true);
+        internal static readonly Setting<string> CardAdviceAttack = new("Best"), CardAdviceDefend = new("Best");
         internal static readonly Setting<float> UiScale = new(1);
         internal static Diagnostics? MinimalDiagnostics;
     }
@@ -60,23 +61,18 @@ namespace BetterAstralParty
         internal static bool Visible(RuntimeObject? node) => node != null && node.Visible && !node.Disposed;
         internal static IReadOnlyList<RuntimeObject> PointerPath() => Hit;
     }
-    internal static class AdviceText { internal static string CardTitle(string title) => title; }
-    internal sealed class AdviceBadge
+    internal static class CardPlanUi
     {
-        internal readonly RuntimeObject Panel = new("OwnedPanel") { Native = false };
-        private readonly RuntimeObject _face;
-        internal AdviceBadge(RuntimeObject face, int width, int height, int fontSize)
-        { _face = face; if (Check.Capture) Check.Effects.Add($"create:{face.Pointer}:{width}:{height}:{fontSize}"); }
-        internal void Show(string title, bool recommended, float scale, float offset)
-        { if (Check.Capture) Check.Effects.Add($"show:{_face.Pointer}:{title}:{recommended}:{scale}:{offset}"); }
-        internal void Hide() { if (Check.Capture) Check.Effects.Add($"hide:{_face.Pointer}"); }
-        internal void Dispose() { Panel.Disposed = true; if (Check.Capture) Check.Effects.Add($"dispose:{_face.Pointer}"); }
+        internal static void Read(RuntimeObject fight, RuntimeObject ui, PreRollCombat input, int role, List<HandCard> hand)
+        { if (Check.Capture) Check.Effects.Add($"plan:{input}:{role}:" + string.Join("|", hand.Select(card => $"{card.Button.Pointer}/{card.Face.Pointer}/{card.Guid}/{card.Bonus}/{card.Cost}/{card.Usable}/{card.Blocked}"))); }
+        internal static void Tick() { if (Check.Capture) Check.Effects.Add("plan-tick"); }
+        internal static void Clear() { if (Check.Capture) Check.Effects.Add("plan-clear"); }
     }
     internal static class ShushuShieldUi { internal static bool BlocksCard(IntPtr card) => false; }
     internal static class CardDiceUi
     {
-        internal static void Show(RuntimeObject ui, RuntimeObject point, PreRollCombat input, CardBonus? card, bool preview, bool unsupported)
-        { if (Check.Capture) Check.Effects.Add($"dice:{input}:{card}:{preview}:{unsupported}"); }
+        internal static void Show(RuntimeObject ui, RuntimeObject attack, RuntimeObject defense, PreRollCombat input, CardBonus? card = null, bool preview = false)
+        { if (Check.Capture) Check.Effects.Add($"dice:{input}:{card}:{preview}"); }
         internal static void Hide() { if (Check.Capture) Check.Effects.Add("dice-hide"); }
         internal static void Clear() { if (Check.Capture) Check.Effects.Add("dice-clear"); }
         internal static void Animate() { if (Check.Capture) Check.Effects.Add("dice-animate"); }
@@ -96,6 +92,7 @@ namespace BetterAstralParty
             {
                 var card = new RuntimeObject("UIHandCard_Button_Card"); Cards.Items.Add(card);
                 card.References["IsRelease"] = RuntimeObject.Box(false); card.References["_EnableUse"] = RuntimeObject.Box(true);
+                var data = new RuntimeObject("HandCardData"); card.References["CardData"] = data; data.References["Guid"] = RuntimeObject.Box(100 + i);
                 var face = new RuntimeObject("UICom_Card"); card.References["com_Card"] = face; face.Values["opened"] = true;
                 var icon = new RuntimeObject("Icon"); face.References["com_CardIcon"] = icon;
                 var cost = new RuntimeObject("Cost"); icon.References["Cost"] = cost; cost.Values["selectedIndex"] = i % 3;
@@ -134,8 +131,8 @@ namespace BetterAstralParty
         private static (NativeRead[] Reads, string[] Effects) Observe(World world, bool legacy, Action? change = null)
         {
             Capture = false; CardUi.Clear(); ReferenceCardUi.Clear(); Reads.Clear(); Effects.Clear(); Capture = true;
-            void Update() { if (legacy) ReferenceCardUi.Update(world.Fight, world.Ui, world.Input, world.Point); else CardUi.Update(world.Fight, world.Ui, world.Input, world.Point); }
-            Update(); Update(); // Same snapshot must retain result/badge caching.
+            void Update() { if (legacy) ReferenceCardUi.Update(world.Fight, world.Ui, world.Input, world.Point, world.Point); else CardUi.Update(world.Fight, world.Ui, world.Input, world.Point, world.Point); }
+            Update(); Update(); // The same snapshot is handed over alike.
             if (change != null) { change(); Update(); }
             Capture = false; return (Reads.ToArray(), Effects.ToArray());
         }
@@ -143,7 +140,7 @@ namespace BetterAstralParty
         {
             var before = Observe(world, true); var after = Observe(world, false);
             Require(before.Reads.SequenceEqual(after.Reads), "Native read count/order drift in case " + _cases);
-            Require(before.Effects.SequenceEqual(after.Effects), "Badge/preview/diagnostic output drift in case " + _cases); _cases++;
+            Require(before.Effects.SequenceEqual(after.Effects), "Hand-over/preview/diagnostic output drift in case " + _cases); _cases++;
         }
         private static void Failure(World world)
         {
@@ -152,8 +149,8 @@ namespace BetterAstralParty
                 Capture = false; CardUi.Clear(); ReferenceCardUi.Clear(); Reads.Clear(); Effects.Clear(); Capture = true;
                 try
                 {
-                    if (legacy) ReferenceCardUi.Update(world.Fight, world.Ui, world.Input, world.Point);
-                    else CardUi.Update(world.Fight, world.Ui, world.Input, world.Point);
+                    if (legacy) ReferenceCardUi.Update(world.Fight, world.Ui, world.Input, world.Point, world.Point);
+                    else CardUi.Update(world.Fight, world.Ui, world.Input, world.Point, world.Point);
                 }
                 catch (InvalidOperationException error)
                 { Capture = false; return (Reads.ToArray(), Effects.ToArray(), error.Message); }
@@ -195,7 +192,7 @@ namespace BetterAstralParty
                     config.References["BuffIds"].Items.Clear(); var parameters = config.References["Params"].Items; parameters.Clear();
                     for (var parameter = 0; parameter < length; parameter++) parameters.Add(RuntimeObject.Box(parameter < 2 ? 1 + index % 3 : index % 2));
                 }
-                Equivalent(world); // Equal/different costs, both counter-prevention values and usable dominance.
+                Equivalent(world); // Equal/different costs, both counter-prevention values and usability.
             }
             foreach (var index in new[] { 0, 1 })
             {
@@ -227,7 +224,7 @@ namespace BetterAstralParty
         private static (long Bytes, double Ms) Measure(World world, bool legacy)
         {
             Capture = false; CardUi.Clear(); ReferenceCardUi.Clear();
-            void Update() { if (legacy) ReferenceCardUi.Update(world.Fight, world.Ui, world.Input, world.Point); else CardUi.Update(world.Fight, world.Ui, world.Input, world.Point); }
+            void Update() { if (legacy) ReferenceCardUi.Update(world.Fight, world.Ui, world.Input, world.Point, world.Point); else CardUi.Update(world.Fight, world.Ui, world.Input, world.Point, world.Point); }
             for (var i = 0; i < 2000; i++) Update();
             var bytes = GC.GetAllocatedBytesForCurrentThread(); var start = Stopwatch.GetTimestamp();
             for (var i = 0; i < 10000; i++) Update();

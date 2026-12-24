@@ -344,7 +344,7 @@ namespace BetterAstralParty.Installation
         private void Render()
         {
             SuspendLayout();
-            Text = _emergency ? T("BetterAstralParty 강제 제거", "Force-uninstall BetterAstralParty")
+            Text = _emergency ? T("BetterAstralParty 강제 제거", "Force Uninstall BetterAstralParty")
                 : _removal ? T("BetterAstralParty 제거", "Uninstall BetterAstralParty") : T("BetterAstralParty 설치", "Install BetterAstralParty");
             _language.Text = _korean ? "English" : "한국어"; _language.Location = new Point(ClientSize.Width - _language.PreferredWidth - S(20), S(24));
             _header.Invalidate();
@@ -378,22 +378,22 @@ namespace BetterAstralParty.Installation
         // Force-Uninstall's ready screen: what goes for good, and a check box as the consent the console took as "y".
         private void RenderForceReady()
         {
-            var y = Title(T("BetterAstralParty 강제 제거", "Force-uninstall BetterAstralParty"), 20);
-            y = Note(T("Uninstall.cmd로 지우지 못할 때 씁니다. 지운 파일은 되돌릴 수 없습니다.", "Use it when Uninstall.cmd fails. Deleted files cannot be restored."), y);
+            var y = Title(T("BetterAstralParty 강제 제거", "Force Uninstall BetterAstralParty"), 20);
+            y = Note(T("Uninstall.cmd로 지우지 못할 때 씁니다. 지운 파일은 되돌릴 수 없습니다.", "Use this if Uninstall.cmd fails. Deleted files cannot be restored."), y);
             y += S(14);
             AddLabel(T("게임 폴더", "Game folder"), 24, y, 0, 9.75f, true, Ink); y += S(22);
             _body.Controls.Add(new TextBox { ReadOnly = true, Text = _game ?? "", Location = new Point(S(24), y), Width = S(424), BackColor = Color.White });
             var change = SecondaryButton(T("변경…", "Change…"), ChooseFolder); change.Location = new Point(S(456), y - S(2)); change.Width = S(80); _body.Controls.Add(change);
             y += S(40);
             var something = _removeCount != 0 || _deleteDirectories != 0 || _shortcut;
-            var rows = new List<(GlyphKind, string)> { (GlyphKind.Check, _chosen ? T("선택한 게임 폴더입니다", "The folder you chose") : T("Steam에서 찾은 게임 폴더입니다", "The folder Steam reports")) };
+            var rows = new List<(GlyphKind, string)> { (GlyphKind.Check, _chosen ? T("선택한 게임 폴더입니다", "The game folder you chose") : T("Steam에서 찾은 게임 폴더입니다", "The game folder found through Steam")) };
             rows.Add(_gameRunning ? (GlyphKind.Warning, T("게임이 켜져 있습니다. 진행하기 전에 종료하세요", "The game is running. Close it before you continue"))
                 : (GlyphKind.Check, T("게임이 꺼져 있습니다", "The game is closed")));
             rows.Add(_removeCount == 0 && _deleteDirectories == 0 ? (GlyphKind.Info, T("지울 BetterAstralParty 파일이 없습니다", "No BetterAstralParty files to delete"))
                 : (GlyphKind.Warning, T("파일 " + _removeCount + "개와 폴더 " + _deleteDirectories + "개를 백업 없이 지웁니다", "Deletes " + _removeCount + " files and " + _deleteDirectories + " folders without a backup")));
             if (something) rows.Add((GlyphKind.Clock, T("예상 시간 " + Span(_estimate), "Takes " + Span(_estimate))));
             rows.Add((GlyphKind.Check, T("공용 로더와 다른 모드, 한국어 패치는 그대로입니다", "The shared loader and other mods stay")));
-            if (_shortcut) rows.Add((GlyphKind.Info, T("예전 Steam 외부 게임도 지웁니다. 지우기 전에 Steam 종료를 요청합니다", "Also removes the earlier non-Steam game entry; Steam must be closed")));
+            if (_shortcut) rows.Add((GlyphKind.Info, T("예전 Steam 외부 게임도 지웁니다. 지우기 전에 Steam 종료를 요청합니다", "Also removes the old non-Steam game entry; you will be asked to close Steam")));
             foreach (var (kind, text) in rows) { AddGlyph(kind, 24, y, 16); AddLabel(text, 48, y - 1, 488, 9.75f, false, Ink); y += S(26); }
             if (something) {
                 var confirm = new CheckBox { Text = T("지운 파일은 되돌릴 수 없다는 것을 확인했습니다", "I understand deleted files cannot be restored"), Checked = _confirmed,
@@ -415,34 +415,34 @@ namespace BetterAstralParty.Installation
                 : T("BetterAstralParty " + _version + " 설치", "Install BetterAstralParty " + _version);
             var y = Title(title, 20);
             y = Note(_removal ? T("설치된 버전: " + (_installed ?? "확인 불가"), "Installed version: " + (_installed ?? "unknown"))
-                : update ? T("지금 설치된 버전: " + _installed + ". 설정은 그대로 둡니다.", "Installed now: " + _installed + ". Your settings stay.")
+                : update ? T("지금 설치된 버전: " + _installed + ". 설정은 그대로 둡니다.", "Currently installed: " + _installed + ". Your settings will be kept.")
                 : T("게임 폴더에 BetterAstralParty를 설치합니다.", "Installs BetterAstralParty into the game folder."), y);
             y += S(14);
             AddLabel(T("게임 폴더", "Game folder"), 24, y, 0, 9.75f, true, Ink); y += S(22);
             _body.Controls.Add(new TextBox { ReadOnly = true, Text = _game ?? "", Location = new Point(S(24), y), Width = S(424), BackColor = Color.White });
             var change = SecondaryButton(T("변경…", "Change…"), ChooseFolder); change.Location = new Point(S(456), y - S(2)); change.Width = S(80); _body.Controls.Add(change);
             y += S(40);
-            var rows = new List<(GlyphKind, string)> { (GlyphKind.Check, _chosen ? T("선택한 게임 폴더입니다", "The folder you chose") : T("Steam에서 찾은 게임 폴더입니다", "The folder Steam reports")) };
+            var rows = new List<(GlyphKind, string)> { (GlyphKind.Check, _chosen ? T("선택한 게임 폴더입니다", "The game folder you chose") : T("Steam에서 찾은 게임 폴더입니다", "The game folder found through Steam")) };
             rows.Add(_gameRunning ? (GlyphKind.Warning, T("게임이 켜져 있습니다. 진행하기 전에 종료하세요", "The game is running. Close it before you continue"))
                 : (GlyphKind.Check, T("게임이 꺼져 있습니다", "The game is closed")));
             if (_removal) {
-                rows.Add(_recovery ? (GlyphKind.Warning, T("중단된 설치나 제거를 먼저 되돌린 뒤 지울 파일을 보여 줍니다", "Restores an interrupted install or removal first, then lists the files"))
-                    : _removeCount == 0 ? (GlyphKind.Info, _shortcut ? T("예전 Steam 외부 게임만 남아 있습니다", "Only the earlier non-Steam game entry is left")
+                rows.Add(_recovery ? (GlyphKind.Warning, T("중단된 설치나 제거를 먼저 되돌린 뒤 지울 파일을 보여 줍니다", "Undoes an interrupted install or removal first, then lists the files to remove"))
+                    : _removeCount == 0 ? (GlyphKind.Info, _shortcut ? T("예전 Steam 외부 게임만 남아 있습니다", "Only the old non-Steam game entry is left")
                         : T("지울 BetterAstralParty 파일이 없습니다", "No BetterAstralParty files to remove"))
                     : (GlyphKind.Info, T("BetterAstralParty 파일 " + _removeCount + "개를 백업한 뒤 지웁니다", "Backs up, then removes " + _removeCount + " BetterAstralParty files")));
                 if (_removeCount != 0) rows.Add((GlyphKind.Clock, T("예상 시간 " + Span(_estimate), "Takes " + Span(_estimate))));
                 rows.Add((GlyphKind.Check, T("공용 로더와 다른 모드, 한국어 패치는 그대로입니다", "The shared loader and other mods stay")));
-                rows.Add((GlyphKind.Info, T("예전 Steam 외부 게임이 있으면 지우기 전에 Steam 종료를 요청합니다", "An earlier non-Steam game entry, if any, needs Steam closed to remove")));
+                rows.Add((GlyphKind.Info, T("예전 Steam 외부 게임이 있으면 지우기 전에 Steam 종료를 요청합니다", "If an old non-Steam game entry is found, you will be asked to close Steam")));
             } else {
                 rows.Add((GlyphKind.Check, T("패키지 서명을 확인했습니다", "The package signature is verified")));
                 rows.Add((GlyphKind.Clock, T("예상 시간 " + Span(_estimate), "Takes " + Span(_estimate))));
-                if (_generation) rows.Add((GlyphKind.Info, T("제거된 이전 설치를 확인했습니다. 진행 중에 한 번 더 묻습니다", "A removed earlier installation was found; it asks once more")));
+                if (_generation) rows.Add((GlyphKind.Info, T("제거된 이전 설치를 확인했습니다. 진행 중에 한 번 더 묻습니다", "A previously removed installation was found; you will be asked to confirm once more")));
                 else rows.Add((GlyphKind.Info, T("Steam은 켜 둔 채 설치해도 됩니다", "Steam can stay open")));
                 if (_historyMoves > 0) rows.Add((GlyphKind.Info, T("이전 재설치 기록 " + _historyMoves + "개를 BetterAstralParty.Update\\history로 옮깁니다", "Moves " + _historyMoves + " earlier reinstall records to BetterAstralParty.Update\\history")));
             }
             foreach (var (kind, text) in rows) { AddGlyph(kind, 24, y, 16); AddLabel(text, 48, y - 1, 488, 9.75f, false, Ink); y += S(26); }
             if (!_removal && (_console == "fresh" || _console == "on")) {
-                var console = new CheckBox { Text = T("게임을 켤 때 뜨는 BepInEx 로그 창 끄기", "Turn off the BepInEx log window shown at game start"), Checked = _hideConsole,
+                var console = new CheckBox { Text = T("게임을 켤 때 뜨는 BepInEx 로그 창 끄기", "Hide the BepInEx log window when the game starts"), Checked = _hideConsole,
                     AutoSize = true, Location = new Point(S(24), y + S(4)), BackColor = Color.White, ForeColor = Ink, UseMnemonic = false };
                 console.CheckedChanged += (sender, e) => _hideConsole = console.Checked;
                 _body.Controls.Add(console);
@@ -513,7 +513,7 @@ namespace BetterAstralParty.Installation
             if (text.Length != 0) y = Box(text, y + S(16), Cream, CreamEdge, Brown);
             if (!_removal && _game != null && InteropPending(_game))
                 Note(T("다음 실행은 BepInEx가 게임에 맞는 파일을 만드느라 몇 분 걸릴 수 있습니다. 창이 멈추거나 ‘응답 없음’이 떠도 닫지 말고 기다려 주세요.",
-                    "The next start can take a few minutes while BepInEx builds files for the game. If the window freezes or shows Not Responding, keep it open and wait."), y + S(12));
+                    "The next launch can take a few minutes while BepInEx builds files for the game. If the window freezes or shows Not Responding, keep it open and wait."), y + S(12));
             Footer(new[] { (T("게임 폴더 열기", "Open game folder"), false, (Action)OpenGameFolder, _game != null), (T("닫기", "Close"), true, (Action)Close, true) },
                 new[] { (T("자세히 보기", "Details"), (Action)ShowLog) });
         }

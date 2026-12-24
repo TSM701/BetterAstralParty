@@ -86,7 +86,7 @@ internal static partial class TestCommands
         RunEmbedded(context, stage, "player-tab-skill-spam-mutant", spam.Replace("PlayerTabSkillTest", "PlayerTabSkillSpam", StringComparison.Ordinal), "PlayerTabSkillSpam.Check.Run()", pin, expectedFailure: "no second request while one is pending");
         Contains(tabSource, new[] { "Field(\"roomStateType\")?.Value<int>() == 4", "&& !GameUi.FightOn(logic);" }, "Player list tab asks only a running room outside fights");
         // A fight status a match left set (its stage open when it ended) is no fight once the fight window is gone (2026-12-13).
-        Contains(ReadSource(context, "src/GameUi.cs"), new[] { "internal static bool FightOn(RuntimeObject? logic)", "Field(\"fightStatus\")?.Value<bool>() != true) return false;",
+        Contains(ReadSource(context, "src/GameUi.cs"), new[] { "internal static bool FightOn(RuntimeObject? logic)", "Field<bool>(\"fightStatus\") != true) return false;",
             "Visible(RuntimeObject.StaticField(_windowsClass, \"_inst\")?.Field(\"_cachedFightWindow\"))" }, "A fight on screen needs the fight window");
         // GameFinishS2C waits in the push queue behind the final fight's presentation (2026-11-16, 11001 on dev.10): a push
         // leaves the queue only after its handler, and the handler switches the room to SETTLEMENT first.
@@ -94,7 +94,7 @@ internal static partial class TestCommands
         Pattern(Body(NativeAsyncMoveNext(native, "GameLogic.BattleResultLogic", "OnGameFinishS2CServerCallBack")), @"RoomController::roomStateType\n[\s\S]*?ldc.i4.5\nIL_[0-9a-f]+: callvirt [^\n]*GameLogic.RoomController::SwitchRoomState\(","Game finish switches the room to SETTLEMENT first");
         Check(FieldType(native.MainModule.GetType("Core.Net.NetManager"), "RPC") == "Core.Net.RPCMsgManager"
             && FieldType(native.MainModule.GetType("Core.Net.RPCMsgManager"), "_OnPushRPCMsg") == "System.Collections.Generic.List`1<Core.Net.OnPushRPCMsgData>", "Native push queue");
-        // Pick & Buy All (2026-12-08): the exchange shop becomes currentPanel when shown, its tab 2 is the Star Coin shop with Buy
+        // Pick & Buy All (2026-12-08): the exchange shop becomes currentPanel when shown, its tab 2 is the Star Coin Store with Buy
         // All, and each purchase's reward waits in BagLogic's queue (ShowReward, then ApplyBagItemChange) behind the window on
         // screen. The first one-argument RewardWindow.ShowReward is the BagItemChangeS2C one, which RuntimeObject's lookup by name
         // and argument count picks when the feature hands it a waiting reward.
@@ -116,6 +116,7 @@ internal static partial class TestCommands
         Pattern(Body(NativeMethod(native, "UI.BasePanel`1", "ResumeFocus")), @"ldc.i4.1\nIL_[0-9a-f]+: stfld System.Boolean UI.BasePanel`1<T>::_FocusStatus", "A panel's ResumeFocus sets its focus flag");
         Contains(ReadSource(context, "src/PickBuyAllUi.cs"), new[] { "?.Get(\"storePanel\");", "store.SetField(\"_FocusStatus\", false);", "if (_card != null) HoldEsc(); else ReturnEsc();" },
             "Pick & Buy All holds the store's Esc while its card shows");
+        Contains(ReadSource(context, "src/PickBuyAllUi.cs"), new[] { "if (_batch != null) _mergeUntil = Time.unscaledTime + 3f;\n        _batch = null;" }, "A purchase cut off by Clear stops merging rewards 3 s later, as Finish does");
         // Copy Room ID & Password and Remember Room Settings (issue #23, 2026-12-10).
         var roomDefaults = native.MainModule.GetType("GameLogic.RoomDefaultSetting"); var roomSetting = native.MainModule.GetType("UI.UICom_RoomSetting");
         Check(FieldType(native.MainModule.GetType("GameLogic.RoomLogic"), "roomController") == "GameLogic.RoomController"

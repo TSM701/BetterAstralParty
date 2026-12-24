@@ -14,7 +14,7 @@ internal static class UpdateStartup
     {
         try
         {
-            if (MovedGame.Settle(root)) Plugin.Logger.LogInfo("게임 폴더가 옮겨져 업데이트 기록을 새 위치에 맞췄습니다. / The game folder was moved; update records now match its new place.");
+            if (MovedGame.Settle(root)) Plugin.Logger.LogInfo("게임 폴더가 옮겨져 업데이트 기록을 새 위치에 맞췄습니다. / The game folder was moved; update records now match its new location.");
             using var fence = new WindowsFileFence(root);
             UpdateLaunchGate.AssertNoReinstall(fence);
             var operation = UpdateFaults.ReadFile(fence, UpdateFaults.OperationPath);

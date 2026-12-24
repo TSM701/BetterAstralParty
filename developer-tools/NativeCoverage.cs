@@ -66,9 +66,9 @@ internal static class NativeCoverage
         (new(@"\.Get(?:<[^>()]+>)?\(""([A-Za-z_]\w*)"""), "method", "get_"),
         (new(@"\.Set\(""([A-Za-z_]\w*)"""), "method", "set_"),
         (new(@"\.(?:Field(?:<[^>()]+>)?|FieldPointer|SetField(?:<[^>()]+>)?)\(""([A-Za-z_]\w*)"""), "field", ""),
-        (new(@"StaticField\([^,()]+(?:\([^()]*\))?,\s*""([A-Za-z_]\w*)"""), "field", ""),
+        (new(@"StaticField(?:<[^>()]+>)?\([^,()]+(?:\([^()]*\))?,\s*""([A-Za-z_]\w*)"""), "field", ""),
         (new(@"\.Call(?:Overload)?\(""([.A-Za-z_]\w*)"""), "method", ""),
-        (new(@"StaticCall\([^,()]+(?:\([^()]*\))?,\s*""([.A-Za-z_]\w*)"""), "method", ""),
+        (new(@"Static(?:Call|Result<[^>()]+>)\([^,()]+(?:\([^()]*\))?,\s*""([.A-Za-z_]\w*)"""), "method", ""),
         (new(@"\.(?:Result(?:<[^>()]+>)?|CallPointer)\(""([.A-Za-z_]\w*)"""), "method", ""),
         (new(@"\b(?:GetOf<[^>()]+>|GetPointerOf)\([^,()]+(?:\([^()]*\))?,\s*""([A-Za-z_]\w*)"""), "method", "get_"),
     };

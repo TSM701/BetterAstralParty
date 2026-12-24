@@ -26,7 +26,7 @@ namespace BetterAstralParty.Installation
         internal static string? Consent(string prompt)
         {
             Console.WriteLine(prompt);
-            if (!_interactive || Console.IsInputRedirected) throw new InvalidOperationException("대화형 콘솔에서 직접 확인해야 합니다. / Fresh interactive console consent required.");
+            if (!_interactive || Console.IsInputRedirected) throw new InvalidOperationException("대화형 콘솔에서 직접 확인해야 합니다. / Confirm this directly in an interactive console.");
             return Console.ReadLine();
         }
         internal static void ConsoleReady()
@@ -86,7 +86,7 @@ namespace BetterAstralParty.Installation
                 catch (InvalidOperationException) when (supplied == null && !_preview) {
                     var candidates = NativeSteamMaintenance.FindGameDirectories(steam, _package, Observe);
                     for (var index = 0; index < candidates.Count; index++) say((index + 1).ToString(CultureInfo.InvariantCulture) + ": " + candidates[index]);
-                    var choice = ask("INT 게임 설치 폴더를 입력하세요 (Astral Party 또는 8vJXnINT). 빈 값은 취소합니다. / Enter INT game installation folder; blank cancels.");
+                    var choice = ask("INT 게임 설치 폴더를 입력하세요 (Astral Party 또는 8vJXnINT). 빈 값은 취소합니다. / Enter the INT game folder (Astral Party or 8vJXnINT). Leave blank to cancel.");
                     if (string.IsNullOrWhiteSpace(choice)) throw new InvalidOperationException("Maintenance cancelled; no game files changed.");
                     int selected; if (int.TryParse(choice, NumberStyles.None, CultureInfo.InvariantCulture, out selected) && selected > 0 && selected <= candidates.Count) choice = candidates[selected - 1];
                     _game = ResolveOperationGame(choice, steam, _package, removing, emergency);
@@ -94,7 +94,7 @@ namespace BetterAstralParty.Installation
                 // Installation needs no Steam profile since the 1.3.x takeover ended; Steam only helps find the game folder.
                 // The window checks before it asks, so its check may already do this; a CheckOnly or WhatIf run changes nothing.
                 if ((!_preview || values.ContainsKey("window")) && MovedGame.Settle(_game))
-                    say("게임 폴더가 옮겨져 업데이트 기록을 새 위치에 맞췄습니다. / The game folder was moved; update records now match its new place.");
+                    say("게임 폴더가 옮겨져 업데이트 기록을 새 위치에 맞췄습니다. / The game folder was moved; update records now match its new location.");
                 var recoveryPlan = Get(values, "recoveryplan");
                 using (var bundle = new NativeMaintenanceBundle(_package, _game, recoveryPlan == null ? null : NativeSteamMaintenance.ResolveUserPath(recoveryPlan))) {
                     _version = bundle.Version;
@@ -112,7 +112,7 @@ namespace BetterAstralParty.Installation
                         Observe(value); if (steamObservation != null) { Observe(steamObservation); steamObservation = null; }
                     });
                 }
-                say((_preview ? "검사 완료. 변경 없음. / Check completed; no maintenance executed." : "작업 완료. / Maintenance completed.") + " Version: " + _version + "; run: " + _run);
+                say((_preview ? "검사 완료. 변경 없음. / Check completed; nothing was changed." : "작업 완료. / Done.") + " Version: " + _version + "; run: " + _run);
                 SaveObservations();
                 return 0;
             } catch (Exception error) {
@@ -175,7 +175,7 @@ namespace BetterAstralParty.Installation
                 } catch (ApplySafetyException error) when (error.NativeError == 2 || error.NativeError == 3) { }
                 finally { fence?.Dispose(); }
             }
-            throw new InvalidOperationException("제거할 게임 폴더의 소유 기록이나 원본 데이터 기준점을 확인할 수 없습니다. / Select the removal root with its installation receipt or native game-data evidence.");
+            throw new InvalidOperationException("제거할 게임 폴더의 소유 기록이나 원본 데이터 기준점을 확인할 수 없습니다. / The selected folder has no install receipt or original game data to verify it by.");
         }
         internal static string? FindSteamRoot(bool optional, Action<string> unavailable)
         {
@@ -243,14 +243,14 @@ namespace BetterAstralParty.Installation
             var at = error; var depth = 0; var updateRecords = false;
             while (at != null && depth++ < 8) {
                 if (at.Data["BapRecoveryReason"] as string == "LegacyFlatWorkPending")
-                    return "이전 설치 패키지로 복구 또는 제거를 완료한 뒤 다시 시도하세요. 남은 작업 자료를 임의로 이동하거나 삭제하지 마세요. / Complete recovery or removal with the matching previous package, then retry. Do not manually move or delete retained work.";
+                    return "이전 설치 패키지로 복구 또는 제거를 완료한 뒤 다시 시도하세요. 남은 작업 자료를 임의로 이동하거나 삭제하지 마세요. / Complete recovery or removal with the matching previous package, then retry. Do not move or delete the leftover files yourself.";
                 if (at is ApplySafetyException { Failure: ApplyFailure.Unsupported } unsupported)
                     return UnsupportedAction(unsupported.Data["BapFenceRoot"] as string, unsupported.Data["BapFileSystem"] as string ?? "", _package, _game);
                 updateRecords |= at is ApplySafetyException { Failure: ApplyFailure.RecoveryRequired or ApplyFailure.InvalidState };
                 at = at.InnerException;
             }
             // Unverifiable update records (an empty record after a power cut, say) stop every run until they are cleared.
-            return updateRecords ? "자동 업데이트 기록을 확인할 수 없어 멈췄습니다. 게임을 닫고 다시 실행해도 같으면 Force-Uninstall.cmd로 정리한 뒤 다시 설치하세요. 남은 업데이트 파일을 직접 옮기거나 지우지 마세요. / Automatic update records could not be verified. If it stops again with the game closed, run Force-Uninstall.cmd, then install again. Do not move or delete leftover update files by hand." : null;
+            return updateRecords ? "자동 업데이트 기록을 확인할 수 없어 멈췄습니다. 게임을 닫고 다시 실행해도 같으면 Force-Uninstall.cmd로 정리한 뒤 다시 설치하세요. 남은 업데이트 파일을 직접 옮기거나 지우지 마세요. / Automatic update records could not be verified. If it stops again with the game closed, run Force-Uninstall.cmd, then install again. Do not move or delete the leftover update files yourself." : null;
         }
         // The folder that stopped and its drive (user-chosen 2026-12-13, option 1 after DC 12755): the package folder goes through
         // the same NTFS fence first, so a ZIP extracted to a USB stick was told to move the game. WindowsFileFence names the
@@ -263,8 +263,8 @@ namespace BetterAstralParty.Installation
                 && (path.Equals(folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || path.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
             var inPackage = Under(root, package); var inGame = !inPackage && Under(root, game);
             if (format != "NTFS")
-                return inPackage ? "설치 ZIP을 푼 폴더가 NTFS가 아닌 " + format + " 드라이브에 있습니다. ZIP을 C: 같은 NTFS 드라이브에 풀고 그 폴더의 Install.cmd를 다시 실행하세요. / The folder the install ZIP was extracted to is on a " + format + " drive, not NTFS. Extract the ZIP to an NTFS drive such as C: and run Install.cmd from there."
-                    : inGame ? "게임 폴더가 NTFS가 아닌 " + format + " 드라이브에 있습니다. Steam에서 게임을 NTFS 드라이브로 옮긴 뒤 다시 시도하세요. / The game folder is on a " + format + " drive, not NTFS. Move the game to an NTFS drive in Steam, then try again."
+                return inPackage ? "설치 ZIP을 푼 폴더가 NTFS가 아닌 " + format + " 드라이브에 있습니다. ZIP을 C: 같은 NTFS 드라이브에 풀고 그 폴더의 Install.cmd를 다시 실행하세요. / The folder the install ZIP was extracted to is on a drive formatted as " + format + ", not NTFS. Extract the ZIP to an NTFS drive such as C: and run Install.cmd from there."
+                    : inGame ? "게임 폴더가 NTFS가 아닌 " + format + " 드라이브에 있습니다. Steam에서 게임을 NTFS 드라이브로 옮긴 뒤 다시 시도하세요. / The game folder is on a drive formatted as " + format + ", not NTFS. Move the game to an NTFS drive in Steam, then try again."
                     : old;
             var (folder, english) = inPackage ? ("설치 ZIP을 푼 폴더", "The folder the install ZIP was extracted to") : inGame ? ("게임 폴더", "The game folder")
                 : ("BetterAstralParty가 쓰는 폴더", "A folder BetterAstralParty uses");

@@ -187,6 +187,9 @@ internal sealed class RuntimeObject {
         }
         if (name!="_inst") throw new Exception("Unexpected singleton field"); return Singletons.GetValueOrDefault(type);
     }
+    public static T StaticField<T>(IntPtr type,string name) where T:unmanaged=>StaticField(type,name)!.Value<T>();
+    public static RuntimeObject NativeString(string value) { var text=new RuntimeObject("String");text.Data["text"]=value;return text; }
+    public static T StaticResult<T>(IntPtr type,string name,RuntimeObject a) where T:unmanaged=>StaticCall(type,name,a.Data["text"])!.Value<T>();
     public static RuntimeObject? StaticCall(IntPtr type,string name,params object?[] args) {
         if (type==FindClass("Core","GameSettings") && name=="GetAxis" && args.Length==1 && args[0] is string axis)
             return Box(axis switch { "Horizontal"=>Input.Horizontal, "Vertical"=>Input.Vertical, _=>throw new Exception("Unexpected native axis") });

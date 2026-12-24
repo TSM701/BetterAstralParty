@@ -282,9 +282,9 @@ internal static partial class FixtureEntry
                     return "";
                 };
                 if (mode == "closed") { NativeSteamMaintenance.StopSteam(steam, state, consent, shown.Add); Check(prompts == 1 && state.Restart && state.Root != null, "manual Steam exit plus recheck continues and Steam is restarted afterwards"); }
-                else if (mode == "closed-no-resume") { NativeSteamMaintenance.StopSteam(steam, state, consent, shown.Add, resume: false); Check(prompts == 1 && !state.Restart && shown.All(line => !line.Contains("started again")), "uninstall leaves Steam closed and promises no restart"); }
+                else if (mode == "closed-no-resume") { NativeSteamMaintenance.StopSteam(steam, state, consent, shown.Add, resume: false); Check(prompts == 1 && !state.Restart && shown.All(line => !line.Contains("start again")), "uninstall leaves Steam closed and promises no restart"); }
                 else if (mode == "closed-lingering") { NativeSteamMaintenance.StopSteam(steam, state, consent, shown.Add); Check(prompts == 1 && state.Restart, "helpers that exit shortly after Steam are waited for without another prompt"); }
-                else if (mode == "closed-remaining-recheck") { NativeSteamMaintenance.StopSteam(steam, state, consent, shown.Add); Check(prompts == 2 && state.Restart && shown.Any(line => line.Contains("steamwebhelper") && line.Contains("helper processes are still exiting")), "remaining processes are named and r rechecks without restarting the tool"); }
+                else if (mode == "closed-remaining-recheck") { NativeSteamMaintenance.StopSteam(steam, state, consent, shown.Add); Check(prompts == 2 && state.Restart && shown.Any(line => line.Contains("steamwebhelper") && line.Contains("Steam processes are still closing")), "remaining processes are named and r rechecks without restarting the tool"); }
                 else if (mode == "closed-remaining") {
                     try { NativeSteamMaintenance.StopSteam(steam, state, consent, shown.Add); throw new Exception("Expected remaining-process barrier."); }
                     catch (InvalidOperationException error) {

@@ -85,8 +85,8 @@ internal static class FieldCameraReturnUi
             if (!float.IsFinite(buttonWidth) || !float.IsFinite(buttonHeight) || buttonWidth <= 0 || buttonHeight <= 0)
             { Hide("invalid-layout"); return; }
             var right = pin != null && !pin.Get<bool>("isDisposed") ? pin.Get<float>("xMin") + pin.Get<float>("width") : anchor.Get<float>("width");
-            var top = anchor.Call("LocalToRoot", new Vector2(right, 0), root)!.Value<Vector2>();
-            var bottom = anchor.Call("LocalToRoot", new Vector2(right, rowHeight), root)!.Value<Vector2>();
+            var top = anchor.Result<Vector2, Vector2>("LocalToRoot", new Vector2(right, 0), root);
+            var bottom = anchor.Result<Vector2, Vector2>("LocalToRoot", new Vector2(right, rowHeight), root);
             var anchorHeight = bottom.y - top.y;
             // Preserve the prefab's 9-slice borders; shrink the whole control, not its image height.
             var x = Math.Max(top.x, bottom.x) + anchorHeight / 2;
@@ -120,11 +120,11 @@ internal static class FieldCameraReturnUi
             // Keep ordinary PvE HUD windows; higher shop/target/modal windows still own their hits.
             var topWindow = root.Call("GetTopWindow");
             if (topWindow != null && GameUi.Visible(topWindow)
-                && (topWindow.Get<bool>("modal") || path.Any(hit => hit.Pointer == topWindow.Pointer)))
+                && (topWindow.Get<bool>("modal") || GameUi.OnPath(path, topWindow)))
             { CancelInput("window-occluded"); return; }
             // One gate state per frame: reporting "visible" before an input block flipped the state twice every frame.
             Plugin.Diagnostics.State("fieldCameraReturn.gate", "visible");
-            var hit = path.Any(item => item.Pointer == button.Pointer);
+            var hit = GameUi.OnPath(path, button);
             if (hit != _hovered) { NativeUi.Play(button, hit ? "Switchin" : "Switchout"); _hovered = hit; }
             var mouse = Input.mousePosition;
             var pointer = new Vector2(mouse.x, mouse.y);

@@ -22,6 +22,7 @@ static class Probe {
 static class ModText { internal static int Revision => 0; internal static string Text(string value) => value; }
 static class Time { internal static int frameCount; internal static float unscaledTime; }
 sealed class RuntimeObject {
+    internal static long LapStart() => 0; internal static void Lap(string label, ref long start) { } // Development lap timing; inert here.
     internal bool Visible = true, Touchable = true, Disposed;
     internal IntPtr Pointer => (IntPtr)1;
     internal T Get<T>(string name) => (T)(object)(name == "isDisposed" ? Disposed : Visible);
@@ -48,6 +49,7 @@ __COMPATIBILITY__
 sealed class Badge { internal void Animate() { Probe.Visit("advice.animate"); } internal void Tick() { } }
 static class CharacterNameUi { internal static void Tick(RuntimeObject root) { Probe.Visit("character.tick"); } }
 static class CardDiceUi { internal static void PollResolved() { Probe.Visit("dice.tick"); } }
+static class ChoiceAdviceUi { internal static void Tick() { } }
 static class ShootingStarUi { internal static void Tick() { } internal static void Clear() { } }
 static class CardUi { internal static void Animate() { Probe.Visit("cards.tick"); } }
 static class FinalDamageUi { internal static void Animate() { } }

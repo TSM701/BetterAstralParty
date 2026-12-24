@@ -362,12 +362,12 @@ internal static class ReceivedLikesUi
         if (note == null || note.Capsule.Root.Get<bool>("isDisposed") || note.Item != item.Pointer || note.Kind != Mutes[index])
         {
             RemoveNote(index);
-            var capsule = new NoteUi.Capsule(item, MutedSenders.Note, mutedIcon: true, leadingBadge: false, trailingBadge: true);
+            var capsule = new NoteUi.Capsule(item, MutedSenders.Note);
             // Right above the portrait, like the stamps: the plate and the card's other parts and popups stay over it.
             var role = item.Field("com_Role");
             if (role != null) item.Call("SetChildIndex", capsule.Root, item.Call("GetChildIndex", role)!.Value<int>() + 1);
             capsule.Root.Set("visible", false);
-            capsule.TrailingBadge?.Call("SetPivot", 0.5f, 0.5f, false);
+            capsule.Badge.Call("SetPivot", 0.5f, 0.5f, false);
             Notes[index] = note = new Note(item.Pointer, capsule, Mutes[index], Time.unscaledTime + NoteDelay);
             Plugin.Diagnostics.Write(FormattableString.Invariant(
                 $"receivedLikes.muted card={index + 1} kind={note.Kind} width={capsule.Width:0} label=({label.Get<float>("x"):0},{label.Get<float>("y"):0}) plate={plate:0}"));
@@ -379,7 +379,7 @@ internal static class ReceivedLikesUi
         var rest = plate - NoteGap - NoteUi.CapsuleHeight;
         root.Call("SetXY", Right - 14f - note.Capsule.Width, rest + (NoteGap + NoteUi.CapsuleHeight) * ReceivedLikesMotion.Rise(t));
         var pulse = ReceivedLikesMotion.Pulse(t);
-        note.Capsule.TrailingBadge?.Call("SetScale", pulse, pulse);
+        note.Capsule.Badge.Call("SetScale", pulse, pulse);
     }
 
     // The description follows the pointer over a note: below it, right-aligned with it, its tail at the "?" badge.

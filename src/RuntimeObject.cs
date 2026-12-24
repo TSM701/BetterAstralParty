@@ -32,6 +32,7 @@ internal sealed unsafe class RuntimeObject
     private static readonly HashSet<(IntPtr, Type)> CheckedValues = new();
     private static readonly HashSet<IntPtr> CheckedReferences = new();
     private static readonly HashSet<(IntPtr, Type)> CheckedFields = new();
+    private static readonly HashSet<(IntPtr, Type)> CheckedStatics = new();
     private static readonly HashSet<string> CheckedFeatures = new();
     private static readonly Dictionary<string, string> Getters = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, string> Setters = new(StringComparer.Ordinal);
@@ -308,7 +309,7 @@ internal sealed unsafe class RuntimeObject
     // Beside the calls: time between named points of a tick (LapStart, then Lap at each point) and the wrappers made, to find
     // the managed costs the call log cannot show (2026-11-17: the grouped hand stayed at 0.2-0.3 ms a frame after its native
     // calls fell by 60).
-    private static readonly Dictionary<string, long> LapTicks = new();
+    private static readonly Dictionary<string, (long Total, long Max)> LapTicks = new();
     private static long _wrappersMade;
     internal static long LapStart() => _counting ? Stopwatch.GetTimestamp() : 0;
     internal static void Lap(string label, ref long start)
@@ -316,19 +317,33 @@ internal sealed unsafe class RuntimeObject
         if (start == 0) return;
         var now = Stopwatch.GetTimestamp();
         LapTicks.TryGetValue(label, out var ticks);
-        LapTicks[label] = ticks + now - start;
+        LapTicks[label] = (ticks.Total + now - start, Math.Max(ticks.Max, now - start));
         start = now;
     }
-    private static void Counted(IntPtr method)
+    // Single native calls of half a millisecond or more, with the longest of each: what a one-frame stall waits for (2026-12-22:
+    // the core segment took 22 to 33 ms in some fights, with no collection and no JIT).
+    private static readonly Dictionary<IntPtr, (int Count, long Max)> SlowCalls = new();
+    private static long Counted(IntPtr method)
     {
-        if (!_counting) return;
+        if (!_counting) return 0;
         CallCounts.TryGetValue(method, out var count);
         CallCounts[method] = count + 1;
+        return Stopwatch.GetTimestamp();
     }
+    private static void Called(IntPtr method, long began)
+    {
+        if (began == 0) return;
+        var ticks = Stopwatch.GetTimestamp() - began;
+        if (ticks * 2000 < Stopwatch.Frequency) return;
+        SlowCalls.TryGetValue(method, out var slow);
+        SlowCalls[method] = (slow.Count + 1, Math.Max(slow.Max, ticks));
+    }
+    private static string MethodLabel(IntPtr method) => ClassName(IL2CPP.il2cpp_method_get_class(method)) + "."
+        + System.Runtime.InteropServices.Marshal.PtrToStringUTF8(IL2CPP.il2cpp_method_get_name(method));
     private static void FlushCalls()
     {
         _counting = CountCalls && Plugin.Diagnostics?.IsRecording == true;
-        if (!_counting) { CallCounts.Clear(); LapTicks.Clear(); _wrappersMade = 0; _countedFrames = 0; return; }
+        if (!_counting) { CallCounts.Clear(); LapTicks.Clear(); SlowCalls.Clear(); _wrappersMade = 0; _countedFrames = 0; return; }
         _countedFrames++;
         if (_countedSince == 0) _countedSince = Stopwatch.GetTimestamp();
         if (Stopwatch.GetTimestamp() - _countedSince < 10 * Stopwatch.Frequency) return;
@@ -337,19 +352,22 @@ internal sealed unsafe class RuntimeObject
         var line = new StringBuilder("performance_calls frames=").Append(_countedFrames).Append("; per_frame=")
             .Append((CallCounts.Values.Sum() / (double)_countedFrames).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
         for (var i = 0; i < Math.Min(20, top.Count); i++)
-        {
-            var name = System.Runtime.InteropServices.Marshal.PtrToStringUTF8(IL2CPP.il2cpp_method_get_name(top[i].Key));
-            line.Append("; ").Append(ClassName(IL2CPP.il2cpp_method_get_class(top[i].Key))).Append('.').Append(name).Append('=')
+            line.Append("; ").Append(MethodLabel(top[i].Key)).Append('=')
                 .Append((top[i].Value / (double)_countedFrames).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
-        }
         Plugin.Diagnostics?.Write(line.ToString());
         var laps = new StringBuilder("performance_laps frames=").Append(_countedFrames).Append("; wrappers_per_frame=")
             .Append((_wrappersMade / (double)_countedFrames).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
         foreach (var pair in LapTicks)
             laps.Append("; ").Append(pair.Key).Append("_us=")
-                .Append((pair.Value * 1e6 / Stopwatch.Frequency / _countedFrames).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
+                .Append((pair.Value.Total * 1e6 / Stopwatch.Frequency / _countedFrames).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
         Plugin.Diagnostics?.Write(laps.ToString());
-        LapTicks.Clear(); _wrappersMade = 0;
+        // The longest single lap of each part and the longest single native calls of the window.
+        static string Longest(long ticks) => (ticks * 1000d / Stopwatch.Frequency).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+        Plugin.Diagnostics?.Write("performance_laps_max " + string.Join("; ", LapTicks.OrderByDescending(pair => pair.Value.Max).Select(pair => pair.Key + "_ms=" + Longest(pair.Value.Max))));
+        if (SlowCalls.Count > 0)
+            Plugin.Diagnostics?.Write("performance_slow_calls " + string.Join("; ", SlowCalls.OrderByDescending(pair => pair.Value.Max).Take(12)
+                .Select(pair => $"{MethodLabel(pair.Key)}={Longest(pair.Value.Max)}ms x{pair.Value.Count}")));
+        LapTicks.Clear(); SlowCalls.Clear(); _wrappersMade = 0;
         CallCounts.Clear(); _countedFrames = 0; _countedSince = Stopwatch.GetTimestamp();
     }
 
@@ -560,15 +578,25 @@ internal sealed unsafe class RuntimeObject
         return value;
     }
     internal static RuntimeObject? StaticField(IntPtr klass, string name) => Wrap(IL2CPP.il2cpp_field_get_value_object(FieldInfo(klass, name), IntPtr.Zero));
-    // A static value field of klass, written after its class initializer ran. An instance field is refused: its offset
-    // does not point into the class's static data.
-    internal static void SetStaticField<T>(IntPtr klass, string name, T value) where T : unmanaged
+    // A static value field of klass, read (without a box or a wrapper) or written after its class initializer ran.
+    internal static T StaticField<T>(IntPtr klass, string name) where T : unmanaged
+    {
+        T value = default;
+        IL2CPP.il2cpp_field_static_get_value(StaticInfo<T>(klass, name), &value);
+        return value;
+    }
+    internal static void SetStaticField<T>(IntPtr klass, string name, T value) where T : unmanaged =>
+        IL2CPP.il2cpp_field_static_set_value(StaticInfo<T>(klass, name), &value);
+    // An instance field is refused: its offset does not point into the class's static data.
+    private static IntPtr StaticInfo<T>(IntPtr klass, string name) where T : unmanaged
     {
         var field = FieldInfo(klass, name);
+        if (CheckedStatics.Contains((field, typeof(T)))) return field;
         if ((IL2CPP.il2cpp_field_get_flags(field) & 0x10) == 0) throw new InvalidOperationException("Expected static field " + name); // FIELD_ATTRIBUTE_STATIC
         CheckValue<T>(IL2CPP.il2cpp_class_from_type(IL2CPP.il2cpp_field_get_type(field)));
         IL2CPP.il2cpp_runtime_class_init(klass);
-        IL2CPP.il2cpp_field_static_set_value(field, &value);
+        CheckedStatics.Add((field, typeof(T)));
+        return field;
     }
     internal static int EnumValue(string ns, string name, string field) => StaticField(FindClass(ns, name), field)!.Value<int>();
     internal T Value<T>() where T : unmanaged
@@ -631,8 +659,9 @@ internal sealed unsafe class RuntimeObject
         }
         var instance = IL2CPP.il2cpp_class_is_valuetype(Class) ? IL2CPP.il2cpp_object_unbox(Pointer) : Pointer;
         IntPtr exception = IntPtr.Zero;
-        Counted(method);
+        var began = Counted(method);
         var result = IL2CPP.il2cpp_runtime_invoke(method, instance, null, ref exception);
+        Called(method, began);
         if (exception != IntPtr.Zero || result == IntPtr.Zero) throw new InvalidOperationException("Game UI getter failed: " + property);
         var value = *(T*)IL2CPP.il2cpp_object_unbox(result);
         GC.KeepAlive(this);
@@ -744,6 +773,15 @@ internal sealed unsafe class RuntimeObject
         GC.KeepAlive(b);
         return result;
     }
+    // A static method with one object argument, a constant string through NativeString: no argument array, box or wrapper.
+    internal static T StaticResult<T>(IntPtr klass, string method, RuntimeObject a) where T : unmanaged
+    {
+        var info = MethodInfo(klass, method, 1); ReturnValue<T>(info); CheckArgument(IL2CPP.il2cpp_method_get_param(info, 0), a);
+        void** args = stackalloc void*[1]; args[0] = (void*)a.Pointer;
+        var result = Unbox<T>(InvokeOn(info, IntPtr.Zero, method, args), method);
+        GC.KeepAlive(a);
+        return result;
+    }
     // A reference result as a bare pointer (GetChildAt, get_Item), for a child the caller's object keeps alive this frame.
     internal IntPtr CallPointer<A>(string method, A a) where A : unmanaged
     {
@@ -796,23 +834,27 @@ internal sealed unsafe class RuntimeObject
     {
         var instance = IL2CPP.il2cpp_class_is_valuetype(Class) ? IL2CPP.il2cpp_object_unbox(Pointer) : Pointer;
         IntPtr exception = IntPtr.Zero;
-        Counted(method);
+        var began = Counted(method);
         var result = IL2CPP.il2cpp_runtime_invoke(method, instance, args, ref exception);
+        Called(method, began);
         GC.KeepAlive(this);
         if (exception != IntPtr.Zero) throw new InvalidOperationException("Game UI call failed: " + name);
         return result;
     }
-    private static IntPtr InvokeOn(IntPtr method, IntPtr instance, string name)
+    private static IntPtr InvokeOn(IntPtr method, IntPtr instance, string name, void** args = null)
     {
         IntPtr exception = IntPtr.Zero;
-        Counted(method);
-        var result = IL2CPP.il2cpp_runtime_invoke(method, instance, null, ref exception);
-        if (exception != IntPtr.Zero) throw new InvalidOperationException("Game UI getter failed: " + name);
+        var began = Counted(method);
+        var result = IL2CPP.il2cpp_runtime_invoke(method, instance, args, ref exception);
+        Called(method, began);
+        if (exception != IntPtr.Zero) throw new InvalidOperationException("Game UI call failed: " + name);
         return result;
     }
     private static T Unbox<T>(IntPtr result, string name) where T : unmanaged =>
         result == IntPtr.Zero ? throw new InvalidOperationException("Game UI call failed: " + name) : *(T*)IL2CPP.il2cpp_object_unbox(result);
     internal static RuntimeObject? StaticCall(IntPtr klass, string method, params object?[] args) => Invoke(klass, IntPtr.Zero, method, args);
+    // A native string its wrapper keeps alive, to hold for a constant a per-frame call passes.
+    internal static RuntimeObject NativeString(string value) => new(IL2CPP.ManagedStringToIl2Cpp(value));
     internal static RuntimeObject New(IntPtr klass, params object[] args)
     {
         if (klass == IntPtr.Zero) throw new TypeLoadException("Required runtime class is unavailable");
@@ -921,8 +963,9 @@ internal sealed unsafe class RuntimeObject
             }
         }
         IntPtr exception = IntPtr.Zero;
-        Counted(method);
+        var began = Counted(method);
         var result = IL2CPP.il2cpp_runtime_invoke(method, instance, pointers, ref exception);
+        Called(method, began);
         GC.KeepAlive(strings);
         GC.KeepAlive(args);
         if (exception != IntPtr.Zero) throw new InvalidOperationException($"Game UI call failed: {name}");

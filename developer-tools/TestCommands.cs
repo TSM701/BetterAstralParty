@@ -60,7 +60,7 @@ internal static partial class TestCommands
                     Framework(context, Path.Combine(stage, "framework"), "NativeSnapshotFixture", new[] { "tools/GameCompatibility.cs", "focus-tests/compatibility-snapshot/NativeFixture.cs" }.Concat(UpdateSources(context)).ToArray(), new[] { report.GetProperty("stage").GetString()! }, Pin);
                     break;
                 }
-                case "settings-input": SettingsInput(context); break;
+                case "settings-input": SettingsInput(context); SettingsFileWrites(context, stage, Pin); break;
                 case "settings-scroll": SettingsScroll(context); break;
                 case "diagnostic-schema": DiagnosticSchema(context); break;
                 case "combat-audit": CombatAudit.SelfCheck(Check); break;

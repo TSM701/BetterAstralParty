@@ -606,15 +606,15 @@ internal static class PickBuyAllUi
                 _sumCount.Set("color", result.Bad ? Red : Ink);
                 if (result.Spent > 0) Sum(result.Spent, Ink, footY);
                 else { Show(_sumCoin!, false); Show(_sumAmount!, false); }
-                Held(Words($"보유 {_coins}", $"Have {_coins}"), Muted);
+                Held(Words($"보유 {_coins}", $"Balance {_coins}"), Muted);
             }
             else
             {
-                _sumCount.Set("text", Words($"{picked.Count}개 선택", $"{picked.Count} picked"));
+                _sumCount.Set("text", Words($"{picked.Count}개 선택", $"{picked.Count} selected"));
                 _sumCount.Set("color", Ink);
                 Sum(total, shortOf ? Red : Ink, footY);
-                Held(shortOf ? Words($"보유 {_coins} · 스타 코인이 부족합니다", $"Have {_coins} · not enough Star Coins")
-                    : picked.Count > 0 ? Words($"보유 {_coins} → {_coins - total}", $"Have {_coins} → {_coins - total}") : Words($"보유 {_coins}", $"Have {_coins}"),
+                Held(shortOf ? Words($"보유 {_coins} · 스타 코인이 부족합니다", $"Balance {_coins} · not enough Star Coins")
+                    : picked.Count > 0 ? Words($"보유 {_coins} → {_coins - total}", $"Balance {_coins} → {_coins - total}") : Words($"보유 {_coins}", $"Balance {_coins}"),
                     shortOf ? Red : Muted);
             }
             Show(_cardBar!, false); Show(_cardBarFill!, false);
@@ -1001,6 +1001,8 @@ internal static class PickBuyAllUi
         GameUi.Dispose(_layer);
         _ui = _layer = _group = null;
         _free = _bulk = null; _face = null;
+        // A purchase cut off here never reaches Finish: give its last rewards the same 3 s, or merging stays on for the session.
+        if (_batch != null) _mergeUntil = Time.unscaledTime + 3f;
         _batch = null; _down = IntPtr.Zero;
         Shelf.Clear();
     }

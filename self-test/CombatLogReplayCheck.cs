@@ -131,7 +131,7 @@ internal static class CombatLogReplayCheck
             {
                 var status = CardDiceLayout.Status(new(s.Die, 1), (damage, damage), s.Hp);
                 if (status != (s.Observed == 0 ? "확정 KO" : "KO 불가")
-                    || CardDiceLayout.Content(new(s.Die, 1), s.Die, 1, unconditional:true) != (0, "", "—"))
+                    || !CardDiceLayout.View(new(s.Die, 1), status, false, false, default, s.Die).Alone)
                     throw new Exception("2026-10-10 final KO must replace defender conditions: " + s);
             }
         }

@@ -38,6 +38,7 @@ sealed class DiagnosticStub { public bool IsRecording=false; public readonly Lis
 static class GameUi {
     public static RuntimeObject[] Path=Array.Empty<RuntimeObject>();
     public static RuntimeObject[] PointerPath(bool refresh)=>Path;
+    public static bool OnPath(IReadOnlyList<RuntimeObject> path,RuntimeObject item)=>path.Any(hit=>hit.Pointer==item.Pointer);
 }
 public static class MotionCheck {
     static RuntimeObject? _container = new();

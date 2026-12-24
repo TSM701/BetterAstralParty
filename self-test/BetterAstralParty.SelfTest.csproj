@@ -42,6 +42,8 @@
     <Compile Include="..\src\SettingsSearch.cs" Link="SettingsSearch.cs" />
     <Compile Include="..\src\ShapeRaster.cs" Link="ShapeRaster.cs" />
     <Compile Include="..\src\CardAdvisor.cs" Link="CardAdvisor.cs" />
+    <Compile Include="..\src\CardPlan.cs" Link="CardPlan.cs" />
+    <Compile Include="..\src\CardPlanLayout.cs" Link="CardPlanLayout.cs" />
     <Compile Include="..\src\CardKoMinimum.cs" Link="CardKoMinimum.cs" />
     <Compile Include="..\src\CardDiceLayout.cs" Link="CardDiceLayout.cs" />
     <Compile Include="..\src\EncounterAdvisor.cs" Link="EncounterAdvisor.cs" />
@@ -65,5 +67,6 @@
     <Compile Include="..\src\SkillCheckPlan.cs" Link="SkillCheckPlan.cs" />
     <Compile Include="..\src\AirbagPlan.cs" Link="AirbagPlan.cs" />
     <Compile Include="..\src\DevMenuPlan.cs" Link="DevMenuPlan.cs" />
+    <Compile Include="..\src\GcProbe.cs" Link="GcProbe.cs" />
   </ItemGroup>
 </Project>

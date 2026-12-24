@@ -121,7 +121,7 @@ sealed class RuntimeObject {
         "get_isTouchOnUI"=>Box(OnUi),
         "get_draggingObject"=>Dragging?new RuntimeObject():null, _=>throw new Exception("Unsupported static reader "+method) };
     public RuntimeObject? Call(string method,params object[] args)=>method switch {
-        "GetCurPlayerCamera"=>Get("current"), "GetCinemachineComponent"=>Get((int)args[0]==0?"body":"aim"),
+        "GetCurPlayerCamera"=>Get("current"), "GetCurrentPlayer"=>Get(method), "GetCinemachineComponent"=>Get((int)args[0]==0?"body":"aim"),
         "get_Item"=>args.Length==1&&args[0] is int at&&at>=0&&at<Items.Length?Items[at]:throw new Exception("Wrong native frame index ABI"),
         "GetEnumerator"=>new RuntimeObject{Items=Items,IteratorOwner=this}, "MoveNext"=>Box(++index<Items.Length), "Dispose"=>DisposeIterator(),
         _=>throw new Exception("Unsupported native reader "+method) };
@@ -139,14 +139,14 @@ static class GameUi {
 }
 static class PvpSafety { public static bool Suspended; }
 static class ModUi { public static bool IsOpen; }
-static class FightPip { internal static bool FieldOpen(bool pointer = true) => false; internal static bool HoldsField => false; }
+static class FightPip { internal static bool FieldOpen(bool pointer = true) => false; internal static bool HoldsField; }
 static class FieldCameraReturnUi {
     public static bool Available,Visible,ConsumedInput;
     public static void Tick(bool visible)=>Visible=visible&&Available;
     public static void Clear(){Visible=false;ConsumedInput=false;}
 }
 static class FreeCameraRotation {
-    public static bool Enabled,Pressed; internal static Vector3 Rotated(Vector3 offset)=>offset; internal static bool Turning=>false; internal static float Near(float rendered)=>rendered;
+    public static bool Enabled,Pressed; internal static Vector3 Rotated(Vector3 offset)=>offset; internal static bool Turning; internal static void Clear(string reason)=>Turning=false; internal static float Near(float rendered)=>rendered;
     internal static void Press(bool allowed,bool draggable)=>Pressed=allowed&&!draggable;
     internal static bool Drag(bool allowed){if(!allowed||!Enabled||!Input.GetMouseButton(2))Pressed=false;return Pressed;}
 }
@@ -162,7 +162,7 @@ static class FieldIndicatorOpacity {
 }
 static class FieldFreeCamera {
     public static bool Holding, Moved; public static RuntimeObject? Camera; public static int ClearAttempts,ClearFailures;
-    public static void Touched()=>Moved=true; public static void MoveAnchor(Vector3 position)=>Moved=false;
+    public static void Touched()=>Moved=true; public static Vector3 Anchor; public static void MoveAnchor(Vector3 position){Anchor=position;Moved=false;}
     public static bool LastBlocked,PanAllowed,PanOnUi,PanIndicator,Yield; public static int Enters;
     public static bool Update(RuntimeObject scene,RuntimeObject brain,RuntimeObject? free,RuntimeObject? player,bool blocked){LastBlocked=blocked;if(blocked)PanAllowed=false;return Holding&&!blocked&&!Yield;}
     public static void Pan(RuntimeObject free,bool allowed,bool onUi,bool fieldIndicator=false){PanAllowed=allowed;PanOnUi=onUi;PanIndicator=fieldIndicator;}
@@ -238,11 +238,11 @@ public static class Check {
     static RuntimeObject Obj(params (string Key,object Value)[] pairs){var r=new RuntimeObject();foreach(var p in pairs)r.Data[p.Key]=p.Value;return r;}
     sealed class Scene {
         public RuntimeObject Root=Obj(("hasModalWindow",false),("modalWaiting",false),("hasAnyPopup",false),("touchTarget",Obj(("touchable",true))));
-        public RuntimeObject Body=Obj(("m_FollowOffset",new Vector3(0,0,-10)),("m_BindingMode",Obj(("value",4))),("IsValid",true));
+        public RuntimeObject Body=Obj(("m_FollowOffset",new Vector3(0,0,-10)),("m_BindingMode",4),("IsValid",true));
         public RuntimeObject Follow=Obj(("position",new Vector3()));
         public RuntimeObject Camera=Obj(("enabled",true),("orthographic",false),("usePhysicalProperties",false),("lensShift",new Vector2()),
             ("fieldOfView",90f),("aspect",16f/9),("nearClipPlane",.1f),("farClipPlane",1000f));
-        public RuntimeObject Active,Brain,Frames,Blend,Free=Obj(("status",Obj(("value",0))),("CameraSpeed",60f)),SceneObject,Land=new();
+        public RuntimeObject Active,Brain,Frames,Blend,Free=Obj(("status",0),("CameraSpeed",60f)),SceneObject,Land=new();
         public RuntimeObject WindowStack=Obj(("Count",0));
         public RuntimeObject Attributes=new(),PlayerAttributes=new(),BattleUi;
         public Scene(bool clear=true){
@@ -354,7 +354,7 @@ public static class Check {
         var available=FieldCameraReturnUi.Available;FieldCameraReturnUi.Available=true;
         foreach(var status in new[]{0,1,2,3})foreach(var held in new[]{false,true}){
             var s=new Scene();if(held){s.Wheel(1);s.Finish();}
-            s.Free.Data["status"]=Obj(("value",status));
+            s.Free.Data["status"]=status;
             s.Camera.Data["fieldOfView"]=60f;s.Camera.Data["aspect"]=1f;s.Camera.Data["nearClipPlane"]=1f;s.Camera.Data["farClipPlane"]=50f;
             s.Land.Renderers[0].bounds=new(){min=new(-100,-1,0),max=new(100,1,0)};
             var before=(held?FieldFreeCamera.Camera!.Get("body")!:s.Body).Field<Vector3>("m_FollowOffset").magnitude;
@@ -492,7 +492,7 @@ public static class Check {
         foreach(var type in new[]{"LandShopWindow","CardWindow","SelectMonsterWindow","ChooseRoundCardWindow","BattlePlayerInfoWindow","Popup","UnknownWindow","WorldOverlay"})
         foreach(var local in new[]{false,true})foreach(var status in new[]{0,1,2,3})foreach(var button in new[]{false,true}){
             var s=new Scene();s.Wheel(1);s.Finish();var own=FieldFreeCamera.Camera;
-            s.Windows(new RuntimeObject{TypeName=type});s.Free.Data["status"]=Obj(("value",status));
+            s.Windows(new RuntimeObject{TypeName=type});s.Free.Data["status"]=status;
             s.Root.Data["hasModalWindow"]=s.Root.Data["hasAnyPopup"]=true;
             if(!local)s.Windows(new RuntimeObject{TypeName="TipsWindow"},new RuntimeObject{TypeName=type});
             RuntimeObject.OnUi=true;Input.Buttons[0]=button;Input.Down[0]=false;
@@ -613,7 +613,7 @@ public static class Check {
     static void TurnTransitions(){
         FieldCameraReturnUi.Available=true;
         foreach(var status in new[]{0,1})foreach(var completeGate in new[]{false,true})foreach(var direction in new[]{-1,1}){
-            var s=new Scene();s.Free.Data["status"]=Obj(("value",status));
+            var s=new Scene();s.Free.Data["status"]=status;
             if(completeGate)s.Blend.Data["IsComplete"]=false;else s.Brain.Data["IsBlending"]=true;
             s.Wheel(direction);Time.unscaledTime=.1f;s.Wheel(direction);
             Assert(!FieldFreeCamera.Holding&&s.Body.Writes==0&&Plugin.Diagnostics.States.Contains("camera-transition"));
@@ -645,10 +645,10 @@ public static class Check {
         zero.Brain.Data["IsBlending"]=false;FieldZoomUi.Tick();Assert(!FieldFreeCamera.Holding&&zero.Body.Writes==0);
         foreach(var invalid in new Action<Scene>[] {
             a=>a.Active.Data["aim"]=new RuntimeObject(),a=>a.Active.Data["LookAt"]=a.Follow,
-            a=>a.Body.Data["IsValid"]=false,a=>a.Body.Data["m_BindingMode"]=Obj(("value",5))
+            a=>a.Body.Data["IsValid"]=false,a=>a.Body.Data["m_BindingMode"]=5
         }){
             var s=new Scene();s.Brain.Data["IsBlending"]=true;invalid(s);s.Wheel(-1);
-            s.Active.Data["aim"]=null!;s.Active.Data["LookAt"]=null!;s.Body.Data["IsValid"]=true;s.Body.Data["m_BindingMode"]=Obj(("value",4));
+            s.Active.Data["aim"]=null!;s.Active.Data["LookAt"]=null!;s.Body.Data["IsValid"]=true;s.Body.Data["m_BindingMode"]=4;
             s.Brain.Data["IsBlending"]=false;FieldZoomUi.Tick();Assert(!FieldFreeCamera.Holding&&s.Body.Writes==0);
         }
         foreach(var invalid in new Action<Scene>[] {
@@ -701,7 +701,7 @@ public static class Check {
         // player rig and a passive thinking tip. Neither changes eligibility or the native blend clock.
         foreach(var local in new[]{false,true})foreach(var rate in new[]{0f,.1f})foreach(var direction in new[]{-1,1})
         foreach(var status in new[]{0,1,2,3}){
-            var s=new Scene();s.Free.Data["status"]=Obj(("value",status));
+            var s=new Scene();s.Free.Data["status"]=status;
             if(!local){s.SceneObject.Data["freeCamera"]=new RuntimeObject();s.Windows(new RuntimeObject{TypeName="TipsWindow"});}
             s.Brain.Data["IsBlending"]=true;s.Blend.Data["IsComplete"]=false;s.Blend.Data["Duration"]=2f;s.Wheel(direction);
             for(var i=0;i<120;i++){
@@ -760,7 +760,7 @@ public static class Check {
             Application.isFocused=false;s.Wheel(-100);s.Wheel(100);Time.unscaledTime+=30;FieldZoomUi.Tick();
             Assert(ownedBody.Writes==writes&&ownedBody.Field<Vector3>("m_FollowOffset").z==before.z);
             if(change=="native-replaced"){
-                var replacementBody=Obj(("m_FollowOffset",new Vector3(0,0,-20)),("m_BindingMode",Obj(("value",4))),("IsValid",true));replacementBody.TypeName="CinemachineTransposer";
+                var replacementBody=Obj(("m_FollowOffset",new Vector3(0,0,-20)),("m_BindingMode",4),("IsValid",true));replacementBody.TypeName="CinemachineTransposer";
                 var replacement=Obj(("body",replacementBody),("Follow",s.Follow),("transform",Obj(("rotation",new Quaternion()))));replacement.TypeName="CinemachineVirtualCamera";
                 s.Active=replacement;s.Brain.Data["ActiveVirtualCamera"]=replacement;s.Blend.Data["CamB"]=replacement;s.SceneObject.Data["freeCamera"]=replacement;
                 RuntimeObject.Statics[RuntimeObject.FindClass("Core.Camera","CameraManager")].Get("current")!.Data["vCamera"]=replacement;
@@ -821,6 +821,65 @@ public static class Check {
         FieldZoomUi.Tick();Assert(Speed(s)==30);
         s.Free.Dead=true;FieldZoomUi.Tick();Assert(Speed(s)==30);
         Plugin.FreeCameraSpeed.Value=1f;
+    }
+    // Wheel Zoom and Free Camera OFF (audit 2026-12-22): a small Fight PiP holds the field all the same, or the fight is drawn
+    // full size behind it. The hold takes no wheel, drag, wheel button, return button or WASD speed, and ends with the fight.
+    static void HoldWhileOff(){
+        var available=FieldCameraReturnUi.Available;FieldCameraReturnUi.Available=true;
+        try {
+            Scene Off(){var scene=new Scene();FieldFreeCamera.Moved=false;Plugin.FreeCameraSpeed.Value=2;Plugin.FieldZoom.Value=false;FieldZoomUi.Tick();return scene;}
+            void Still(Scene scene){
+                var body=FieldFreeCamera.Camera!.Get("body")!;var at=body.Field<Vector3>("m_FollowOffset");
+                FieldFreeCamera.PanAllowed=false;scene.TurnPress();Input.Buttons[0]=Input.Down[0]=true;scene.Wheel(-1);Input.Buttons=new bool[3];Input.Down=new bool[3];scene.Wheel(-1);scene.Finish();
+                var now=body.Field<Vector3>("m_FollowOffset");
+                Assert(FieldFreeCamera.Holding&&now.x==at.x&&now.y==at.y&&now.z==at.z&&!FieldFreeCamera.PanAllowed&&!FreeCameraRotation.Pressed
+                    &&!FieldCameraReturnUi.Visible&&scene.Free.Field<float>("CameraSpeed")==60&&FieldIndicatorOpacity.Progress==0);
+            }
+            void Ends(){FightPip.HoldsField=false;FieldZoomUi.Tick();Assert(!FieldFreeCamera.Holding);}
+            // Small from the start.
+            var s=Off();FightPip.HoldsField=true;
+            Assert(FieldZoomUi.HoldForFight(out var later)=="entered"&&FieldFreeCamera.Holding);FieldZoomUi.Tick();Still(s);Ends();
+            // Full screen first: every tick clears until it shrinks, and the hold still starts from the pose read before.
+            s=Off();Assert(FieldZoomUi.HoldForFight(out later,enter:false)=="ready");FieldZoomUi.Tick();FieldZoomUi.Tick();Assert(!FieldFreeCamera.Holding);
+            FightPip.HoldsField=true;Assert(FieldZoomUi.HoldLater(later)=="entered");FieldZoomUi.Tick();Still(s);Ends();
+            // The field it was read in is gone.
+            s=Off();Assert(FieldZoomUi.HoldForFight(out later,enter:false)=="ready");s=Off();FightPip.HoldsField=true;
+            Assert(FieldZoomUi.HoldLater(later)=="scene"&&!FieldFreeCamera.Holding);FightPip.HoldsField=false;
+            // Switched OFF and ON again during the fight, with the view zoomed by the player.
+            s=new Scene();Plugin.FreeCameraSpeed.Value=2;FieldZoomUi.Tick();FightPip.HoldsField=true;Assert(FieldZoomUi.HoldForFight(out later)=="entered");
+            FieldFreeCamera.Moved=false;s.Wheel(-1);s.Finish();Assert(FieldFreeCamera.Moved&&FieldCameraReturnUi.Visible&&s.Free.Field<float>("CameraSpeed")==120);
+            // The view goes back to the turn player's camera at its own distance and stays held there.
+            RuntimeObject.Statics[RuntimeObject.FindClass("GameLogic","GameLogicManager")].Get("battle")!.Data["GetCurrentPlayer"]=
+                Obj(("CharacterInst",Obj(("vCamera",Obj(("vCamera",s.Active))))));
+            var native=s.Body.Field<Vector3>("m_FollowOffset");var zoomed=FieldFreeCamera.Camera!.Get("body")!.Field<Vector3>("m_FollowOffset");Assert(zoomed.z!=native.z);
+            FreeCameraRotation.Turning=true;Plugin.FieldZoom.Value=false;FieldZoomUi.Tick();
+            Assert(FieldFreeCamera.Camera!.Get("body")!.Field<Vector3>("m_FollowOffset").z==native.z&&!FieldFreeCamera.Moved&&!FreeCameraRotation.Turning);Still(s);
+            Plugin.FieldZoom.Value=true;FieldZoomUi.Tick();Assert(FieldFreeCamera.Holding&&!FieldCameraReturnUi.Visible&&s.Free.Field<float>("CameraSpeed")==120);
+            Plugin.FieldZoom.Value=false;Ends();
+            // The game's own free camera, which WASD and drags still move under the hold, is what the held view shows, frame by frame.
+            s=Off();FightPip.HoldsField=true;Assert(FieldZoomUi.HoldForFight(out later)=="entered");
+            var cameras=RuntimeObject.Statics[RuntimeObject.FindClass("Core.Camera","CameraManager")];var character=cameras.Data["current"];
+            var freeFollow=Obj(("position",new Vector3(7,0,3)));var freeBody=Obj(("m_FollowOffset",new Vector3(0,0,-12)));freeBody.TypeName="CinemachineTransposer";
+            var freeCamera=Obj(("body",freeBody),("Follow",freeFollow),("Priority",0),("gameObject",Obj(("activeInHierarchy",true))));
+            s.SceneObject.Data["freeCamera"]=freeCamera;FieldFreeCamera.Anchor=new();
+            FieldZoomUi.Tick();Assert(FieldFreeCamera.Anchor.x==0); // A character's camera has the view: the held pose stays.
+            cameras.Data.Remove("current");FieldZoomUi.Tick();Assert(FieldFreeCamera.Anchor.x==0); // Neither has it: the pose stays too.
+            freeCamera.Data["Priority"]=5;FieldZoomUi.Tick();
+            Assert(FieldFreeCamera.Anchor.x==7&&FieldFreeCamera.Anchor.z==3&&FieldFreeCamera.Camera!.Get("body")!.Field<Vector3>("m_FollowOffset").z==-12);
+            freeFollow.Data["position"]=new Vector3(9,0,1);FieldZoomUi.Tick();
+            Assert(FieldFreeCamera.Anchor.x==9&&FieldFreeCamera.Anchor.z==1&&!FieldFreeCamera.PanAllowed&&!FieldCameraReturnUi.Visible&&freeBody.Writes==0);
+            // Full screen turns the field camera off: nothing follows until the PIP is small again.
+            freeFollow.Data["position"]=new Vector3(4,0,1);s.Camera.Data["enabled"]=false;FieldZoomUi.Tick();Assert(FieldFreeCamera.Anchor.x==9);
+            s.Camera.Data["enabled"]=true;FieldZoomUi.Tick();Assert(FieldFreeCamera.Anchor.x==4);
+            // Neither camera has the view: one the player moved before switching OFF still goes back to the turn player's.
+            freeCamera.Data["Priority"]=0;RuntimeObject.Statics[RuntimeObject.FindClass("GameLogic","GameLogicManager")].Get("battle")!.Data["GetCurrentPlayer"]=
+                Obj(("CharacterInst",Obj(("vCamera",Obj(("vCamera",s.Active))))));
+            FieldFreeCamera.Moved=true;FieldZoomUi.Tick();Assert(FieldFreeCamera.Anchor.x==0&&!FieldFreeCamera.Moved);
+            cameras.Data["current"]=character;Ends();
+            // PvP and a failure end it whatever the PIP says.
+            s=Off();FightPip.HoldsField=true;Assert(FieldZoomUi.HoldForFight(out later)=="entered");PvpSafety.Suspended=true;
+            FieldZoomUi.Tick();Assert(!FieldFreeCamera.Holding&&FieldZoomUi.HoldForFight(out later)=="off");
+        } finally {PvpSafety.Suspended=false;FightPip.HoldsField=false;FieldFreeCamera.Moved=false;Plugin.FieldZoom.Value=true;Plugin.FreeCameraSpeed.Value=1f;FieldCameraReturnUi.Available=available;}
     }
     // A board switch (Magic Academy's phase change) runs on the native camera: zoom restored, wheel ignored, plates
     // native, the free view ended and not taken back afterwards; each start and end is logged once.
@@ -919,7 +978,7 @@ public static class Check {
             a=>Input.touchCount=1,a=>RuntimeObject.Dragging=true,a=>a.Root.Data["modalWaiting"]=true,
             a=>ScrollPath(a,true,true),a=>TextInputPath(a,true,true),
             a=>a.Camera.Data["orthographic"]=true,a=>a.Camera.Data["usePhysicalProperties"]=true,a=>a.Camera.Data["lensShift"]=new Vector2(1,0),
-            a=>a.Active.Data["aim"]=new RuntimeObject(),a=>a.Active.Data["LookAt"]=a.Follow,a=>a.Body.Data["m_BindingMode"]=Obj(("value",5)),
+            a=>a.Active.Data["aim"]=new RuntimeObject(),a=>a.Active.Data["LookAt"]=a.Follow,a=>a.Body.Data["m_BindingMode"]=5,
             a=>a.Brain.Data["IsBlending"]=true,
             a=>GameUi.FightWindowPresent=true,a=>PvpSafety.Suspended=true,a=>Plugin.FieldZoom.Value=false
         }){s=new Scene();int before=Scans;gate(s);s.Wheel(1);Assert(s.Body.Writes==0&&Scans==before);}
@@ -929,7 +988,7 @@ public static class Check {
         s=new Scene();s.Wheel(1);var preFightOffset=s.Offset.z;GameUi.FightWindowPresent=true;FieldZoomUi.Tick();Assert(s.Offset.z==preFightOffset);
         s=new Scene();s.Wheel(1);var old=s;var next=new Scene(clear:false);Assert(old.Offset.z>-10);FieldZoomUi.Tick();Assert(old.Offset.z==-10&&next.Body.Writes==0);
         s=new Scene();s.Wheel(1);var oldBody=s.Body;
-        s.Body=Obj(("m_FollowOffset",new Vector3(0,0,-20)),("m_BindingMode",Obj(("value",4))),("IsValid",true));s.Body.TypeName="CinemachineTransposer";
+        s.Body=Obj(("m_FollowOffset",new Vector3(0,0,-20)),("m_BindingMode",4),("IsValid",true));s.Body.TypeName="CinemachineTransposer";
         s.Active.Data["body"]=s.Body;FieldZoomUi.Tick();Assert(oldBody.Field<Vector3>("m_FollowOffset").z==-10&&s.Body.Writes==0);FieldZoomUi.Clear();
         s=new Scene();FieldZoomUi.Tick();s.Body.Data["m_FollowOffset"]=new Vector3(0,0,-8);s.Settle();s.Wheel(1);FieldZoomUi.Clear();Assert(s.Offset.z==-8);
         s=new Scene();s.Wheel(1);Plugin.FieldZoom.Value=false;FieldZoomUi.Tick();Assert(s.Offset.z==-10);
@@ -982,13 +1041,13 @@ public static class Check {
             heldBody=FieldFreeCamera.Camera!.Get("body")!;
             var ownCamera=FieldFreeCamera.Camera;var ownOffset=heldBody.Field<Vector3>("m_FollowOffset");
             var enters=FieldFreeCamera.Enters;var writes=heldBody.Writes;scans=Scans;
-            s.Free.Data["status"]=Obj(("value",state));s.Wheel(-100);
+            s.Free.Data["status"]=state;s.Wheel(-100);
             Assert(!FieldFreeCamera.LastBlocked&&FieldFreeCamera.Holding&&FieldFreeCamera.Camera==ownCamera);
             Assert(FieldFreeCamera.PanAllowed&&FieldCameraReturnUi.Visible&&FieldFreeCamera.Enters==enters);
             Assert(heldBody.Writes==writes+1&&Scans>=scans&&heldBody.Field<Vector3>("m_FollowOffset").magnitude>ownOffset.magnitude&&s.Offset.z==-10);
-            s.Free.Data["status"]=Obj(("value",0));s.Finish();
+            s.Free.Data["status"]=0;s.Finish();
             Assert(FieldFreeCamera.Camera==ownCamera&&heldBody.Writes>writes&&FieldCameraReturnUi.Visible);
-            FieldZoomUi.Clear();s=new Scene();s.Free.Data["status"]=Obj(("value",state));s.Wheel(1);
+            FieldZoomUi.Clear();s=new Scene();s.Free.Data["status"]=state;s.Wheel(1);
             Assert(FieldFreeCamera.Holding&&!FieldFreeCamera.LastBlocked&&FieldFreeCamera.PanAllowed&&FieldFreeCamera.Enters==enters+1&&s.Body.Writes==0);
         }
         // UI hit is an acquisition/zoom gate, not cancellation of an already captured world drag.
@@ -1022,7 +1081,7 @@ public static class Check {
         GameUi.Path.AddRange(new[]{new RuntimeObject{TypeName="UICom_AttrInfo"},s.Attributes});
         Input.Buttons[0]=Input.Down[0]=RuntimeObject.OnUi=true;FieldZoomUi.Tick();
         Assert(FieldFreeCamera.PanAllowed&&FieldFreeCamera.PanIndicator);
-        IndicatorWheel();WheelUi();HiddenEncounter();Assert(HiddenEncounterCases==2);PanUi();PresentationAndFrames();TurnTransitions();BlendLifetime();BranchGeometryAndOpacity();FocusAndEncounterRecovery();WasdSpeed();BoardSwitch();
+        IndicatorWheel();WheelUi();HiddenEncounter();Assert(HiddenEncounterCases==2);PanUi();PresentationAndFrames();TurnTransitions();BlendLifetime();BranchGeometryAndOpacity();FocusAndEncounterRecovery();WasdSpeed();HoldWhileOff();BoardSwitch();
         foreach(var cancel in new Action<Scene>[]{a=>Application.isFocused=false,a=>ModUi.IsOpen=true,a=>a.Root.Data["modalWaiting"]=true,a=>RuntimeObject.Dragging=true,a=>Input.touchCount=1,a=>FieldCameraReturnUi.ConsumedInput=true}){
             s=new Scene();s.Wheel(1);Input.Buttons[0]=true;cancel(s);FieldZoomUi.Tick();
             Assert(!FieldFreeCamera.PanAllowed&&FieldFreeCamera.Holding&&FieldCameraReturnUi.Visible);
@@ -1059,7 +1118,7 @@ public static class Check {
             s=new Scene();s.Wheel(1);invalid(s);FieldZoomUi.Tick();Assert(FieldFreeCamera.Holding&&FieldFreeCamera.PanAllowed&&FieldCameraReturnUi.Visible);
         }
         s=new Scene();s.Windows(new RuntimeObject{TypeName="LandShopWindow",Data=new(){{"visible",false}}},new RuntimeObject{TypeName="UnknownWindow",Dead=true});s.Wheel(1);Assert(FieldFreeCamera.Holding);
-        foreach(var state in new[]{-1,4}){s=new Scene();s.Wheel(1);s.Free.Data["status"]=Obj(("value",state));FieldZoomUi.Tick();Assert(FieldFreeCamera.LastBlocked&&!FieldFreeCamera.PanAllowed);}
+        foreach(var state in new[]{-1,4}){s=new Scene();s.Wheel(1);s.Free.Data["status"]=state;FieldZoomUi.Tick();Assert(FieldFreeCamera.LastBlocked&&!FieldFreeCamera.PanAllowed);}
         // Compatibility blocks only once; cleanup must keep retrying on later blocked frames.
         s=new Scene();s.Wheel(1);heldBody=FieldFreeCamera.Camera!.Get("body")!;
         var cleanupStart=FieldFreeCamera.ClearAttempts;FieldFreeCamera.ClearFailures=4;

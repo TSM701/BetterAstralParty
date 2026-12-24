@@ -56,7 +56,7 @@ internal sealed class WindowsReleaseCredentialInput : IReleaseCredentialInput
         cancellation.ThrowIfCancellationRequested();
         var info = new Info { Size = Marshal.SizeOf<Info>(), Caption = "BetterAstralParty / " + ReleaseFeedPolicy.BetaRepository,
             Message = korean ? "사용자 이름: TSM701\n암호: 이 저장소의 읽기 전용 PAT\nWindows 자격 증명 관리자에 저장하고 로그아웃하면 삭제합니다. GitHub 암호를 입력하지 마세요."
-                : "User name: TSM701\nPassword: this repository's read-only PAT\nSaved in Windows Credential Manager until Sign Out. Do not enter your GitHub password." };
+                : "User name: TSM701\nPassword: this repository's read-only PAT\nSaved in Windows Credential Manager until you sign out. Do not enter your GitHub password." };
         uint package = 0, outputBytes = 0; var save = false; var output = IntPtr.Zero;
         var user = new StringBuilder(257); var domain = new StringBuilder(257); var password = new StringBuilder(257);
         if (!TryEnterPrompt()) return null;

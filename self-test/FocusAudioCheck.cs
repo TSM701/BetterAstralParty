@@ -96,7 +96,7 @@ namespace BetterAstralParty
             if (cleanups != 1 || Compatibility.Revision != revision + 1 || Compatibility.Allowed("PlayerIndicators")
                 || !Compatibility.Allowed("ActionAdvice")) throw new Exception("Feature isolation/dedup failed");
             Compatibility.Block("ActionAdvice", new Exception("test"), () => throw new Exception("cleanup"), () => cleanups++);
-            if (Compatibility.Allowed("AdviceDetails") || cleanups != 2) throw new Exception("Dependency/cleanup isolation failed");
+            if (Compatibility.Allowed("KoCardHover") || cleanups != 2) throw new Exception("Dependency/cleanup isolation failed");
             Compatibility.Block("CoreUi", new Exception("test"));
             if (Compatibility.Allowed("PingDetails") || !Compatibility.Allowed("Diagnostics") || !Compatibility.Allowed("Notices"))
                 throw new Exception("Common UI dependency failed");

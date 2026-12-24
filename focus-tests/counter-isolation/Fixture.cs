@@ -29,7 +29,7 @@ static class Probe {
         var fightStatus=Obj(("value",true));var fightLogic=Obj(("fightStatus",fightStatus));Logic=Obj(("fight",fightLogic),("room",roomLogic));
         var anchor=Obj(("width",100f),("height",100f));var ui=Obj(("width",1100f),("height",700f),("step",Obj(("selectedIndex",1))),("com_LaunchPK",Obj(("com_Counter",anchor))));
         var property=Obj(("Counter",Obj(("Value",true))));var defender=Obj(("characterType",2),("Property",property));
-        Fight=Obj(("isDisposed",false),("contentPane",ui),("defenderData",defender));
+        Fight=Obj(("isDisposed",false),("contentPane",ui),("_DefenderData",defender));
         BattleStatusUi.Reset(Fight,ui);EncounterCounterUi.Clear();EncounterDisposed=0;
     }
 }
@@ -41,6 +41,7 @@ static class Plugin {
     public sealed class Setting{public bool Value=true;}public static Setting BattleStatus=new(), CounterIcons=new(), StatusHand=new(), StatusEffects=new();
     public sealed class Log{public void State(string key,string value){}}public static Log Diagnostics=new();
 }
+static class ServerFight{public static bool Counterattack(RuntimeObject? director)=>false;public static bool? Attacked(RuntimeObject? director)=>false;}
 static class ModUi{public static bool IsOpen=>false;}
 static class VisibleCombatAdvisor{public static bool IsPve(int mode)=>mode==9;}
 static class NativeUi {
@@ -56,18 +57,18 @@ static class GameUi {
 }
 static class BattleStatusUi {
     internal const string CounterFeature="CounterIndicators";
-    sealed class Row {internal bool NeedsData=>false;internal void UpdateInputOrder(int step){}internal void Position(){Probe.RowPositions++;}}
+    sealed class Row {internal bool NeedsData=>false;internal bool Visible=>true;internal void UpdateInputOrder(int step){}internal void Position(bool struck){Probe.RowPositions++;}}
     static List<Row> Rows=new(){new(),new()};static IntPtr _logicClass=(IntPtr)1,_battleClass=(IntPtr)2,_helperClass,_commonClass;
-    static RuntimeObject? _fight,_ui;static float _scanAt,_rootWidth,_rootHeight,_uiWidth,_uiHeight;
+    static RuntimeObject? _fight,_ui;static bool _struck;static float _scanAt,_rootWidth,_rootHeight,_uiWidth,_uiHeight;
     public static void Reset(RuntimeObject fight,RuntimeObject ui){_fight=fight;_ui=ui;_scanAt=0;}
     private static void Scan(RuntimeObject room,int mode,RuntimeObject? director){Probe.Scans++;}
-    private static void Hover(){}
+    private static void Hover(){} static void StepFakes(){}
     private static void ClearRows(){Probe.RowsCleared++;}
     public static void Clear(){ClearRows();ClearCounter();}
     public static void ClearCounter(){Probe.CounterCleared++;}
     sealed class CounterMark {
         internal void Quiet(bool keep){}
-        internal void Refresh(RuntimeObject? actor){Probe.Refreshes++;if(Probe.FailRefresh)throw new MissingFieldException("Inert changed counter construction");}
+        internal void Refresh(RuntimeObject? actor, bool spent = false){Probe.Refreshes++;if(Probe.FailRefresh)throw new MissingFieldException("Inert changed counter construction");}
         internal void Position(){Probe.Positions++;if(Probe.FailPosition)throw new InvalidOperationException("Inert changed counter positioning");}
     }
     static readonly CounterMark AttackerCounter=new(),DefenderCounter=new();

@@ -67,6 +67,10 @@ internal static class FixtureEntry
         Check(NativeInstall.TransitionMode("1.4.1","1.4.1",null,expected,expected,new Dictionary<string,string?>{{"owned","B"},{InstallReceipt.Path,"R"}})=="SameBuild","same immutable build repair");
         Reject(()=>NativeInstall.TransitionMode("1.4.0","1.4.1",null,old,expected,observed),"installed downgrade rejected");
         Reject(()=>NativeInstall.TransitionMode("1.4.1","1.4.0","1.5.0",old,expected,observed),"retained global high-water blocks downgrade");
+        // The window shows the part before the first " / " in Korean and the rest in English.
+        var refusal="";try{NativeInstall.TransitionMode("1.4.1","1.4.0","1.5.0",old,expected,observed);}catch(InvalidDataException error){refusal=error.Message;}
+        var halves=refusal.Split(new[]{" / "},StringSplitOptions.None);
+        Check(halves.Length==2&&halves.All(half=>half.Contains("1.5.0")&&!half.Contains("1.4.")&&half.Contains("Uninstall.cmd")),"a blocked downgrade names the version and the way out in both languages");
         Reject(()=>NativeInstall.TransitionMode("1.4.0","1.4.0",null,old,expected,observed),"different same-version build rejected");
         Reject(()=>NativeInstall.TransitionMode("1.4.1","1.4.0",null,old,expected,new Dictionary<string,string?>{{"owned","CUSTOM"},{InstallReceipt.Path,"R"}}),"unverified modified installation preserved");
         // -AllowDowngrade (InstallPolicy rule 4): a lower package is a Downgrade; between installed and high-water it stays an Upgrade.

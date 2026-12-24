@@ -203,6 +203,7 @@ internal static class FieldFreeCamera
         Suspend();
     }
 
+    private static RuntimeObject? _vertical, _horizontal; // The axis names as native strings.
     internal static void Pan(RuntimeObject free, bool allowed, bool onUi, bool fieldIndicator = false)
     {
         // The wheel button turns the view while Free Camera Rotation is on, and the view still pans then (user-requested 2026-12-15).
@@ -211,8 +212,7 @@ internal static class FieldFreeCamera
         { _dragging = _indicatorPress = false; return; }
         var settings = RuntimeObject.FindClass("Core", "GameSettings");
         var delta = new Vector3();
-        var transform = new Component(free.Pointer).transform;
-        if (RuntimeObject.StaticField(settings, "MouseControl")!.Value<bool>() && Input.GetMouseButton(0))
+        if (RuntimeObject.StaticField<bool>(settings, "MouseControl") && Input.GetMouseButton(0))
         {
             var stageClass = RuntimeObject.FindClass("FairyGUI", "Stage");
             var stage = RuntimeObject.StaticCall(stageClass, "get_inst")!;
@@ -242,19 +242,28 @@ internal static class FieldFreeCamera
                     else distance = new Vector2();
                 }
                 var sensitivity = free.Field<float>("CameraSensitivity");
+                var transform = new Component(free.Pointer).transform;
                 if (float.IsFinite(sensitivity) && sensitivity > 0)
                     delta += (transform.forward * distance.y - transform.right * distance.x) * sensitivity;
             }
             _pointer = point;
         }
         else _dragging = _indicatorPress = false;
-        if (!onUi && RuntimeObject.StaticField(settings, "KeyControl")!.Value<bool>())
+        if (!onUi && RuntimeObject.StaticField<bool>(settings, "KeyControl"))
         {
             var speed = free.Field<float>("CameraSpeed");
             // The native free camera reads GameSettings.GetAxis since 2026-11-12: the player's rebindable movement keys.
-            float Axis(string axis) => RuntimeObject.StaticCall(settings, "GetAxis", axis)!.Value<float>();
+            float Axis(RuntimeObject axis) => RuntimeObject.StaticResult<float>(settings, "GetAxis", axis);
             if (float.IsFinite(speed) && speed > 0 && float.IsFinite(Time.deltaTime) && Time.deltaTime > 0)
-                delta += (transform.forward * Axis("Vertical") + transform.right * Axis("Horizontal")) * speed * Math.Min(Time.deltaTime, .1f);
+            {
+                var vertical = Axis(_vertical ??= RuntimeObject.NativeString("Vertical"));
+                var horizontal = Axis(_horizontal ??= RuntimeObject.NativeString("Horizontal"));
+                if (vertical != 0 || horizontal != 0) // Every frame of a held view; the directions only while a key moves it.
+                {
+                    var transform = new Component(free.Pointer).transform;
+                    delta += (transform.forward * vertical + transform.right * horizontal) * speed * Math.Min(Time.deltaTime, .1f);
+                }
+            }
         }
         delta = FreeCameraRotation.Turned(delta);
         delta.y = 0;

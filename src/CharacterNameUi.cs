@@ -86,6 +86,10 @@ internal static class CharacterNameUi
         if (table == null || table.Get<int>("Count") == 0) return false;
         var language = RuntimeObject.StaticField(_settingsClass, "languageType")!.Value<int>();
         if (_table == table.Pointer && _language == language) return true;
+        // GetLocal logs a game error for an id its table lacks, and the game sends its error logs to the publisher SDK's queue
+        // (2026-12-21: characters not yet released made 1,856 such rows), so each id is looked up first.
+        var strings = RuntimeObject.StaticCall(_configClass, "get_STRCharacter")?.Get("LocalDict");
+        if (strings == null || strings.Get<int>("Count") == 0) return false;
         RestoreAll();
         var pairs = new List<(string Epithet, string Name)>();
         var stringType = RuntimeObject.EnumValue("UI", "UIStringType", "Character");
@@ -97,8 +101,9 @@ internal static class CharacterNameUi
             var nameId = config.Get<int>("NameID");
             var nickId = config.Get<int>("NickID");
             if (nameId <= 0 || nickId <= 0) continue;
-            var name = RuntimeObject.StaticCall(_helperClass, "GetLocal", nameId, stringType)?.String() ?? "";
-            var nick = RuntimeObject.StaticCall(_helperClass, "GetLocal", nickId, stringType)?.String() ?? "";
+            // A missing string reads "" as GetLocal returns, so the map is built exactly as before.
+            var name = strings.Call("ContainsKey", nameId)!.Value<bool>() ? RuntimeObject.StaticCall(_helperClass, "GetLocal", nameId, stringType)?.String() ?? "" : "";
+            var nick = strings.Call("ContainsKey", nickId)!.Value<bool>() ? RuntimeObject.StaticCall(_helperClass, "GetLocal", nickId, stringType)?.String() ?? "" : "";
             pairs.Add((nick, name));
         }
         _names = CharacterNames.BuildMap(pairs);

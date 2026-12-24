@@ -148,7 +148,7 @@ namespace UnityEngine {
 }
 public struct NullableRect { public bool HasValue; public UnityEngine.Rect Value; }
 public unsafe class RuntimeObject {
-    private static void Counted(IntPtr method) { }
+    private static long Counted(IntPtr method) => 0; private static void Called(IntPtr method, long began) { }
     private static readonly Dictionary<IntPtr, Type> Types = new();
     public IntPtr Class { get; }
     public IntPtr Pointer { get; }
@@ -329,7 +329,7 @@ public unsafe class RuntimeObject {
     private static int ComputedKind(IntPtr method, string name) => 0;
     private static IntPtr ChildAtOf(IntPtr component, int index) => IntPtr.Zero;
     private static int PlainOffset(IntPtr method, string property) => -1;
-    private static void Counted(IntPtr method) { }
+    private static long Counted(IntPtr method) => 0; private static void Called(IntPtr method, long began) { }
     private static int ChainOffset(IntPtr method, string property, out string next) { next = ""; return -1; }
     private static (int First, int Second) GuardOffset(IntPtr method, string name) => (-1, -1);
     private static bool Computed<T>(IntPtr method, string property, IntPtr instance, out T value) where T : unmanaged { value = default; return false; }
@@ -396,6 +396,14 @@ __GENERIC__
         Reset(typeof(float), typeof(UnityEngine.Vector2));
         Expect(Refuses<InvalidCastException>(() => layer.Result<UnityEngine.Vector2, UnityEngine.Vector2>("GlobalToLocal", new UnityEngine.Vector2())) && Captured.Count == 0,
             "Result<T> refuses another return type before calling");
+        // StaticResult<T> passes one object to a static method: no instance, the same type guards.
+        *(bool*)Buffer = true;
+        Reset(typeof(bool), typeof(object));
+        Expect(StaticResult<bool>((IntPtr)1, "IsTweening", layer) && Seen == "o85|@0", "StaticResult passes the object and no instance");
+        Reset(typeof(float), typeof(object));
+        Expect(Refuses<InvalidCastException>(() => StaticResult<bool>((IntPtr)1, "IsTweening", layer)) && Captured.Count == 0, "StaticResult refuses another return type before calling");
+        Reset(typeof(bool), typeof(int));
+        Expect(Refuses<InvalidCastException>(() => StaticResult<bool>((IntPtr)1, "IsTweening", layer)) && Captured.Count == 0, "StaticResult refuses an object for a value parameter");
         // Pointer forms: a reference result's pointer, getters on a bare pointer, and no call on a null one.
         Reset(typeof(object), typeof(int));
         Expect(layer.CallPointer("GetChildAt", 2) == Buffer && Seen == "i2|@85", "CallPointer returns the reference result's pointer");
@@ -501,7 +509,7 @@ public unsafe class GetterProbe {
         return PlainMode ? 0 : -1;
     }
     // Computed getters (onStage, internalVisible, numChildren) are FairyGUI's own; this probe's getter is not one.
-    static void Counted(IntPtr method) { } // RuntimeObject counts native calls for the development call log.
+    static long Counted(IntPtr method) => 0; static void Called(IntPtr method, long began) { } // RuntimeObject counts native calls for the development call log.
     static int ChainOffset(IntPtr method, string property, out string next) { next = ""; return -1; }
     static T GetOf<T>(IntPtr instance, string property) where T : unmanaged => throw new Exception("No chained getter here");
     static bool Computed<T>(IntPtr method, string property, IntPtr instance, out T value) where T : unmanaged {
@@ -513,6 +521,7 @@ public unsafe class GetterProbe {
         return (IntPtr)3;
     }
     static IntPtr FieldInfo(IntPtr c, string name) {
+        if (c == (IntPtr)1 && name == "Static") return (IntPtr)5;
         if (c != (IntPtr)1 || name != "Value") throw new MissingFieldException(name);
         return (IntPtr)4;
     }
@@ -530,6 +539,16 @@ public unsafe class GetterProbe {
             var size = ReturnType == typeof(bool) ? 1 : Marshal.SizeOf(ReturnType);
             Buffer.MemoryCopy((void*)Storage, value, size, size);
         }
+        internal static uint il2cpp_field_get_flags(IntPtr field) => field == (IntPtr)5 ? 0x16u : 0x6u;
+        internal static void il2cpp_runtime_class_init(IntPtr klass) => Inits++;
+        internal static void il2cpp_field_static_get_value(IntPtr field, void* value) {
+            if (field != (IntPtr)5 || Inits == 0) throw new Exception("Static read before its checks");
+            *(int*)value = StaticValue;
+        }
+        internal static void il2cpp_field_static_set_value(IntPtr field, void* value) {
+            if (field != (IntPtr)5 || Inits == 0) throw new Exception("Static write before its checks");
+            StaticValue = *(int*)value;
+        }
         internal static bool il2cpp_class_is_valuetype(IntPtr p) => false;
         internal static IntPtr il2cpp_object_unbox(IntPtr p) => p;
         internal static IntPtr il2cpp_runtime_invoke(IntPtr m, IntPtr i, void** args, ref IntPtr ex) {
@@ -542,6 +561,23 @@ public unsafe class GetterProbe {
 __ACCESSOR__
 __GETTER__
 __FIELD_GETTER__
+    static readonly HashSet<(IntPtr, Type)> CheckedStatics = new();
+    static int Inits, StaticValue;
+__STATIC_FIELDS__
+    // Static value fields (2026-12-22): checked and initialized before the first access, every type for itself, then read live.
+    static void Statics() {
+        ReturnType = typeof(int); StaticValue = 7;
+        if (StaticField<int>((IntPtr)1, "Static") != 7 || Inits != 1) throw new Exception("Static field value");
+        SetStaticField((IntPtr)1, "Static", 9);
+        if (StaticValue != 9 || StaticField<int>((IntPtr)1, "Static") != 9) throw new Exception("Static field write");
+        try { StaticField<int>((IntPtr)1, "Value"); throw new Exception("Instance field read as static"); }
+        catch (InvalidOperationException) { }
+        try { StaticField<float>((IntPtr)1, "Static"); throw new Exception("Static mismatch accepted"); }
+        catch (InvalidCastException) { }
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10000; i++) { StaticValue = i; if (StaticField<int>((IntPtr)1, "Static") != i) throw new Exception("Stale static value"); }
+        if (GC.GetAllocatedBytesForCurrentThread() != start || Inits != 1) throw new Exception("Static read allocations or repeated checks");
+    }
     struct Point { public float X, Y; }
     static void RoundTrip<T>(T value) where T : unmanaged {
         ReturnType = typeof(T);
@@ -551,6 +587,7 @@ __FIELD_GETTER__
     }
     public static void Run() {
         try {
+            Statics();
             RoundTrip(123); RoundTrip(-7.5f); RoundTrip(true); RoundTrip(false);
             RoundTrip(long.MaxValue); RoundTrip(new Point { X = 3, Y = -5 });
             ReturnType = typeof(string);

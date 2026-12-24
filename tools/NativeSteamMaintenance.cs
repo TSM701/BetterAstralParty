@@ -131,10 +131,10 @@ namespace BetterAstralParty.Installation
         }
         internal static string ResolveGame(string? supplied, string? steamRoot, string packageRoot, Action<string>? diagnostics = null)
         {
-            if (!string.IsNullOrWhiteSpace(supplied)) return ResolveIntDirectory(supplied) ?? throw new InvalidOperationException("INT game directory unavailable. / INT 게임 폴더를 찾을 수 없습니다.");
+            if (!string.IsNullOrWhiteSpace(supplied)) return ResolveIntDirectory(supplied) ?? throw new InvalidOperationException("INT 게임 폴더를 찾을 수 없습니다. / The INT game folder was not found.");
             var distinct = FindGameDirectories(steamRoot, packageRoot, diagnostics);
             if (distinct.Count == 1) return distinct[0];
-            throw new InvalidOperationException(distinct.Count == 0 ? "INT game directory unavailable; select the installation folder. / INT 게임 설치 폴더를 지정하세요." : "Multiple INT installations found; select the installation folder. / 여러 INT 설치가 발견되었습니다. 폴더를 지정하세요.");
+            throw new InvalidOperationException(distinct.Count == 0 ? "INT 게임 설치 폴더를 지정하세요. / The INT game folder was not found. Choose the installation folder." : "여러 INT 설치가 발견되었습니다. 폴더를 지정하세요. / More than one INT installation was found. Choose the installation folder.");
         }
         internal static List<string> FindGameDirectories(string? steamRoot, string packageRoot, Action<string>? diagnostics = null)
         {
@@ -381,7 +381,7 @@ namespace BetterAstralParty.Installation
                 }
             }
             recovery.Artwork.AddRange(RemoveHero(WindowsPath.Parent(path), appId, game, output));
-            try { output?.Invoke("Removed " + removedName + ". / Steam 외부 게임 " + removedName + "를 제거했습니다."); } catch { }
+            try { output?.Invoke("Steam 외부 게임 " + removedName + "를 제거했습니다. / Removed the non-Steam game " + removedName + "."); } catch { }
             return recovery;
         }
         private static IEnumerable<SteamArtworkRecovery> RemoveHero(string config, uint id, string game, Action<string>? output)
@@ -406,7 +406,7 @@ namespace BetterAstralParty.Installation
                 }
             } catch (Exception error) {
                 foreach (var item in moved) try { if (fence != null) CopyAbsent(fence, held.Single(file => file.Path == item.Backup), item.Path.Substring(config.Length + 1).Replace('\\', '/')); } catch { }
-                try { output?.Invoke("Hero cleanup retained for review. / Steam 배경 정리는 보류되었습니다. reason=" + error.GetType().Name); } catch { }
+                try { output?.Invoke("Steam 배경 정리는 보류되었습니다. / The Steam background image was not cleaned up. reason=" + error.GetType().Name); } catch { }
             } finally { foreach (var file in held) file.Dispose(); fence?.Dispose(); }
             return moved;
         }
@@ -486,7 +486,7 @@ namespace BetterAstralParty.Installation
         }
         private static Exception Failure(string reason, string phase, SteamProcessStatus? status = null)
         {
-            var error = new InvalidOperationException("Steam maintenance stopped: " + reason + ". / Steam 확인 후 다시 시도하세요.");
+            var error = new InvalidOperationException("Steam 확인 후 다시 시도하세요 (" + reason + "). / Check Steam, then try again (" + reason + ").");
             AddTypedFailure(error, reason, phase, status);
             try {
                 var facts = status?.Facts ?? new List<SteamProcessObservation>(); var bounded = facts.OrderBy(x => x.Pid).Take(48).ToArray();
@@ -574,7 +574,7 @@ namespace BetterAstralParty.Installation
                 var targets = GameTargets(gameRoot, true); if (targets.Count == 0) return;
                 var status = new SteamProcessStatus(); status.Facts.AddRange(targets);
                 Waiting(Failure("HelperRunning", "HelperWait", status));
-                output("업데이트 helper가 실행 중입니다. 정상 종료를 기다리세요. / Update helper is running; wait for it to finish.");
+                output("업데이트 helper가 실행 중입니다. 정상 종료를 기다리세요. / The update helper is running. Wait for it to finish.");
                 if (Choice(consent, "r: 종료 후 재확인 / recheck, Enter: 취소 / cancel") != "r") throw Failure("HelperRunning", "HelperWait", status);
             }
         }
@@ -589,7 +589,7 @@ namespace BetterAstralParty.Installation
                 var running = GameTargets(gameRoot, false); if (running.Count == 0) return;
                 var status = new SteamProcessStatus(); status.Facts.AddRange(running);
                 Waiting(Failure("GameProcessesRemain", "GamePreflight", status));
-                output("게임이 실행 중입니다. 게임을 직접 종료한 뒤 재확인하세요. / The game is running; close it yourself, then recheck.");
+                output("게임이 실행 중입니다. 게임을 직접 종료한 뒤 재확인하세요. / The game is running. Close it, then check again.");
                 foreach (var item in running) output("  " + item.Name + " (PID " + item.Pid + ")");
                 if (!string.Equals(Choice(consent, "r: 종료 후 재확인 / recheck after closing, Enter: 취소 / cancel"), "r", StringComparison.OrdinalIgnoreCase)) throw Failure("ConsentCancelled", "GamePreflight", status);
             }
@@ -648,15 +648,15 @@ namespace BetterAstralParty.Installation
                     // Say which kind remains: Steam's own helpers, or programs under a Steam app folder while Steam itself is closed.
                     var names = string.Join(", ", remaining.Select(item => item.Name).Distinct(StringComparer.OrdinalIgnoreCase));
                     output(remaining.Any(item => item.Client)
-                        ? "Steam 관련 프로세스가 아직 종료 중입니다. 잠시 뒤 재확인하세요: " + names + " / Steam helper processes are still exiting. Recheck shortly: " + names
-                        : "Steam은 종료됐지만 Steam 게임 폴더의 프로그램이 실행 중입니다. 종료한 뒤 재확인하세요: " + names + " / Steam is closed, but a program from a Steam app folder is still running. Close it, then recheck: " + names);
+                        ? "Steam 관련 프로세스가 아직 종료 중입니다. 잠시 뒤 재확인하세요: " + names + " / Steam processes are still closing. Check again in a moment: " + names
+                        : "Steam은 종료됐지만 Steam 게임 폴더의 프로그램이 실행 중입니다. 종료한 뒤 재확인하세요: " + names + " / Steam is closed, but a program from a Steam game folder is still running. Close it, then check again: " + names);
                     if (!string.Equals(Choice(consent, "r: 종료 후 재확인 / recheck after exiting, Enter: 취소 / cancel"), "r", StringComparison.OrdinalIgnoreCase))
                         throw Failure("SteamGameProcessesRemain", "ShutdownCompletion", left);
                     continue;
                 }
                 if (status.State == "Unknown" || status.State == "OtherSession") {
                     Waiting(Failure(status.State == "Unknown" ? "SteamOwnershipUnknown" : "SteamOtherSession", "ShutdownObservation", status));
-                    output(status.State == "Unknown" ? "Steam process ownership unavailable; close Steam normally and recheck. / Steam 경로·세션을 확인할 수 없습니다." : "Selected Steam is running in another Windows session; close it normally and recheck. / 다른 Windows 세션에서 Steam이 실행 중입니다.");
+                    output(status.State == "Unknown" ? "Steam 경로·세션을 확인할 수 없습니다. Steam을 정상 종료한 뒤 재확인하세요. / The running Steam process could not be verified. Exit Steam normally, then check again." : "다른 Windows 세션에서 Steam이 실행 중입니다. 정상 종료한 뒤 재확인하세요. / Steam is running in another Windows session. Exit it there, then check again.");
                     if (!string.Equals(Choice(consent, "r: 정상 종료 후 재확인 / recheck after normal exit, Enter: 취소 / cancel"), "r", StringComparison.OrdinalIgnoreCase)) throw Failure(status.State == "Unknown" ? "SteamOwnershipUnknown" : "SteamOtherSession", "ShutdownConsent", status);
                     continue;
                 }
@@ -665,8 +665,8 @@ namespace BetterAstralParty.Installation
                 state.Root = root; state.Restart = resume; shutdownAttempted = true;
                 Waiting(Failure("SteamRunning", "ShutdownConsent", status));
                 output(resume
-                    ? "Steam 외부 게임 Astral Party - BetterAstralParty를 바꾸려면 Steam을 종료해야 합니다. Steam 메뉴에서 나가기로 종료한 뒤 재확인하세요. 작업이 끝나면 Steam을 다시 실행합니다. / Steam must be closed to change the Astral Party - BetterAstralParty library entry. Exit Steam from its menu, then recheck. Steam is started again afterwards."
-                    : "BetterAstralParty Steam 외부 게임을 지우려면 Steam을 종료해야 합니다. Steam 메뉴에서 나가기로 종료한 뒤 재확인하세요. / Steam must be closed to remove the BetterAstralParty library entry. Exit Steam from its menu, then recheck.");
+                    ? "Steam 외부 게임 Astral Party - BetterAstralParty를 바꾸려면 Steam을 종료해야 합니다. Steam 메뉴에서 나가기로 종료한 뒤 재확인하세요. 작업이 끝나면 Steam을 다시 실행합니다. / Steam must be closed to change the Astral Party - BetterAstralParty library entry. Exit Steam from its menu, then check again. Steam will start again afterwards."
+                    : "BetterAstralParty Steam 외부 게임을 지우려면 Steam을 종료해야 합니다. Steam 메뉴에서 나가기로 종료한 뒤 재확인하세요. / Steam must be closed to remove the BetterAstralParty library entry. Exit Steam from its menu, then check again.");
                 string choice; try { choice = Choice(consent, "r: 종료 후 재확인 / recheck after exiting, Enter: 취소 / cancel"); } catch { state.Restart = false; throw; }
                 if (!string.Equals(choice, "r", StringComparison.OrdinalIgnoreCase)) { state.Restart = false; throw Failure("ConsentCancelled", "ShutdownConsent", status); }
             }
@@ -675,7 +675,7 @@ namespace BetterAstralParty.Installation
         {
             if (!state.Restart || state.Root == null) return;
             try { if (Status(state.Root).State == "Stopped") Process.Start(new ProcessStartInfo { FileName = WindowsPath.ForProcess(Join(state.Root, "steam.exe")), UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden }); }
-            catch (Exception error) { try { output("Steam restart failed; start Steam manually. / Steam을 직접 실행하세요. reason=" + error.GetType().Name); } catch { } }
+            catch (Exception error) { try { output("Steam을 직접 실행하세요. / Steam could not be restarted. Start it yourself. reason=" + error.GetType().Name); } catch { } }
         }
 
     }

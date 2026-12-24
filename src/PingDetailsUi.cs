@@ -197,6 +197,9 @@ internal static class PingDetailsUi
         var table = RuntimeObject.StaticCall(_configClass, "get_Card")?.Get("InfoDict");
         if (table == null || table.Get<int>("Count") == 0) return false;
         var relicTable = RuntimeObject.StaticCall(_configClass, "get_Relic")?.Get("InfoDict");
+        // Index looks each chip name up in STRRelic, so a new chip table waits until that has strings, or its indexes stay empty.
+        if (relicTable != null && relicTable.Pointer != _relicTable
+            && !(RuntimeObject.StaticCall(_configClass, "get_STRRelic")?.Get("LocalDict")?.Get<int>("Count") > 0)) relicTable = null;
         var language = RuntimeObject.StaticField(_settingsClass, "languageType")!.Value<int>();
         IndexCardPings(table);
         if (_table != table.Pointer || _relicTable != (relicTable?.Pointer ?? IntPtr.Zero) || _language != language)
@@ -261,10 +264,14 @@ internal static class PingDetailsUi
     private static void Index(Dictionary<string, int> index, RuntimeObject table, IntPtr messageClass, string method)
     {
         index.Clear();
+        // Both formatters read the chip's name with GetLocal, which logs a game error for a NameID the string table lacks, and the
+        // game sends its error logs to the publisher SDK's queue (2026-12-21), so a chip without a name is left out.
+        var names = RuntimeObject.StaticCall(_configClass, "get_STRRelic")?.Get("LocalDict");
         var entries = table.Call("System.Collections.IDictionary.GetEnumerator")!;
         while (entries.Call("MoveNext")!.Value<bool>())
         {
             var config = entries.Get("Value")!;
+            if (names?.Call("ContainsKey", config.Get<int>("NameID"))!.Value<bool>() == false) continue;
             var id = config.Get<int>("Id");
             // The game's own formatter handles the installed Korean patch and colour tags.
             var ping = RuntimeObject.StaticCall(messageClass, method, id)?.String() ?? "";

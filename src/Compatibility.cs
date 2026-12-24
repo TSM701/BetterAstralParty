@@ -18,7 +18,9 @@ internal static class Compatibility
         if (Blocked.TryGetValue(feature, out var reason)) return ModText.Text(reason);
         if (Previewed.Contains(feature)) return ModText.Text("사용 불가 미리보기 · 개발 메뉴에서 다시 눌러 복구");
         // A part switch is unavailable whenever the breaker of the feature that draws it has tripped.
-        if (feature is "AdviceDetails" or "KoDiceTarget" or "EncounterAdvice" or "DefenseAdvice" or "CardAdvice" or "KoCardHover" or "KoSpectator" or "KoShownTarget") return Reason("ActionAdvice");
+        if (feature is "KoCardHover" or "KoSpectator" or "KoShownTarget") return Reason("KoDiceTarget");
+        if (feature is "KoDiceTarget" or "EncounterAdvice" or "DefenseAdvice" or "CardAdvice") return Reason("ActionAdvice");
+        if (feature is "CardAdviceAttack" or "CardAdviceDefend") return Reason("CardAdvice");
         if (feature is "ShootingStarShow") return Reason("ShootingStar") ?? Reason("ActionAdvice");
         if (feature is "CounterSound" or "CounterAnimation" or "CounterIcons") return Reason("CounterIndicators");
         if (feature is "StatusHand" or "StatusEffects") return Reason("BattleStatus");
@@ -29,7 +31,7 @@ internal static class Compatibility
         if (feature is "WindowRatio" or "WindowSize") return Reason("GameWindow"); // GameWindow.Feature: both ride one window hook.
         // ManualInstallNotice: a run whose shared UI broke is the one that needs it most.
         if (feature is not ("MuteUnfocused" or "MatchFocus" or "Diagnostics" or "Notices" or "ManualInstallNotice")
-            && Blocked.TryGetValue("CoreUi", out reason)) return reason;
+            && Blocked.TryGetValue("CoreUi", out reason)) return ModText.Text(reason);
         return null;
     }
     internal static bool Allowed(string feature) => Reason(feature) == null;

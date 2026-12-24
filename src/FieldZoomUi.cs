@@ -57,7 +57,11 @@ internal static class FieldZoomUi
     {
         _fieldVisible = false; _viewDelta = default; DiceViewSource = "hidden";
         var root = GameUi.Root;
-        if (!Plugin.FieldZoom.Value || PvpSafety.Suspended || root == null) { Clear(); return; }
+        // While OFF a small Fight PiP still holds the field with the free view it entered (audit 2026-12-22: without it the fight
+        // was drawn full size behind the PIP). Only that hold runs then, following the game's own camera: no wheel, drag, button or
+        // WASD speed of this feature.
+        var on = Plugin.FieldZoom.Value;
+        if (!on && !(FightPip.HoldsField && FieldFreeCamera.Holding) || PvpSafety.Suspended || root == null) { Clear(); return; }
         var scene = RuntimeObject.StaticField(RuntimeObject.FindClass("Core.Scene", "BattleSceneController"), "inst");
         // Outside a battle scene (home, loading) nothing below applies: undo once, not on every frame.
         if (scene == null) { if (!_cleared) Clear(); return; }
@@ -68,9 +72,9 @@ internal static class FieldZoomUi
         if (!Alive(scene) || !VisibleCombatAdvisor.IsPve(room?.Field("info")?.Get<int>("MapType") ?? 0)) { Clear(); return; }
         var brain = scene!.Get("cinemachineBrain");
         var free = scene.Field("freeObject");
-        var status = free?.Field("status")?.Value<int>() ?? -1;
+        var status = free?.Field<int>("status") ?? -1;
         if (!Alive(brain) || !Alive(free)) { Clear(); return; }
-        ScaleSpeed(free!);
+        if (on) ScaleSpeed(free!); else RestoreSpeed();
         var manager = RuntimeObject.StaticField(RuntimeObject.FindClass("Core.Camera", "CameraManager"), "_inst");
         var player = manager?.Call("GetCurPlayerCamera")?.Field("vCamera");
         var cameraObject = scene.Get("mainCamera");
@@ -94,9 +98,20 @@ internal static class FieldZoomUi
         RuntimeObject.Lap("zoom.free", ref freeLap);
         // While a PIP holds the field with the free view (FightPip.HoldsField) the return button shows only for a view the
         // player moved or zoomed (FieldFreeCamera.Moved); the hold alone is no free view of theirs.
-        FieldCameraReturnUi.Tick(FieldFreeCamera.Holding && !blocked && (!FightPip.HoldsField || FieldFreeCamera.Moved));
+        FieldCameraReturnUi.Tick(on && FieldFreeCamera.Holding && !blocked && (!FightPip.HoldsField || FieldFreeCamera.Moved));
         FreeCameraResetUi.Tick(FieldCameraReturnUi.Visible && FreeCameraRotation.Turning);
         RuntimeObject.Lap("zoom.return", ref freeLap);
+        if (!on)
+        {
+            _pendingWheel = 0;
+            // The game's own free camera still takes WASD and drags under the hold (its Update runs through fights), so the held
+            // view goes where it goes (user-reported 2026-12-22: the field stood still).
+            if (!blocked && !Alive(player)) FollowInHold(scene, player);
+            // Switched OFF during the fight: any other view the player moved or turned goes back, as with the return button.
+            if (FieldFreeCamera.Moved) ReturnInHold();
+            if (FreeCameraRotation.Turning) FreeCameraRotation.Clear("zoom off");
+            return;
+        }
         var wheel = Input.mouseScrollDelta.y;
         var wheelAllowed = wheel == 0 && _pendingWheel == 0 && Same(_target, _applied)
             || FieldInputAllowed(root) && !FieldCameraReturnUi.ConsumedInput
@@ -123,7 +138,7 @@ internal static class FieldZoomUi
         var body = active.Call("GetCinemachineComponent", 0); // Audited Cinemachine Stage.Body.
         // World space (4), or for the owned view turned by FreeCameraRotation its anchor's space (3, LockToTarget).
         if (!Alive(body) || body!.TypeName != "CinemachineTransposer" || !body.Get<bool>("IsValid")
-            || body.Field("m_BindingMode")!.Value<int>() != 4 && !(owned && body.Field("m_BindingMode")!.Value<int>() == 3)
+            || body.Field<int>("m_BindingMode") is var binding && binding != 4 && !(owned && binding == 3)
             || active.Get("LookAt") != null
             || active.Call("GetCinemachineComponent", 1) != null) { WheelState("camera-body"); Reset(); return; }
         var follow = active.Get("Follow");
@@ -450,10 +465,10 @@ internal static class FieldZoomUi
     {
         later = null;
         if (FieldFreeCamera.Holding) return "held";
-        if (!Compatibility.Allowed("FieldZoom") || !Compatibility.Allowed("FieldCameraReturn") || !Plugin.FieldZoom.Value || PvpSafety.Suspended) return "off";
+        if (!Compatibility.Allowed("FieldZoom") || !Compatibility.Allowed("FieldCameraReturn") || PvpSafety.Suspended) return "off";
         var scene = RuntimeObject.StaticField(RuntimeObject.FindClass("Core.Scene", "BattleSceneController"), "inst");
-        if (!Alive(scene) || scene!.Pointer != _scene?.Pointer) return "scene";
-        var brain = scene.Get("cinemachineBrain");
+        if (!Alive(scene) || !Followed(scene!)) return "scene";
+        var brain = scene!.Get("cinemachineBrain");
         var cameraObject = scene.Get("mainCamera");
         if (!Alive(brain) || !Alive(cameraObject)) return "camera";
         var player = RuntimeObject.StaticField(RuntimeObject.FindClass("Core.Camera", "CameraManager"), "_inst")?.Call("GetCurPlayerCamera")?.Field("vCamera");
@@ -463,7 +478,7 @@ internal static class FieldZoomUi
             return "camera-unsupported:" + (active?.Get("Name")?.String() ?? active?.TypeName ?? "none");
         var body = active.Call("GetCinemachineComponent", 0); // Audited Cinemachine Stage.Body.
         if (!Alive(body) || body!.TypeName != "CinemachineTransposer" || !body.Get<bool>("IsValid")
-            || body.Field("m_BindingMode")!.Value<int>() != 4 || active.Get("LookAt") != null
+            || body.Field<int>("m_BindingMode") != 4 || active.Get("LookAt") != null
             || active.Call("GetCinemachineComponent", 1) != null) return "camera-body";
         if (!Alive(active.Get("Follow"))) return "camera-follow";
         var camera = CameraOf(cameraObject!);
@@ -479,17 +494,23 @@ internal static class FieldZoomUi
     // free view starts from this pose and the camera it followed then, not from the brain's current ones.
     internal sealed record FightHold(RuntimeObject Scene, RuntimeObject Brain, RuntimeObject Active, RuntimeObject Body, Vector3 Position, Quaternion Rotation);
 
+    // Whether a hold may start in this scene: the one Update follows, or, while Wheel Zoom and Free Camera is OFF and Update
+    // follows none, the current one.
+    private static bool Followed(RuntimeObject scene) => scene.Pointer == (Plugin.FieldZoom.Value ? _scene
+        : RuntimeObject.StaticField(RuntimeObject.FindClass("Core.Scene", "BattleSceneController"), "inst"))?.Pointer;
+
     internal static string HoldLater(FightHold? hold)
     {
         if (FieldFreeCamera.Holding) return "held";
         if (hold == null) return "none";
-        if (!Compatibility.Allowed("FieldZoom") || !Compatibility.Allowed("FieldCameraReturn") || !Plugin.FieldZoom.Value || PvpSafety.Suspended) return "off";
-        if (!Alive(hold.Scene) || hold.Scene.Pointer != _scene?.Pointer) return "scene";
+        if (!Compatibility.Allowed("FieldZoom") || !Compatibility.Allowed("FieldCameraReturn") || PvpSafety.Suspended) return "off";
+        if (!Alive(hold.Scene) || !Followed(hold.Scene)) return "scene";
         if (!Alive(hold.Brain) || !Alive(hold.Active) || !Alive(hold.Body)) return "camera";
         if (!Alive(hold.Active.Get("Follow"))) return "camera-follow";
         if (hold.Brain.Field("mFrameStack")?.Get<int>("Count") != 1) return "camera-stack";
         FieldFreeCamera.Enter(hold.Scene, hold.Brain, hold.Active, hold.Body, hold.Position, hold.Rotation, player: false);
         Restore();
+        _scene = hold.Scene; _cleared = false;
         var held = FieldFreeCamera.Camera!.Call("GetCinemachineComponent", 0)!;
         _body = held; _original = _applied = _target = held.Field<Vector3>("m_FollowOffset");
         return "entered";

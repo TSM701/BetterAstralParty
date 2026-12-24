@@ -53,8 +53,21 @@ internal static unsafe class HomePortrait
     // The stencilled portrait under `art` (button units); Tick bakes it once the art has loaded.
     internal static void Build(RuntimeObject art)
     {
-        Release(); // A rebuilt home menu.
-        _art = art; _hat = null; _hatTops = null;
+        _art = art; _hat = null;
+        // Baked once a session: the game makes the home panel anew after every match, and this button with it, and baking again
+        // held that frame for 22 to 33 ms (2026-12-22 logs). The texture stays out of the asset unload (HideAndDontSave, Watch),
+        // and FairyGUI leaves an NTexture alone when its last image goes (NTexture.ReleaseRef only calls onRelease).
+        if (_native != null && _texture != null)
+            try
+            {
+                _portrait = _loader = null; _pending = false;
+                AddImages(_native, shadow: true);
+                TryHat();
+                Plugin.Diagnostics.State("home.portrait", "reused");
+                return;
+            }
+            catch (Exception ex) { Plugin.Diagnostics.Error("HomePortrait.reuse", ex); } // Baked again below.
+        Release(); _hatTops = null;
         _portrait = NativeUi.Component(art, Bounds.width, Bounds.height);
         var mask = RuntimeObject.New(RuntimeObject.FindClass("FairyGUI", "GGraph"));
         mask.Call("SetSize", Bounds.width, Bounds.height);
@@ -94,8 +107,7 @@ internal static unsafe class HomePortrait
         Release();
         _art = art; _hat = null; _hatTops = hatTops; _portrait = null; _loader = null; _pending = false;
         AddImages(picture, shadow: false);
-        try { BuildHat(); }
-        catch (Exception ex) { _hat = null; Plugin.Diagnostics.Error("HomePortrait.hat", ex); } // The plate alone stays the button.
+        TryHat();
     }
 
     internal static void Tick()
@@ -109,8 +121,7 @@ internal static unsafe class HomePortrait
             _pending = false;
             Show(Bake(source));
             Plugin.Diagnostics.State("home.portrait", "baked");
-            try { BuildHat(); }
-            catch (Exception ex) { _hat = null; Plugin.Diagnostics.Error("HomePortrait.hat", ex); } // The plate alone stays the button.
+            TryHat();
         }
         catch (Exception ex)
         {
@@ -183,6 +194,12 @@ internal static unsafe class HomePortrait
                     if (pixels[((height - 1 - down) * width + column) * 4 + 3] >= 128) { tops[i] = (float)down / ShapeRaster.Density; break; }
         }
         return tops;
+    }
+
+    private static void TryHat()
+    {
+        try { BuildHat(); }
+        catch (Exception ex) { _hat = null; Plugin.Diagnostics.Error("HomePortrait.hat", ex); } // The plate alone stays the button.
     }
 
     // The head and hat as hit areas: a staircase polygon over the plate's top, one copy in the tilting artwork and one in the

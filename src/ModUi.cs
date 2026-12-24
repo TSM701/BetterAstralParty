@@ -171,9 +171,9 @@ internal static partial class ModUi
     private static readonly Action[] PvpCleanup = {
         UpdateNotificationUi.Clear,
         GameUi.Stop, PingDetailsUi.Reset, BattleStatusUi.Clear, EncounterCounterUi.Clear, ShushuShieldUi.Clear,
-        PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, SkillCheckUi.Clear, FieldZoomUi.Clear, () => PlayerIndicatorUi.Clear("pvp-safety"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear,
+        PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, CostCapsuleUi.Clear, SkillCheckUi.Clear, FieldZoomUi.Clear, () => PlayerIndicatorUi.Clear("pvp-safety"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear,
         CharacterNameUi.RestoreAll, InputAttention.Stop, PingFocusGuard.Reset, AutoThanksUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, RoomCopyUi.Clear, RoomMemory.Clear, BattleMenuUi.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
-        UiMeasure.Clear, DevMenu.Clear, AirbagShow.Clear,
+        UiMeasure.Clear, DevMenu.Clear, AirbagStand.Clear, AirbagShow.Clear,
         () => Plugin.Diagnostics.EndCombat(),
         () => { ClosePanel(true); GameUi.Dispose(_modal); _modal = null; }
     };
@@ -226,7 +226,7 @@ internal static partial class ModUi
         if (_lastFrame == Time.frameCount) return;
         _lastFrame = Time.frameCount;
         // Runs before every gate below, so a tripped settings breaker cannot leave saving switched off.
-        if (_sliderSave != null && !Input.GetMouseButton(0)) FlushSliderSave();
+        if (Plugin.SettingsFile.Held && !Input.GetMouseButton(0)) FlushSliderSave();
         if (_scrollTouch != null && !Input.GetMouseButton(0)) ReleaseScroll();
         if (Time.realtimeSinceStartup >= StartupGuard.HealthySeconds) StartupGuard.Healthy();
         RuntimeObject.FlushLedger(due: true);
@@ -322,11 +322,13 @@ internal static partial class ModUi
         long handBytes = 0;
         try
         {
+            var coreLap = RuntimeObject.LapStart();
             Plugin.PollCatalogs(DateTime.UtcNow);
             ModText.Select(Plugin.Language.Value);
             AprilFools.Tick();
             if (_aprilFools != AprilFools.Active) RefreshAprilFools();
-            AirbagShow.Tick(); GameUi.Tick(); Mark(1); // Before the advice and the damage view read the fight.
+            RuntimeObject.Lap("core.first", ref coreLap);
+            AirbagStand.Tick(); AirbagShow.Tick(); GameUi.Tick(); Mark(1); // Before the advice and the damage view read the fight.
             if (measure) coreEnd = System.Diagnostics.Stopwatch.GetTimestamp();
             BattleMenuUi.Tick(); Mark(2);
             AutoThanksUi.Tick(); SendAllLikesUi.Tick(); ReceivedLikesUi.Tick(); PickBuyAllUi.Tick(); RoomCopyUi.Tick(); RoomMemory.Tick(); Mark(3);
@@ -346,7 +348,7 @@ internal static partial class ModUi
             var zoomLap = RuntimeObject.LapStart(); FightPip.Tick(); RuntimeObject.Lap("zoom.pip", ref zoomLap); FieldZoomUi.Tick(); Mark(8);
             FieldDiceUi.Tick(); Mark(9);
             if (measure) gameEnd = System.Diagnostics.Stopwatch.GetTimestamp();
-            CardTargetButtonsUi.Tick(); CardResultClicks.Tick(); SkillCheckUi.Tick(); Mark(10);
+            CardTargetButtonsUi.Tick(); CardResultClicks.Tick(); CostCapsuleUi.Tick(); SkillCheckUi.Tick(); Mark(10);
             PingDetailsUi.Tick(); Mark(11);
             var handStarted = measure ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             var handAllocated = measure ? GC.GetAllocatedBytesForCurrentThread() : 0;
@@ -387,16 +389,20 @@ internal static partial class ModUi
             if (measure)
             {
                 var ended = System.Diagnostics.Stopwatch.GetTimestamp();
+                var tickBytes = GC.GetAllocatedBytesForCurrentThread() - allocated; // Before the lines below allocate.
                 var milliseconds = 1000d / System.Diagnostics.Stopwatch.Frequency;
                 var nativeAfter = (long)Il2CppInterop.Runtime.IL2CPP.il2cpp_gc_get_used_size();
-                Plugin.Diagnostics.TickSpikes(TickMarks, TickBytes, milliseconds, GC.CollectionCount(0) - clrGcs,
+                var collected = GC.CollectionCount(0) - clrGcs;
+                if (Collections?.Tick(tickBytes, collected > 0, (ended - started) * milliseconds) is { } collection)
+                    Plugin.Diagnostics.Write(collection);
+                Plugin.Diagnostics.TickSpikes(TickMarks, TickBytes, milliseconds, collected,
                     nativeAfter < nativeUsed, _nativeUsedAfterTick > 0 && nativeUsed < _nativeUsedAfterTick,
                     (System.Runtime.JitInfo.GetCompilationTime(true).Ticks - jitStarted) / (double)TimeSpan.TicksPerMillisecond, nativeAfter - nativeUsed);
                 _nativeUsedAfterTick = nativeAfter;
                 Plugin.Diagnostics.Performance(ended / (double)System.Diagnostics.Stopwatch.Frequency,
                     (ended - started) * milliseconds, (gameEnd - started) * milliseconds,
                     Math.Max(0, popupEnd - gameEnd) * milliseconds, Math.Max(0, statusEnd - popupEnd) * milliseconds,
-                    GC.GetAllocatedBytesForCurrentThread() - allocated, Time.unscaledDeltaTime * 1000d,
+                    tickBytes, Time.unscaledDeltaTime * 1000d,
                     fieldEnd > 0 ? (fieldEnd - fieldStart) * milliseconds : 0,
                     PlayerIndicatorUi.ActivePlateCount, PlayerIndicatorUi.EffectCount, handMs, handBytes, (coreEnd - started) * milliseconds,
                     PlayerIndicatorUi.MonsterPlateCount);
@@ -407,6 +413,7 @@ internal static partial class ModUi
     private static readonly long[] TickMarks = new long[DiagnosticLog.TickFeatures.Length + 1];
     // Managed bytes allocated by the main thread at each mark: which feature's garbage sets off the CLR collections.
     private static readonly long[] TickBytes = new long[DiagnosticLog.TickFeatures.Length + 1];
+    private static readonly GcProbe? Collections = Plugin.Version.Contains("-dev.", StringComparison.Ordinal) ? new() : null;
     private static bool _measureTicks;
     private static long _nativeUsedAfterTick;
 
@@ -433,10 +440,10 @@ internal static partial class ModUi
     internal static void FailUi(Exception ex) => Compatibility.Block("CoreUi", ex,
         UpdateNotificationUi.Clear,
         GameUi.Stop, PingDetailsUi.Reset, BattleStatusUi.Clear, EncounterCounterUi.Clear, ShushuShieldUi.Clear,
-        PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, SkillCheckUi.Clear, FieldZoomUi.Clear,
+        PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, CostCapsuleUi.Clear, SkillCheckUi.Clear, FieldZoomUi.Clear,
         () => PlayerIndicatorUi.Clear("compatibility"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear, CharacterNameUi.RestoreAll, BattleMenuUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, RoomCopyUi.Clear, RoomMemory.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
         // As in PvpCleanup: the input-attention tray icon and the latches of features the blocked frame no longer ticks.
-        InputAttention.Stop, AutoThanksUi.Clear, PingFocusGuard.Reset, BlacklistKeeper.Release, AirbagShow.Clear,
+        InputAttention.Stop, AutoThanksUi.Clear, PingFocusGuard.Reset, BlacklistKeeper.Release, AirbagStand.Clear, AirbagShow.Clear, () => Plugin.Diagnostics.EndCombat(),
         () => { ClosePanel(true); GameUi.Dispose(_modal); _modal = null; });
 
     private static void FailSettings(Exception error) => Compatibility.Block("SettingsUi", error,
@@ -522,7 +529,7 @@ internal static partial class ModUi
         UpdateScrollMarker();
         AnimateHelp();
         AnimateRangeHelp();
-        var saved = Time.unscaledTime - _changedAt < 1.6f ? ModText.Text("✓ 저장됨") : $"{AprilFools.Name} v{Plugin.Version}";
+        var saved = Time.unscaledTime - _changedAt < 1.6f && !Plugin.SettingsFile.Unsaved ? ModText.Text("✓ 저장됨") : $"{AprilFools.Name} v{Plugin.Version}";
         if (_savedText != saved) { _savedText = saved; Labels["Saved"].Set("text", saved); }
     }
 
@@ -555,22 +562,11 @@ internal static partial class ModUi
     }
 
     // A slider drag would rewrite the whole settings file at every 1 % step; the file is saved once when the drag ends.
-    private static bool? _sliderSave;
-    private static void DeferSliderSave()
-    {
-        if (_sliderSave != null) return;
-        var config = Plugin.UiScale.ConfigFile;
-        _sliderSave = config.SaveOnConfigSet;
-        config.SaveOnConfigSet = false;
-    }
+    private static void DeferSliderSave() => Plugin.SettingsFile.Hold();
 
     private static void FlushSliderSave()
     {
-        var config = Plugin.UiScale.ConfigFile;
-        config.SaveOnConfigSet = _sliderSave ?? true;
-        _sliderSave = null;
-        try { config.Save(); }
-        catch (Exception ex) { Plugin.Diagnostics.Error("SettingsSliderSave", ex); }
+        Plugin.SettingsFile.Release();
         // The drag's own changes may have settled before this save reached the file; back up the saved value too.
         SettingsBackup.MarkChanged(Environment.TickCount64);
     }
@@ -913,7 +909,7 @@ internal static partial class ModUi
         AddToggle("WindowRatio", MenuLayout.ToggleY(21));
         AddToggle("WindowSize", MenuLayout.ToggleY(22));
         AddToggle("ActionAdvice", MenuLayout.ToggleY(0));
-        AddToggle("AdviceDetails", MenuLayout.ToggleY(1));
+        AddToggle("AirbagStand", MenuLayout.ToggleY(1));
         AddToggle("KoDiceTarget", MenuLayout.ToggleY(2));
         AddToggle("PingDetails", MenuLayout.ToggleY(3));
         AddToggle("BattleStatus", MenuLayout.ToggleY(4));
@@ -967,6 +963,8 @@ internal static partial class ModUi
         AddToggle("SkillCheck", MenuLayout.ToggleY(52));
         AddToggle("AirbagShow", MenuLayout.ToggleY(53));
         AddToggle("IssueReport", MenuLayout.ToggleY(54));
+        AddToggle("CardAdviceAttack", MenuLayout.ToggleY(55));
+        AddToggle("CardAdviceDefend", MenuLayout.ToggleY(56));
         TraceSettingsOpen(DiagnosticPhase.SettingsReparent);
         foreach (var (button, action) in Controls.Values)
             if (!MenuLayout.FixedControl(action)) MoveIntoSettings(button, MenuLayout.SettingY(action) + MenuLayout.ChildOffsetY(action));
@@ -1668,7 +1666,10 @@ internal static partial class ModUi
     // The automatic copy follows the saved game-side file shortly after a burst of changes.
     private static void TickSettingsBackup()
     {
-        if (!SettingsBackup.AutoDue(Environment.TickCount64) || !Plugin.SettingsAutoKeep.Value) return;
+        if (!SettingsBackup.AutoDue(Environment.TickCount64)) return;
+        // A write that failed comes round again every second until one lands; the copy waits for it.
+        if (Plugin.SettingsFile.Unsaved) { Plugin.SettingsFile.Save(); if (Plugin.SettingsFile.Unsaved) return; }
+        if (!Plugin.SettingsAutoKeep.Value) return;
         try { SettingsBackup.Copy(Plugin.Settings.ConfigFilePath, Path.Combine(SettingsBackup.Folder, SettingsBackup.AutoName)); }
         catch (Exception ex) { Plugin.Logger.LogWarning("[설정 보관] 자동 보관 실패: " + ex.GetType().Name); }
     }
@@ -1748,11 +1749,12 @@ internal static partial class ModUi
         "UpdateNotifications" => Plugin.UpdateNotifications.Value,
         "FinalDamage" => Plugin.FinalDamage.Value,
         "AirbagShow" => Plugin.AirbagShow.Value,
+        "AirbagStand" => Plugin.AirbagStand.Value,
         "PlayerIndicators" => Plugin.PlayerIndicators.Value,
         "WalkDirection" => MenuLayout.WalkDirectionMode(Plugin.WalkDirection.Value) != "Off",
         "FieldZoom" => Plugin.FieldZoom.Value,
         "NameStyle" => true, // Name or Title, an equal choice: never drawn as OFF.
-        "FightPipStart" or "FightPipOwnStart" or "KoShownTarget" => true, // Equal choices, never drawn as OFF.
+        "FightPipStart" or "FightPipOwnStart" or "KoShownTarget" or "CardAdviceAttack" or "CardAdviceDefend" => true, // Equal choices, never drawn as OFF.
         "Diagnostics" => Plugin.DiagnosticLogging.Value,
         "MuteUnfocused" => Plugin.MuteUnfocused.Value,
         "InputAttentionSound" => Plugin.InputAttentionSound.Value,
@@ -1761,7 +1763,7 @@ internal static partial class ModUi
         "SettingsAutoKeep" => Plugin.SettingsAutoKeep.Value,
         "MatchFocus" => Plugin.MatchFocus.Value,
         "InputAttention" => InputAttentionState.Normalize(Plugin.InputAttention.Value) != "Off",
-        _ => Plugin.AdviceDetails.Value
+        _ => true // An action, never drawn as OFF.
     };
 
     private static void SetHelp(string action, string? option = null)
@@ -1783,6 +1785,7 @@ internal static partial class ModUi
             "InputAttention" => InputAttentionState.Normalize(Plugin.InputAttention.Value),
             "UpdateChannel" => Plugin.UpdateChannel.Value,
             "AutoUpdate" => AutoUpdateMode(),
+            "CardAdviceAttack" or "CardAdviceDefend" => AimMode(action),
             _ => ""
         };
         body = option == null ? MenuLayout.StateHelp(action, ToggleEnabled(action), mode)
@@ -1907,11 +1910,13 @@ internal static partial class ModUi
         var options = MenuLayout.Options(action);
         var height = MenuLayout.DropdownHeight(action);
         var point = DropdownPosition(button, height);
-        _dropdown = NativeUi.Component(_sheet!, MenuLayout.RowWidth, height);
+        // A choice inside a row opens as wide as its own line, any other as wide as the list.
+        var width = MenuLayout.SubParent(action) == null ? MenuLayout.RowWidth : MenuLayout.ToggleWidth(action);
+        _dropdown = NativeUi.Component(_sheet!, width, height);
         _dropdown.Set("sortingOrder", 100);
         _dropdown.Set("opaque", true);
         _dropdown.Call("SetXY", point.x, point.y);
-        Shape(_dropdown, 0, 0, MenuLayout.RowWidth, height, Color.white, 13f, 13f, 13f, 13f, 3f, Color.black);
+        Shape(_dropdown, 0, 0, width, height, Color.white, 13f, 13f, 13f, 13f, 3f, Color.black);
         _dropdownAction = action;
         var selected = action switch
         {
@@ -1920,6 +1925,7 @@ internal static partial class ModUi
             "FightPipStart" => StartMode,
             "FightPipOwnStart" => OwnStartMode,
             "KoShownTarget" => TargetMode,
+            "CardAdviceAttack" or "CardAdviceDefend" => AimMode(action),
             "GroupHand" => Plugin.GroupHand.Value ? "Click" : "Native",
             "WalkDirection" => MenuLayout.WalkDirectionMode(Plugin.WalkDirection.Value),
             "IndicatorDisplay" => MenuLayout.IndicatorDisplayMode(Plugin.IndicatorDisplay.Value),
@@ -1927,7 +1933,8 @@ internal static partial class ModUi
             "AutoUpdate" => AutoUpdateMode(),
             _ => InputAttentionState.Normalize(Plugin.InputAttention.Value)
         };
-        const float itemWidth = MenuLayout.RowWidth - 12, itemHeight = MenuLayout.ChoiceHeight;
+        const float itemHeight = MenuLayout.ChoiceHeight;
+        var itemWidth = width - 12;
         for (var i = 0; i < options.Length; i++)
         {
             var chosen = options[i] == selected;
@@ -1997,6 +2004,8 @@ internal static partial class ModUi
             case "FightPipStart": Plugin.FightPipStartFull.Value = value == "Full"; break; // FightPip takes it on its next frame.
             case "FightPipOwnStart": Plugin.FightPipOwnStartFull.Value = value == "Full"; break;
             case "KoShownTarget": Plugin.KoBestCase.Value = value == "Best"; CardDiceUi.Clear(); break;
+            case "CardAdviceAttack": Plugin.CardAdviceAttack.Value = value; CardUi.Clear(keepDice: true); break;
+            case "CardAdviceDefend": Plugin.CardAdviceDefend.Value = value; CardUi.Clear(keepDice: true); break;
             case "GroupHand":
                 // HandLayoutUi restores native layout itself when it sees the switch, inside its own breaker.
                 Plugin.GroupHand.Value = value != "Native";
@@ -2021,6 +2030,7 @@ internal static partial class ModUi
     private static string NamesMode => Plugin.UseRealNames.Value ? "Real" : "Title";
     private static string StartMode => Plugin.FightPipStartFull.Value ? "Full" : "Small";
     private static string OwnStartMode => Plugin.FightPipOwnStartFull.Value ? "Full" : "Small";
+    private static string AimMode(string action) => CardPlanner.Aim((action == "CardAdviceAttack" ? Plugin.CardAdviceAttack : Plugin.CardAdviceDefend).Value).ToString();
     private static string TargetMode => Plugin.KoBestCase.Value ? "Best" : "Sure";
 
     private static void OpenFolder(string folder, string action)
@@ -2071,19 +2081,28 @@ internal static partial class ModUi
             case "UpdateApply": Plugin.Automatic.ApplyOnce(); Refresh(); _helpAction = null; SetHelp(action); return;
             case "SettingsAutoKeep": Plugin.SettingsAutoKeep.Value = !Plugin.SettingsAutoKeep.Value; break;
             case "SettingsSave":
-                try { SettingsBackup.Copy(Plugin.Settings.ConfigFilePath, Path.Combine(SettingsBackup.Folder, SettingsBackup.SavedName)); }
+                if (Plugin.SettingsFile.Unsaved) Plugin.SettingsFile.Save();
+                try
+                {
+                    // The copy would hold the old values.
+                    if (Plugin.SettingsFile.Unsaved) throw new IOException("The settings file could not be written");
+                    SettingsBackup.Copy(Plugin.Settings.ConfigFilePath, Path.Combine(SettingsBackup.Folder, SettingsBackup.SavedName));
+                }
                 catch (Exception ex) { Plugin.Logger.LogWarning("[설정 보관] 저장 실패: " + ex.GetType().Name); }
                 Refresh(); _helpAction = null; SetHelp(action); return;
             case "SettingsLoad":
                 // The first press only arms; a second press within a few seconds replaces the settings.
                 if (Time.unscaledTime >= _loadArmedUntil) { _loadArmedUntil = Time.unscaledTime + 4f; Refresh(); return; }
                 _loadArmedUntil = 0;
+                // One write afterwards gives an older copy the options it lacks.
+                Plugin.SettingsFile.Hold();
                 try
                 {
                     SettingsBackup.Copy(Path.Combine(SettingsBackup.Folder, SettingsBackup.SavedName), Plugin.Settings.ConfigFilePath);
                     Plugin.Settings.Reload();
                 }
                 catch (Exception ex) { Plugin.Logger.LogWarning("[설정 보관] 불러오기 실패: " + ex.GetType().Name); }
+                finally { Plugin.SettingsFile.Release(); }
                 break;
             case "SettingsReset":
                 // The first press only arms; a second press within a few seconds resets everything.
@@ -2096,7 +2115,6 @@ internal static partial class ModUi
             case "BlacklistFolder": OpenFolder(BlacklistKeeper.Folder, action); return;
             case "SettingsFolder": OpenFolder(SettingsBackup.Folder, action); return;
             case "ActionAdvice": Plugin.ActionAdvice.Value = !Plugin.ActionAdvice.Value; break;
-            case "AdviceDetails": Plugin.AdviceDetails.Value = !Plugin.AdviceDetails.Value; break;
             case "KoDiceTarget": Plugin.KoDiceTarget.Value = !Plugin.KoDiceTarget.Value; if (!Plugin.KoDiceTarget.Value) CardDiceUi.Clear(); break;
             case "PingDetails": Plugin.PingDetails.Value = !Plugin.PingDetails.Value; break;
             case "BattleStatus": Plugin.BattleStatus.Value = !Plugin.BattleStatus.Value; break;
@@ -2121,6 +2139,7 @@ internal static partial class ModUi
             case "BotMarker": Plugin.BotMarker.Value = !Plugin.BotMarker.Value; break;
             case "OldReplays": Plugin.OldReplays.Value = !Plugin.OldReplays.Value; break;
             case "FreeCameraRotation": Plugin.FreeCameraRotation.Value = !Plugin.FreeCameraRotation.Value; break;
+            case "AirbagStand": Plugin.AirbagStand.Value = !Plugin.AirbagStand.Value; break; // As below.
             case "AirbagShow": Plugin.AirbagShow.Value = !Plugin.AirbagShow.Value; break; // Its next tick takes the drawing away.
             case "FightPip": Plugin.FightPip.Value = !Plugin.FightPip.Value; break;
             case "IndicatorFade": Plugin.IndicatorFade.Value = !Plugin.IndicatorFade.Value; Isolated("FieldZoom", FieldIndicatorOpacity.Clear); break;
@@ -2503,6 +2522,7 @@ internal static partial class ModUi
                 if (action == "AutoUpdate") state = MenuLayout.OptionLabel(action, AutoUpdateMode());
                 if (action == "FightPipStart") state = MenuLayout.OptionLabel(action, StartMode);
                 if (action == "FightPipOwnStart") state = MenuLayout.OptionLabel(action, OwnStartMode);
+                if (action is "CardAdviceAttack" or "CardAdviceDefend") state = MenuLayout.OptionLabel(action, AimMode(action));
                 if (action == "KoShownTarget") state = MenuLayout.OptionLabel(action, TargetMode);
                 if (blocked) state = "사용 불가";
                 // Gray only the switch and bar: OFF remains fully clickable and hoverable.

@@ -30,8 +30,18 @@ ThanksRangeCheck.Run();
 ManualInstallCheck.Run();
 PickBuyAllCheck.Run();
 SkillCheckPlanCheck.Run();
+CardPlanCheck.Run();
 AirbagPlanCheck.Run();
 DevMenuCheck.Run();
+{
+    // The collection line (development builds): none before the first collection seen, then one per tick that finds any.
+    var collections = new GcProbe();
+    if (collections.Tick(10, false, 1) != null || collections.Tick(2048, false, 1) is { } early && !early.Contains("count=")) throw new Exception("GC probe: first ticks");
+    GC.Collect(1, GCCollectionMode.Forced, true);
+    var line = collections.Tick(2048, true, 7.5) ?? throw new Exception("GC probe: a collection went unseen");
+    if (!System.Text.RegularExpressions.Regex.IsMatch(line, @"\Aperformance_gc count=\d+; index=\d+; gen=[012]; gen1s=[1-9]\d*; gen2s=\d+; background=(True|False); compacted=(True|False); pause_ms=\d+\.\d{3}; in_tick=True; tick_ms=7\.500; since_ms=\d+; tick_kb=[2-4]; all_kb=\d+; heap_kb=\d+; .*g0_kb=\d+>\d+; g1_kb=.*g2_kb="))
+        throw new Exception("GC probe: " + line);
+}
 
 if (Array.IndexOf(args, "--compare-assembly") is var comparison && comparison >= 0)
 {
@@ -52,8 +62,7 @@ if (Array.IndexOf(args, "--compare-assembly") is var comparison && comparison >=
         var actual = method.Invoke(null, parameters);
         if (actual == null) throw new Exception($"기존 DLL 계산 결과 누락: {calculator}");
         // Probability presentation intentionally changed; retain numeric bounds and recommendation comparisons.
-        foreach (var property in expected.GetType().GetProperties().Where(p => p.Name is not ("Details" or "DefendQuick" or "DodgeQuick"
-            or "DefendDamage" or "DefendKnockout" or "DodgeDamage" or "DodgeKnockout")))
+        foreach (var property in expected.GetType().GetProperties().Where(p => p.Name is not ("Details" or "Defending" or "Evading")))
             if (property.GetValue(expected)?.ToString() != actual.GetType().GetProperty(property.Name)!.GetValue(actual)?.ToString())
                 throw new Exception($"기존 DLL 계산 결과 불일치: {calculator}.{property.Name} / {string.Join(",", inputs)}");
         comparisons++;
@@ -68,14 +77,6 @@ if (Array.IndexOf(args, "--compare-assembly") is var comparison && comparison >=
         var visible = new VisibleCombat(9, hp, attack, attack + 3, die, defense, defense + 3, true);
         Compare(nameof(VisibleCombatAdvisor), VisibleCombatAdvisor.Calculate(visible)!, visible);
     }
-    foreach (var attack in new[] { true, false })
-    foreach (var hp in new[] { 1, 9, 100 })
-    foreach (var width in new[] { 0, 5, 20 })
-    {
-        var input = new PreRollCombat(9, hp, 0, width, 0, width);
-        var card = new CardBonus(attack, 1, 6, 2);
-        Compare(nameof(CardAdvisor), CardAdvisor.Calculate(input, card)!, input, card);
-    }
     Console.WriteLine($"기존 DLL과 {comparisons}개 수치·추천 일치 (확률 표시 UI 변경 제외)");
     return;
 }
@@ -84,8 +85,7 @@ if (args.Contains("--benchmark"))
 {
     foreach (var (label, run) in new (string, Action)[] {
         ("visible-wide", () => VisibleCombatAdvisor.Calculate(new(9, 10, 0, 40, 4, 0, 40, true))),
-        ("card-wide", () => CardAdvisor.Calculate(new(9, 10, 0, 20, 0, 20), new(true, 1, 6, 2))),
-        ("card-normal", () => CardAdvisor.Calculate(new(9, 10, 7, 7, 1, 1), new(true, 1, 6, 2))) })
+        ("card-plan", () => CardPlanner.Choose(new(true, 20, 5, new[] { 1d }, 2, 2), Enumerable.Range(0, 11).Select(i => (CardBonus?)new CardBonus(true, 1 + i % 3, 3 + 2 * (i % 4), 1 + i % 3)).ToArray(), 6)) })
     {
         for (var i = 0; i < 15; i++) run();
         var times = new List<double>(); var allocations = new List<long>();
@@ -254,9 +254,9 @@ foreach (var die in Enumerable.Range(1, 6))
         || detailed.Recommendation != numeric.Recommendation || numeric.ReasonKo != "" || detailed.ReasonKo.Length == 0)
         throw new Exception("문자열 생략 계산 경로의 수치/추천 회귀");
 }
-Console.WriteLine("162개 입력에서 문자열 생략 경로의 피해·전투불능·추천 일치 검증 통과");
+Console.WriteLine("162개 입력에서 문자열 생략 경로의 피해·KO·추천 일치 검증 통과");
 
-foreach (var action in new[] { "ActionAdvice", "AdviceDetails", "PingDetails", "BattleStatus", "PlayerIndicators", "NameStyle", "Diagnostics", "MuteUnfocused", "InputAttention" })
+foreach (var action in new[] { "ActionAdvice", "PingDetails", "BattleStatus", "PlayerIndicators", "NameStyle", "Diagnostics", "MuteUnfocused", "InputAttention" })
 {
     // Top rows are 480 wide; option rows in a parent's tray are ChildWidth (settings remake, 2026-11-01).
     if (MenuLayout.ToggleWidth(action) != (MenuLayout.Parent(action) == null ? 480 : MenuLayout.ChildWidth) || MenuLayout.ToggleHeight != 60)
@@ -309,7 +309,7 @@ foreach (var renderedHeight in new[] { 60f, 85f, 100f, 120f })
 }
 if (MenuLayout.HelpY + MenuLayout.HelpHeight > MenuLayout.TabY || 255 + MenuLayout.ToggleHeight > 320 || 320 + MenuLayout.ToggleHeight > 390 || 455 + 60 > 520)
     throw new Exception("왼쪽 표시 설정·진단 로그 겹침/설정창 경계 침범");
-foreach (var action in new[] { "ActionAdvice", "AdviceDetails", "PingDetails", "BattleStatus", "PlayerIndicators", "NameStyle", "Diagnostics", "MuteUnfocused", "InputAttention",
+foreach (var action in new[] { "ActionAdvice", "PingDetails", "BattleStatus", "PlayerIndicators", "NameStyle", "Diagnostics", "MuteUnfocused", "InputAttention",
     "WalkDirection", "Scale", "Opacity", "IndicatorFadeStrength", "FoldedHandOpacity", "FightPipOpacity", "MiniSlimeOpacity", "Close", "IssueButton" })
 {
     var help = MenuLayout.Help(action);
@@ -398,14 +398,6 @@ foreach (var step in Enumerable.Range(0, 9))
     if (BattleStatusLayout.Allowed(true, map, step) != (VisibleCombatAdvisor.IsPve(map) && step >= 1 && step <= 6)
         || BattleStatusLayout.Allowed(false, map, step)) throw new Exception("전투 공개 상태 PvE/단계/OFF 제한 실패");
 }
-foreach (var count in Enumerable.Range(0, 100))
-{
-    var pages = BattleStatusLayout.Pages(count);
-    var indices = Enumerable.Range(0, pages).SelectMany(p => Enumerable.Range(p * BattleStatusLayout.PageSize,
-        Math.Min(BattleStatusLayout.PageSize, Math.Max(0, count - p * BattleStatusLayout.PageSize)))).ToArray();
-    if (!indices.SequenceEqual(Enumerable.Range(0, count)) || BattleStatusLayout.ClampPage(100, count) != pages - 1
-        || BattleStatusLayout.ClampPage(-1, count) != 0) throw new Exception("공개 효과 페이지 누락/중복/삭제 후 경계 오류");
-}
 if (BattleStatusLayout.Counters(3, 2, false) != "중첩·진행 3 · 남은 턴 2"
     || BattleStatusLayout.Counters(7, 0, true) != "현재 수치 7"
     || BattleStatusLayout.Counters(0, 0, false) != ""
@@ -430,62 +422,112 @@ Console.WriteLine("전투 카메라 투영·해상도·뷰포트·화면 밖 숨
 Equal(-57, BattleStatusLayout.HpEdgeX(false, 352, 100, 295), "오른쪽 하트 왼쪽 정렬");
 Equal(100, BattleStatusLayout.HpEdgeX(true, 87, 100, 6), "왼쪽 HP 기준점 유지");
 Equal(-57, BattleStatusLayout.HpEdgeX(false, 442, 100, 385), "HP 전체 이동 시 정렬 유지");
-var alignedRight = BattleStatusLayout.BelowHp(1344 - 57 * 0.8f, 728, 128, 1, 1920, 1080, false)!.Value;
+var alignedRight = BattleStatusLayout.BelowHp(1344 - 57 * 0.8f, 728, 128, 52, 1, 1920, 1080, false)!.Value;
 Equal(1298.4f, alignedRight.X, "오른쪽 줄을 배경 여백 대신 하트에 정렬");
 Equal(1, alignedRight.Scale, "오른쪽 펼침 크기 유지");
 
 foreach (var scale in new[] { 0.5f, 0.75f, 1f, 1.5f })
-foreach (var width in new[] { 80f, 176f, BattleStatusLayout.Width })
+foreach (var (width, height) in new[] { (80f, 52f), (280f, 100f), (376f, 196f) })
 foreach (var attacker in new[] { true, false })
 {
     var hpX = attacker ? 800f : 1120f;
-    var start = BattleStatusLayout.BelowHp(hpX, 728, width, scale, 1920, 1080, attacker)!.Value;
-    var moved = BattleStatusLayout.BelowHp(hpX + 90, 688, width, scale, 1920, 1080, attacker)!.Value;
+    var start = BattleStatusLayout.BelowHp(hpX, 728, width, height, scale, 1920, 1080, attacker)!.Value;
+    var moved = BattleStatusLayout.BelowHp(hpX + 90, 688, width, height, scale, 1920, 1080, attacker)!.Value;
     Equal(hpX, attacker ? start.X + width * scale : start.X, "HP 바깥 방향 정렬");
     Equal(736, start.Y, "HP 아래 8px 간격");
     Equal(90, moved.X - start.X, "캐릭터 수평 이동 추적");
     Equal(-40, moved.Y - start.Y, "캐릭터 수직 이동 추적");
     foreach (var (x, y) in new[] { (50f, 20f), (1870f, 1000f) })
     {
-        var edge = BattleStatusLayout.BelowHp(x, y, width, scale, 1920, 1080, attacker)!.Value;
+        var edge = BattleStatusLayout.BelowHp(x, y, width, height, scale, 1920, 1080, attacker)!.Value;
         if (edge.X < 7.99f || edge.Y < 8 || edge.X + width * edge.Scale > 1912.01f
-            || edge.Y + BattleStatusLayout.Height * edge.Scale > 1072.01f
+            || edge.Y + height * edge.Scale > 1072.01f
             || (attacker ? edge.X + width * edge.Scale > x + 0.01f : edge.X < x))
             throw new Exception("HP 아래 버프 표시 화면 경계/안쪽 침범 실패");
     }
 }
-foreach (var count in Enumerable.Range(0, 7))
-foreach (var paged in new[] { false, true })
+foreach (var count in Enumerable.Range(0, 60))
+foreach (var hand in new[] { false, true })
 foreach (var attacker in new[] { false, true })
 {
-    var width = BattleStatusLayout.RowWidth(count, paged);
-    var padding = BattleStatusLayout.EdgePadding;
-    var cardX = attacker ? width - padding - BattleStatusLayout.CardWidth : padding;
+    var grid = BattleStatusLayout.Grid(count, hand);
+    var (step, size, inset, padding) = (BattleStatusLayout.IconStep, BattleStatusLayout.IconSize, BattleStatusLayout.IconInset, BattleStatusLayout.EdgePadding);
+    // At 100 % the row ends before the cost capsule (1583, the row from 1287), and up to 26 effects take no more height than three lines.
+    if (grid.Width * grid.Scale > 286 || count <= 26 && grid.Height * grid.Scale > 148 || count <= 13 != (grid.Scale == 1) && hand
+        || count <= 8 && hand && grid.Lines > 2 || count <= 3 && grid.Lines > 1) throw new Exception($"버프 캡슐 크기 오류: 효과 {count}개 {grid}");
+    // The hand count, then the effects, by their own ground; no two of them may share any.
+    var taken = new List<(float X, float Y, float W)>();
+    if (hand) taken.Add((attacker ? grid.Width - padding - BattleStatusLayout.CardWidth : padding, 0, BattleStatusLayout.CardWidth));
     for (var i = 0; i < count; i++)
     {
-        var x = BattleStatusLayout.IconX(i, width, attacker);
-        if (x < padding || x + 48 > width - padding || (attacker ? x + 48 > cardX : x < cardX + 80)
-            || (paged && (attacker ? x < padding + 50 : x + 48 > width - padding - 50)))
-            throw new Exception("한 줄 카드/버프/페이지 영역 겹침");
+        var (x, y) = BattleStatusLayout.Cell(i, grid.Places, grid.Width, attacker, hand);
+        if (x < padding - .01f || x + step > grid.Width - padding + .01f || y < 0 || y + step > grid.Height
+            || taken.Any(t => t.Y == y && x < t.X + t.W - .01f && t.X < x + step - .01f)) throw new Exception($"버프 캡슐 자리 겹침: {i + 1}/{count}");
+        taken.Add((x, y, step));
         // Every corner of square artwork must be inside the capsule's fill, not on its 3px border.
-        var iconX = x + BattleStatusLayout.IconInset;
-        var iconY = (BattleStatusLayout.Height - BattleStatusLayout.IconSize) / 2;
-        foreach (var cornerX in new[] { iconX, iconX + BattleStatusLayout.IconSize })
-        foreach (var cornerY in new[] { iconY, iconY + BattleStatusLayout.IconSize })
+        const float radius = BattleStatusLayout.Height / 2;
+        foreach (var cornerX in new[] { x + inset, x + inset + size })
+        foreach (var cornerY in new[] { y + 4, y + 4 + size })
         {
-            var radius = BattleStatusLayout.Height / 2;
-            var centerX = Math.Clamp(cornerX, radius, width - radius);
-            var dx = cornerX - centerX;
-            var dy = cornerY - radius;
-            if (dx * dx + dy * dy >= (radius - 3) * (radius - 3))
-                throw new Exception("버프 사각 아이콘이 캡슐 곡선/테두리를 침범함");
+            var dx = cornerX - Math.Clamp(cornerX, radius, grid.Width - radius);
+            var dy = cornerY - Math.Clamp(cornerY, radius, grid.Height - radius);
+            if (dx * dx + dy * dy >= (radius - 3) * (radius - 3)) throw new Exception("버프 사각 아이콘이 캡슐 곡선/테두리를 침범함");
         }
     }
 }
-Console.WriteLine("양쪽 버프 0~6개·페이지 유무별 캡슐 여백·아이콘 네 모서리 경계 검사 통과");
-if (BattleStatusLayout.BelowHp(float.NaN, 300, 100, 1, 1920, 1080, true) != null
-    || BattleStatusLayout.BelowHp(500, 1080, 100, 1, 1920, 1080, true) != null
-    || BattleStatusLayout.BelowHp(-5, 400, 100, 1, 1920, 1080, true) != null)
+Console.WriteLine("양쪽 버프 0~59개 전부 표시·손패 칸 유무별 자리·캡슐 크기·아이콘 네 모서리 경계 검사 통과");
+foreach (var desired in new[] { .75f, 1f, 1.25f, 1.5f })
+{
+    Equal(desired, BattleStatusLayout.RowScale(desired, 640, 280, 1920, true), "왼쪽 버프 캡슐 UI 크기 유지");
+    var right = BattleStatusLayout.RowScale(desired, 1287, 280, 1920, false);
+    if (right < Math.Min(desired, 1) || right > desired || desired > 1 && 1287 + 280 * right > 1583
+        || BattleStatusLayout.RowScale(desired, 1287, 120, 1920, false) != desired) throw new Exception("오른쪽 버프 캡슐이 코스트 캡슐에 닿음");
+}
+// The tooltip lies beside the HP plate (145 wide, ending where the row begins) and above the row, wherever the camera puts them, and
+// never leaves the screen, whatever its height.
+foreach (var (rootWidth, rootHeight) in new[] { (1920f, 1080f), (2560f, 1080f), (1440f, 1080f) })
+foreach (var attacker in new[] { false, true })
+foreach (var hpX in new[] { 560f, 671f, 760f })
+foreach (var height in new[] { 96f, 180f, 420f, 1400f })
+{
+    float edge = attacker ? hpX : rootWidth - hpX + 40, rowWidth = 280, rowX = attacker ? edge - rowWidth : edge, rowY = 742;
+    var (cornerX, cornerY) = BattleStatusLayout.TipCorner(rowX, rowY, rowWidth, attacker);
+    var (x, y, scale) = BattleStatusLayout.Tip(cornerX, cornerY, height, rootWidth, rootHeight, attacker);
+    float right = x + BattleStatusLayout.TipWidth * scale, bottom = y + height * scale;
+    if (x < 12 || right > rootWidth - 12 + .01f || y < 12 || bottom > rootHeight - 12 + .01f || scale is <= 0 or > 1) throw new Exception("버프 툴팁이 화면을 벗어남");
+    var fits = attacker ? cornerX - BattleStatusLayout.TipWidth >= 12 : cornerX + BattleStatusLayout.TipWidth <= rootWidth - 12;
+    if (fits && height < 700 && (scale != 1 || Math.Abs(bottom - (rowY - 10)) > .01f || (attacker ? right > edge - 144.9f : x < edge + 144.9f)))
+        throw new Exception("버프 툴팁이 HP나 버프 캡슐을 가림");
+}
+// The row pops when its place comes into sight, stands at once when it was made with the place in sight, leaves as the attack begins
+// (also when the cutscene takes the HP away), stays away to the end and pops again in the counterattack.
+{
+    const float come = BattleStatusLayout.ComeTime, leave = BattleStatusLayout.LeaveTime;
+    void Row(RowShow row, bool placed, bool struck, float now, string? began, (float Scale, float Alpha)? shown, string what)
+    {
+        var motion = row.Step(placed, struck, now);
+        if (row.Began != began || motion.HasValue != shown.HasValue || row.Shown != shown.HasValue
+            || motion is { } m && (Math.Abs(m.Scale - shown!.Value.Scale) > .001f || Math.Abs(m.Alpha - shown.Value.Alpha) > .001f)) throw new Exception("버프 캡슐 " + what + " 실패: " + row.Began + " " + motion);
+    }
+    var row = new RowShow();
+    Row(row, false, false, 10, null, null, "HP가 없을 때 숨김");
+    Row(row, true, false, 11, "pops", (.55f, 0), "HP와 함께 나타나기 시작");
+    Row(row, true, false, 11 + come, null, (1, 1), "제자리에 멈춤");
+    Row(row, true, true, 20, "leaves", (1, 1), "공격 시작에 사라지기 시작");
+    Row(row, false, true, 20 + leave / 2, null, (.945f, .75f), "HP가 먼저 사라져도 이어서 사라짐");
+    Row(row, true, true, 20 + leave + .001f, null, null, "다 사라짐"); // Past the end: 20 + leave - 20 is a hair short of it as a float.
+    Row(row, true, true, 25, null, null, "결과까지 숨은 채");
+    Row(row, true, false, 30, "pops", (.55f, 0), "반격에서 다시 나타남");
+    Row(row, false, false, 30.1f, null, null, "HP가 사라지면 바로 숨김");
+    Row(new RowShow(), true, false, 5, "stands", (1, 1), "이미 HP가 보일 때는 움직임 없이");
+    Row(new RowShow(), true, true, 5, null, null, "공격 중에 만들어지면 숨은 채");
+    var peak = Enumerable.Range(0, 281).Max(i => BattleStatusLayout.Motion(i / 1000f, false).Scale);
+    if (peak is < 1.04f or > 1.09f || BattleStatusLayout.Motion(come, false) != (1f, 1f) || BattleStatusLayout.Motion(leave, true).Alpha != 0) throw new Exception("버프 캡슐 움직임의 끝과 튀는 정도 실패: " + peak);
+}
+Console.WriteLine("버프 캡슐이 나타나고 사라지는 때와 움직임 검사 통과");
+if (BattleStatusLayout.BelowHp(float.NaN, 300, 100, 52, 1, 1920, 1080, true) != null
+    || BattleStatusLayout.BelowHp(500, 1080, 100, 52, 1, 1920, 1080, true) != null
+    || BattleStatusLayout.BelowHp(-5, 400, 100, 52, 1, 1920, 1080, true) != null)
     throw new Exception("잘못된 HP 앵커 숨김 실패");
 Console.WriteLine("HP 아래 바깥 정렬·한 줄 영역·8px 간격·HP 이동 추적·화면 경계 검증 통과");
 
@@ -596,8 +638,8 @@ if (!CharacterNames.SkipSubtree("UICom_AttrInfo") || !CharacterNames.SkipSubtree
 
 for (var step = 0; step <= 8; step++)
 {
-    if (BattleStatusLayout.RowInputOrder(step) != (step >= 3 && step <= 6 ? 1 : 0))
-        throw new Exception("버프 행 입력 순서: 준비 단계 카드 위/컷신 아래 유지 실패");
+    if (BattleStatusLayout.RowInputOrder(step) != (step >= 4 && step <= 6 ? 1 : 0))
+        throw new Exception("버프 캡슐 순서: 카드 단계에는 손패 아래, 주사위부터 위");
 }
 Console.WriteLine("전투 버프: 조우~결과 단계 준비 및 원본 컷신 입력 순서 검증 통과");
 
@@ -630,15 +672,15 @@ foreach (var map in new[] { 4, 6, 9, 10, 12 })
     if (VisibleCombatAdvisor.Calculate(new(map, 10, 4, 4, 4, 4, 9, true)) == null)
         throw new Exception($"PvE 모드 {map}에서 추천 없음");
 var blockedDodge = VisibleCombatAdvisor.Calculate(new(4, 1, 4, 4, 1, 4, 9, false))!.Value;
-if (blockedDodge.Dodge.Contains("추천") || !blockedDodge.Dodge.Contains("불가"))
+if (blockedDodge.Recommendation != RecommendedAction.Defend || blockedDodge.Evading != null)
     throw new Exception("사용 불가능한 회피 추천");
 if (VisibleCombatAdvisor.Calculate(new(4, 10, 4, 3, 4, 4, 9, true)) != null
     || VisibleCombatAdvisor.Calculate(new(4, 10, 4, 4, 7, 4, 9, true)) != null)
     throw new Exception("잘못된 범위/특수 주사위 입력 허용");
 var uncertain = VisibleCombatAdvisor.Calculate(new(4, 2, 1, 10, 3, 0, 10, true))!.Value;
-if (uncertain.Recommendation != RecommendedAction.Defend || !uncertain.Defend.Contains("추천")
-    || !uncertain.DefendQuick.Contains('~') || uncertain.DodgeQuick != "예상 피해 2\n전투불능 50%")
-    throw new Exception("불확실 범위 보존/방어 확정 KO일 때만 회피 추천 실패");
+if (uncertain.Recommendation != RecommendedAction.Defend || uncertain.Defending is not { Damage: "1~12" }
+    || uncertain.Evading is not { Damage: "4~13", Escapes: true } || CombatAdvisor.WholePercent(uncertain.Evading!.Value.Risk) != "50%")
+    throw new Exception("불확실 범위 보존/방어가 더 잘 살 때 방어 추천 실패");
 Console.WriteLine("PvE 제한·회피 불가·불확실 범위 검증 통과");
 
 foreach (var (width, height) in new[] { (1920f, 1080f), (1280f, 720f), (1024f, 768f), (2560f, 1080f), (800f, 600f) })
@@ -658,7 +700,7 @@ foreach (var description in new[] { "공격력 +1~6\n회피 불가", "공격력 
     "전투 중 방어자 사용 가능 공격력 +3", "공격력 +1%", "공격력 +1~6 이외 효과", "알 수 없음" })
     if (CardAdvisor.Parse(description, 1) != null) throw new Exception($"복합/잘못된 카드 허용: {description}");
 
-Equal(0, CardDiceLayout.Alpha(0, 0, -1), "KO entrance start");
+static int Bits(params int[] faces) => faces.Aggregate(0, (bits, face) => bits | 1 << face);
 // Public rolls fix the attack condition for every role; before revelation search all faces.
 var requiredKo = new PreRollCombat(9, 9, 4, 4, 0, 0);
 foreach (var role in new[] { 0, 1, 2 })
@@ -668,13 +710,11 @@ foreach (var revealed in Enumerable.Range(0, 7))
     var pair = role == 1 ? CardKoMinimum.Survival(requiredKo, null, thresholdDie)
         : CardKoMinimum.Calculate(requiredKo, null, thresholdDie);
     if (role != 1 && revealed == 0 && (pair != new KoPair(6, 1)
-        || CardDiceLayout.Content(pair, thresholdDie, 0) != (6, "≥", "")
-        || CardDiceLayout.Content(pair, thresholdDie, 1) != (1, "≤", "")
-        || CardDiceLayout.Title() != "KO 주사위 조건"))
+        || CardDiceLayout.Lit(pair, 0, false, default) != Bits(6) || CardDiceLayout.Lit(pair, 1, false, default) != Bits(1)))
         throw new Exception("Pre-roll minimum KO conditions");
     if (revealed > 0
-        && CardDiceLayout.Content(pair, thresholdDie, 0, role == 1) != (revealed, "=", ""))
-        throw new Exception("Every role must show the revealed roll as an equality");
+        && CardDiceLayout.Lit(pair, 0, role == 1, default, revealed) != Bits(revealed))
+        throw new Exception("Every role must light the revealed roll alone");
     if (role != 1 && revealed is > 0 and < 6 && pair != new KoPair(revealed, 0))
         throw new Exception("Impossible revealed rolls must not reuse pre-roll KO thresholds");
 }
@@ -690,33 +730,19 @@ if (CardKoMinimum.Calculate(new(9, 5, 4, 4, 0, 0), null, 6) != new KoPair(6, 5))
     throw new Exception("Revealed high roll must recompute defense limit");
 Equal(14, CombatAdvisor.FinalDamage(10, 17, 4, false, 3, new(1)), "03:17:25 final damage");
 Equal(10, CombatAdvisor.FinalDamage(9, 14, 4, false, 2, default), "03:17:50 final damage");
+// A pair lights the faces that meet it on both sides, a rolled attack die its own face alone, and faces the dice cannot show stay dark.
 foreach (var row in new[] { 0, 1 })
+foreach (var survival in new[] { false, true })
+foreach (var dice in new[] { default, DiceFaces.Range(3, 6), DiceFaces.Range(1, 3) })
+foreach (var fixedDie in Enumerable.Range(0, 7))
+foreach (var pair in new KoPair?[] { null, new(0, 0), new(fixedDie, 0), new(4, 1), new(1, 6), new(3, 5) })
 {
-    Equal((row + .5) * CardDiceLayout.ColumnWidth,
-        CardDiceLayout.Row(row) + CardDiceLayout.Diameter / 2, "KO circle centred on role");
-    foreach (var fixedDie in Enumerable.Range(0, 7))
-    foreach (var pair in new KoPair?[] { null, new(0, 0), new(fixedDie, 0), new(4, 1), new(1, 6) })
-    {
-        var content = CardDiceLayout.Content(pair, fixedDie, row);
-        if (row == 0 && fixedDie > 0)
-        {
-            if (content != (fixedDie, "=", "")) throw new Exception("Revealed roll must not imply guaranteed KO");
-        }
-        else if (pair == null)
-        {
-            if (content != (0, "", "?")) throw new Exception("Unknown must keep circle with question mark");
-        }
-        else if (pair.Value.DefenseDie == 0)
-        {
-            if (content != (0, "", "—")) throw new Exception("No threshold must not invent comparison dice");
-        }
-        else if (row == 1 && pair.Value.DefenseDie == 6)
-        {
-            if (content != (0, "", "—")) throw new Exception("Every achievable defense face requires no comparison");
-        }
-        else if (content.Symbol != (row == 0 ? "≥" : "≤") || content.Die is < 1 or > 6)
-            throw new Exception("Inclusive conditions inside both circles");
-    }
+    var expected = 0;
+    if (row == 0 && fixedDie > 0) expected = Bits(fixedDie);
+    else if (pair is { DefenseDie: not 0 } p)
+        for (var face = 1; face <= 6; face++)
+            if (dice.Contains(face) && (row == 0 ? survival ? face <= p.AttackDie : face >= p.AttackDie : survival ? face >= p.DefenseDie : face <= p.DefenseDie)) expected |= Bits(face);
+    if (CardDiceLayout.Lit(pair, row, survival, dice, fixedDie) != expected) throw new Exception($"Lit faces of row {row}, {pair}, die {fixedDie}, survival {survival}");
 }
 if (CardDiceLayout.Status(null, null, 9) != "계산 정보 부족"
     || CardDiceLayout.Status(new(3, 0), (4, 8), 9) != "KO 불가"
@@ -725,8 +751,7 @@ if (CardDiceLayout.Status(null, null, 9) != "계산 정보 부족"
     || CardDiceLayout.Status(new(3, 0), (9, 12), 9, true) != "확정 KO"
     || CardDiceLayout.Status(new(3, 0), (8, 12), 9, true) != "보장 조건 없음"
     || CardDiceLayout.Status(new(3, 0), null, 9) != "계산 정보 부족"
-    || CardDiceLayout.Status(new(3, 1), null, 9) != ""
-    || CardDiceLayout.Title() != "KO 주사위 조건")
+    || CardDiceLayout.Status(new(3, 1), null, 9) != "")
     throw new Exception("Condition-only status or impossible/uncertain distinction mismatch");
 var rangeInput = new PreRollCombat(9, 9, 1, 5, 2, 3);
 // Certainty must cover every possible die, including unresolved card gains and immunity.
@@ -761,10 +786,11 @@ foreach (var bonus in new CardBonus?[] { null, new(true, 1, 6, 1), new(false, 1,
             throw new Exception("Certain outcome differs by role or ignores immunity/card range");
         if (status is "확정 KO" or "KO 불가")
         {
-            if (CardDiceLayout.Content(pair, fixedRoll, 1, survival, true) != (0, "", "—"))
-                throw new Exception("Unconditional outcome must not show a misleading defense threshold");
-            if (fixedRoll > 0 && CardDiceLayout.Content(pair, fixedRoll, 0, survival, true) != (fixedRoll, "=", ""))
-                throw new Exception("Keep the actual public attack die");
+            // The word needs no faces; on their way into it every defense face answers alike, and the rolled attack die stays.
+            var view = CardDiceLayout.View(pair, status, false, survival, modifiers, fixedRoll);
+            if (!view.Alone || view.Word != status || view.DefenseLit != ((status == "KO 불가") == survival ? CardDiceLayout.AllFaces : 0)
+                || view.AttackLit != (fixedRoll > 0 ? Bits(fixedRoll) : 0) || view.Tone != (status == "확정 KO" ? KoTone.Ko : survival ? KoTone.Live : KoTone.Plain))
+                throw new Exception("An unconditional outcome is a word of its own: " + view);
         }
     }
 }
@@ -775,17 +801,13 @@ foreach (var bonus in new CardBonus?[] { null, new(true, 1, 6, 1), new(false, 1,
         || CardDiceLayout.Status(CardKoMinimum.Calculate(settled, null, 4, possible: true), CardKoMinimum.OutcomeRange(settled, null, 4), 5) != "확정 KO")
         throw new Exception("A revealed defense die must settle the KO status");
 }
-if (CardDiceLayout.Title(true) != "생존 주사위 조건"
-    || CardDiceLayout.Content(new(6, 1), 0, 0, true) != (6, "≤", "")
-    || CardDiceLayout.Content(new(6, 1), 0, 1, true) != (0, "", "—")
-    || CardDiceLayout.Content(new(4, 2), 4, 0, true) != (4, "=", "")
-    || CardDiceLayout.Content(new(0, 0), 0, 0, true) != (0, "", "—")
-    || CardDiceLayout.Content(new(0, 0), 0, 1, true) != (0, "", "—")
-    || CardDiceLayout.Content(new(4, 0), 4, 0, true) != (4, "=", "")
-    || CardDiceLayout.Content(null, 0, 1, true) != (0, "", "?")
-    // A revealed defense die shows as "= N" next to the revealed attack die, whatever the settled status.
-    || CardDiceLayout.Content(new(4, 0), 4, 1, false, true, default, 3) != (3, "=", "")
-    || CardDiceLayout.Content(null, 4, 1, true, true, default, 6) != (6, "=", "")
+if (CardDiceLayout.Lit(new(6, 1), 0, true, default) != CardDiceLayout.AllFaces
+    || CardDiceLayout.Lit(new(6, 1), 1, true, default) != CardDiceLayout.AllFaces
+    || CardDiceLayout.View(new(5, 2), "", false, false, default) != new KoView("KO 가능", KoTone.Ko, CardDiceLayout.AllFaces, Bits(5, 6), CardDiceLayout.AllFaces, Bits(1, 2))
+    || CardDiceLayout.View(new(5, 2), "", true, false, default) is not { Word: "KO 가능?", Tone: KoTone.MaybeKo, Alone: false }
+    || CardDiceLayout.View(new(2, 4), "", false, true, default, 2) != new KoView("생존 가능", KoTone.Live, CardDiceLayout.AllFaces, Bits(2), CardDiceLayout.AllFaces, Bits(4, 5, 6))
+    || CardDiceLayout.View(new(2, 0), "보장 조건 없음", false, true, default, 2) is not { Word: "생존 가능?", Tone: KoTone.MaybeLive, Alone: true }
+    || CardDiceLayout.View(null, "계산 정보 부족", false, false, default) is not { Word: "계산 불가", Tone: KoTone.Plain, Alone: true, AttackLit: 0, DefenseLit: 0 }
     || CardKoMinimum.Survival(rangeInput with { MapType = 0 }, null) != null
     || CardKoMinimum.Survival(rangeInput, null, 7) != null
     || CardKoMinimum.Survival(rangeInput, new(false, 5, 1, 1)) != null)
@@ -799,30 +821,64 @@ if (CardKoMinimum.DamageRange(rangeInput, null, 6, 1) != (3L, 8L)
     || CardKoMinimum.DamageRange(rangeInput, null, 6, 7) != null
     || CardKoMinimum.DamageRange(rangeInput, new(true, 6, 1, 2), 6, 1) != null)
     throw new Exception("Displayed-dice damage bounds/validation mismatch");
-foreach (var screen in new[] { (800f, 600f), (1280f, 720f), (1920f, 1080f), (3440f, 1440f) })
-foreach (var scale in new[] { .5f, 1f, 1.5f, 2f })
-    if (CardDiceLayout.Place(screen.Item1, screen.Item2, CardDiceLayout.Width * scale, CardDiceLayout.Height * scale) == null)
-        throw new Exception("New KO layout must fit supported screen/scale combinations");
-Equal(1, CardDiceLayout.Alpha(.2f, 0, -1), "KO entrance complete");
-Equal(1, CardDiceLayout.Alpha(1.9f, 0, 2), "KO revealed reading hold");
-Equal(1, CardDiceLayout.Alpha(2, 0, 2), "KO exit start");
-Equal(0, CardDiceLayout.Alpha(2.25f, 0, 2), "KO exit complete");
-if (CardDiceLayout.Alpha(2.1f, 0, 2) <= CardDiceLayout.Alpha(2.2f, 0, 2))
-    throw new Exception("KO fade-out must be monotonic");
 var beforeRoll = new PreRollCombat(9, 10, 3, 3, 1, 1);
-var center = CardDiceLayout.Place(1920, 1080, 224, 192);
-if (center is not { X: 848, Y: 444 })
-    throw new Exception("Minimum-roll indicator must be screen-centered");
-if (CardDiceLayout.Place(240, 200, 224, 192) != null)
-    throw new Exception("Indicator must retain screen-edge padding");
-for (var screen = 1280; screen <= 2560; screen += 80)
+// The word stays in the middle of the panel while the fighters part (user, 2026-12-23, after its motion had been reported twice): nothing of the
+// headers but their height can move it. Beside it the two rows; once the fighters part, the defense faces under it, clear of the game's dice.
+foreach (var tag in new[] { 70f, 150f, 200f })
 {
-    var scale = screen / 1920f;
-    var spot = CardDiceLayout.Place(screen, 1080 * scale, 224 * scale, 192 * scale);
-    if (spot is not { } p || Math.Abs(p.X + 112 * scale - screen / 2f) > .001f
-        || Math.Abs(p.Y + 96 * scale - 540 * scale) > .001f)
-        throw new Exception("Scaled screen centering failed");
+    const float half = CardDiceLayout.Face / 2, large = half * CardDiceLayout.Large;
+    if (CardDiceLayout.Word(1920, 300, 1) != (960f, 219f) || CardDiceLayout.Word(2560, 400, 4 / 3f) is not { X: 1280, Y: > 291.9f and < 292.1f }) throw new Exception("The word stands in the middle, over the headers");
+    for (var face = 1; face <= 6; face++)
+    {
+        var attack = CardDiceLayout.Place(0, face, tag, 9, -1, 0); var defense = CardDiceLayout.Place(1, face, tag, 9, -1, 0); var parted = CardDiceLayout.Place(1, face, tag, 9, 9, 0);
+        if (attack.Y != 0 || defense.Y != 0 || Math.Abs(attack.Scale - 1) > .001f || attack.X + half > -tag / 2 || defense.X - half < tag / 2 || CardDiceLayout.Place(0, face, tag, 9, 9, 0) != attack)
+            throw new Exception("A row on either side of the word, the attacker's also once the fighters parted");
+        if (Math.Abs(parted.Scale - CardDiceLayout.Large) > .001f || Math.Abs(parted.X) + large > 118 || parted.Y - large < CardDiceLayout.TagHeight / 2 + 12 || parted.Y + large > 151)
+            throw new Exception("The defense faces stand under the word and between the dice, 121 from it on either side: " + parted);
+        for (var other = 1; other < face; other++)
+        {
+            var next = CardDiceLayout.Place(1, other, tag, 9, 9, 0);
+            if (Math.Abs(next.X - parted.X) < 2 * large && Math.Abs(next.Y - parted.Y) < 2 * large) throw new Exception("Faces under the word must not touch");
+        }
+        // They leave the row before they come again, and fold into the word from both places.
+        if (CardDiceLayout.Place(1, face, tag, 9, CardDiceLayout.Away - .001f, 0) is not { Y: 0, Scale: < .01f } || CardDiceLayout.Place(1, face, tag, 9, CardDiceLayout.Away, 0) is not { Y: > 0, Scale: 0 }
+            || CardDiceLayout.Place(1, face, tag, 9, 9, 1) is not { X: 0, Y: 0, Scale: < .001f } || CardDiceLayout.Place(1, face, tag, 9, -1, 1) is not { X: 0, Y: 0, Scale: < .001f })
+            throw new Exception("The defense faces go from the row and come under the word");
+    }
+    if (CardDiceLayout.Place(1, 0, tag, 9, 9, 0) is not { X: 0, Y: 63 }) throw new Exception("A die that only shows 0 stands in the middle");
 }
+// Motion: from nothing to whole and back, the defense faces answering one after the other, a value gliding from where it is.
+for (var side = 0; side < 2; side++)
+    for (var face = 0; face <= 6; face++)
+        if (CardDiceLayout.Grow(side, face, 0, 0) != 0 || Math.Abs(CardDiceLayout.Grow(side, face, 1, 0) - 1) > .001f || Math.Abs(CardDiceLayout.Grow(side, face, 1, 1)) > .001f) throw new Exception("Faces must come and fold in whole");
+if (!(CardDiceLayout.AnswerDelay(4, Bits(1, 2, 3, 4), Bits(1, 2), false) < CardDiceLayout.AnswerDelay(3, Bits(1, 2, 3, 4), Bits(1, 2), false))
+    || !(CardDiceLayout.AnswerDelay(3, Bits(1, 2), Bits(1, 2, 3, 4), false) < CardDiceLayout.AnswerDelay(4, Bits(1, 2), Bits(1, 2, 3, 4), false))
+    || !(CardDiceLayout.AnswerDelay(3, Bits(3, 4, 5, 6), Bits(5, 6), true) < CardDiceLayout.AnswerDelay(4, Bits(3, 4, 5, 6), Bits(5, 6), true))
+    || CardDiceLayout.AnswerDelay(6, Bits(1), CardDiceLayout.AllFaces, false) + .12f > .5f || CardDiceLayout.Answer + CardDiceLayout.Turn > .3f || CardDiceLayout.Kept <= 2.1f || CardDiceLayout.Said <= 2.1f // Read before the hit is decided, and still there then.
+    || CardDiceLayout.Shake(0) != 0 || CardDiceLayout.Shake(.2f) != 0 || CardDiceLayout.Shake(.04f) <= 0 || CardDiceLayout.Shake(.12f) >= 0)
+    throw new Exception("The answer goes from the band's end inwards and back outwards; the word shakes once");
+{
+    var fade = new Fade(); fade.Set(1); fade.Go(0, 10, 1, .5f);
+    if (fade.Value(10.4f) != 1 || Math.Abs(fade.Value(11) - .5f) > .001f || fade.Value(12) != 0 || fade.End != 11.5f) throw new Exception("A fade waits, glides and ends");
+    fade.Go(1, 11, 1);
+    if (Math.Abs(fade.Value(11) - .5f) > .001f || fade.Value(12) != 1) throw new Exception("A turned fade goes on from where it is");
+}
+// The evade faces against a rolled attack die: higher than it, a 6 always; with an evade card's +1 one more; 7 at HP 8 never matters.
+{
+    var hit = new PreRollCombat(9, 5, 4, 4, 1, 1);
+    if (CardDiceLayout.Evade(hit, 4) != new KoView("생존 가능", KoTone.Live, CardDiceLayout.AllFaces, Bits(4), CardDiceLayout.AllFaces, Bits(5, 6))
+        || CardDiceLayout.Evade(hit with { Modifiers = new() { DodgeBonus = 1 } }, 4).DefenseLit != Bits(4, 5, 6)
+        || CardDiceLayout.Evade(hit, 6).DefenseLit != Bits(6)
+        || CardDiceLayout.Evade(hit with { Hp = 20 }, 4) is not { Word: "KO 불가", Tone: KoTone.Live, Alone: true, DefenseLit: CardDiceLayout.AllFaces }
+        || CardDiceLayout.Evade(hit with { Modifiers = new() { DodgeDice = DiceFaces.Range(1, 3) } }, 4) is not { Word: "확정 KO", Tone: KoTone.Ko, Alone: true, DefenseLit: 0 }
+        || CardDiceLayout.Evade(hit with { Hp = hit.AttackMax + 4, AttackMin = 0, Modifiers = new() { DodgeDice = DiceFaces.Range(1, 3) } }, 4) is not { Word: "생존 가능?", Tone: KoTone.MaybeLive, Alone: true, DefenseLit: 0 }
+        || CardDiceLayout.Evade(hit with { Modifiers = new() { DiceUnsupported = true } }, 4) is not { Word: "계산 불가", Tone: KoTone.Plain, Alone: true, DefenseLit: 0 }
+        || CardDiceLayout.Evade(hit with { Modifiers = new() { Airbag = true } }, 4) is not { Word: "KO 불가" })
+        throw new Exception("The faces that evade");
+}
+if (CardDiceLayout.Final(true, false, "KO 가능?") != ("KO!", KoTone.Ko) || CardDiceLayout.Final(false, true, "생존 가능") != ("생존!", KoTone.Live)
+    || CardDiceLayout.Final(false, false, "KO 가능") != ("KO 실패", KoTone.Plain) || CardDiceLayout.Final(false, false, "KO 불가") != ("KO 불가", KoTone.Plain))
+    throw new Exception("The word of the decided hit");
 // Independent exhaustive verification: every public outcome must KO for a pair.
 for (var life = 1; life <= 15; life++)
 foreach (var adjustment in new[] { -3, 0, 2 })
@@ -876,13 +932,20 @@ if (CardKoMinimum.WithRolled(rangedInput, (6, 2)) != rangedInput with { AttackMi
     || CardKoMinimum.WithRolled(rangedInput, (12, 2)) != rangedInput with { DefenseMin = 2, DefenseMax = 2 }
     || CardKoMinimum.WithRolled(rangedInput, (null, 5)) != rangedInput || CardKoMinimum.WithRolled(rangedInput, null) != rangedInput)
     throw new Exception("Rolled card values must narrow only from inside the public range");
-// The information boundary: a local defender never gets rolled values or a played Powerful Attack before its choice;
+// The information boundary: a local defender gets rolled values and a played Powerful Attack only once its choice is made;
 // a local attacker gets rolled values only once its cards are locked (step 4 on); a spectator always.
 for (var step = 0; step <= 6; step++)
-    if (CardKoMinimum.SeesRolled(0, step) != step >= 4 || CardKoMinimum.SeesRolled(1, step) || !CardKoMinimum.SeesRolled(2, step))
+    foreach (var chosen in new[] { false, true })
+    if (CardKoMinimum.SeesRolled(0, step, chosen) != step >= 4 || CardKoMinimum.SeesRolled(1, step, chosen) != (chosen && step == 5) || !CardKoMinimum.SeesRolled(2, step, chosen))
         throw new Exception("Rolled card values reach only viewers with nothing left to choose, step " + step);
-if (!CardKoMinimum.SeesBoost(0) || CardKoMinimum.SeesBoost(1) || !CardKoMinimum.SeesBoost(2) || CardKoMinimum.SeesRolled(3, 6) || CardKoMinimum.SeesBoost(3))
-    throw new Exception("A played Powerful Attack reaches the attacker and spectators only; an unknown viewer sees neither");
+if (!CardKoMinimum.SeesBoost(0, false) || CardKoMinimum.SeesBoost(1, false) || !CardKoMinimum.SeesBoost(1, true) || !CardKoMinimum.SeesBoost(2, false) || CardKoMinimum.SeesRolled(3, 6, true) || CardKoMinimum.SeesBoost(3, true))
+    throw new Exception("A played Powerful Attack reaches the attacker, spectators and a defender who has chosen; an unknown viewer sees neither");
+// The fight of 2026-12-23, 22:28: HP 5, attack 12 and a 2, defense cards of 5 to 15 that had rolled 9, damage taken +2. A 1 was not sure
+// to survive while the cards were a range, and it did survive.
+var defended = rangedInput with { Hp = 5, AttackMin = 12, AttackMax = 12, DefenseMin = 10, DefenseMax = 20 }; defended = defended with { Modifiers = new HitModifiers(2) };
+if (CardKoMinimum.Shown(defended, null, 2, true, false) is not { BestCase: false, Pair: { DefenseDie: 2 } }
+    || CardKoMinimum.Shown(CardKoMinimum.WithRolled(defended, (12, 14)), null, 2, true, false) is not { BestCase: false, Pair: { DefenseDie: 1 } })
+    throw new Exception("After the choice the rolled defense cards decide which faces survive");
 Console.WriteLine("KO pairs: exhaustive worst-case outcomes, revealed rolls, caps and visibility guards passed.");
 var shadow = CardAdvisor.FromConfig(10008, 1, 1, new[] { 3, 3, 1 }, 0, 0, 2)!.Value;
 if (!shadow.PreventCounter || shadow.Min != 3 || shadow.Max != 3)
@@ -912,47 +975,33 @@ if (roar != new CardBonus(true, 3, 3, 2) { PreventCounter = true, TargetDefense 
     || CardKoMinimum.DamageRange(new PreRollCombat(9, 40, 42, 42, 4, 4) { Modifiers = new HitModifiers(1) }, roar, 2, 3) != (44L, 44L)
     || CardKoMinimum.DamageRange(new PreRollCombat(9, 40, 10, 10, 1, 1), roar, 2, 3) != (12L, 14L)
     || CardKoMinimum.DamageRange(new PreRollCombat(9, 40, 10, 10, 1, 1), new CardBonus(false, 2, 2, 1) { TargetDefense = 3 }, 2, 3) != null
-    || CardAdvisor.Dominates(new(true, 3, 3, 1) { PreventCounter = true }, roar!.Value)
-    || CardAdvisor.Calculate(new PreRollCombat(9, 200, 42, 42, 4, 4), roar!.Value) is not { DamageGainMin: > 5.9, DamageGainMax: < 6.1 })
+    || CardPlanner.Choose(new(true, 200, 42, new[] { 1d }, 4, 4), new CardBonus?[] { roar }, 2) is not { Kind: PlanKind.Damage } roared || Math.Abs(roared.Then.Damage - roared.Now.Damage - 6) > .1)
     throw new Exception("Card 10013's DEF debuff on its target");
 // Card 10010: final ATK (die included) +50 %, a half rounded up as the server did on 2026-11-11 (27 -> 41, 21 -> 32);
-// another percent spans half-up..ceiling, and two boosts span added..one after the other.
+// another percent spans half-up..ceiling, and a second card adds nothing (2026-12-23: ATK 34 + die 6 with two of them was 60).
 var once = new FinalBoost(50, 1); var twice = once.Plus(50);
 if (once.Apply(27) != (41L, 41L) || once.Apply(21) != (32L, 32L) || once.Apply(8) != (12L, 12L) || default(FinalBoost).Apply(7) != (7L, 7L)
-    || new FinalBoost(30, 1).Apply(11) != (14L, 15L) || twice != new FinalBoost(50, 2) || twice.Apply(10) != (20L, 23L)
-    || default(FinalBoost).Plus(50) != once || once.Plus(0) != once || new FinalBoost(0, 1).Valid || new FinalBoost(50, 4).Valid || !default(FinalBoost).Valid
-    || once.Before(41) != 27 || once.Before(32) != 21 || once.Before(40) != null || twice.Before(30) != null
+    || new FinalBoost(30, 1).Apply(11) != (14L, 15L) || twice != once || twice.Apply(40) != (60L, 60L) || once.Plus(30) != once
+    || default(FinalBoost).Plus(50) != once || once.Plus(0) != once || new FinalBoost(0, 1).Valid || new FinalBoost(50, 2).Valid || !default(FinalBoost).Valid
+    || once.Before(41) != 27 || once.Before(32) != 21 || once.Before(40) != null
     || CardKoMinimum.DamageRange(new PreRollCombat(9, 20, 1, 1, 0, 0), new CardBonus(true, 0, 0, 2) { FinalPercent = 50 }, 6, 1) != (10L, 10L)
     || CardKoMinimum.DamageRange(new PreRollCombat(9, 20, 1, 1, 0, 0) { Boost = once }, null, 6, 1) != (10L, 10L)
-    || CardKoMinimum.DamageRange(new PreRollCombat(9, 20, 1, 1, 0, 0) { Boost = once }, new CardBonus(true, 0, 0, 2) { FinalPercent = 50 }, 6, 1) != (13L, 16L)
-    || CardKoMinimum.DamageRange(new PreRollCombat(9, 20, 1, 1, 0, 0) { Boost = new(0, 1) }, null, 6, 1) != null
-    || CardAdvisor.Dominates(new(true, 6, 6, 1), new CardBonus(true, 6, 6, 2) { FinalPercent = 50 }))
-    throw new Exception("Final-ATK boost rounding, bounds or dominance");
+    || CardKoMinimum.DamageRange(new PreRollCombat(9, 20, 1, 1, 0, 0) { Boost = once }, new CardBonus(true, 0, 0, 2) { FinalPercent = 50 }, 6, 1) != (10L, 10L)
+    || CardKoMinimum.DamageRange(new PreRollCombat(9, 20, 1, 1, 0, 0) { Boost = new(0, 1) }, null, 6, 1) != null)
+    throw new Exception("Final-ATK boost rounding or bounds");
 // A rolled value after the thrown die is the one whose boosted total the server sent: 24 + die 3 = 27 -> 41.
 if (CardKoMinimum.WithRolled(new PreRollCombat(9, 52, 22, 27, 2, 2) { Boost = once }, (once.Before(41) - 3, 2)) is not { AttackMin: 24, AttackMax: 24 })
     throw new Exception("A boosted rolled value must be recovered from the server's total");
 {
-    // Card advice: 3 + 6 + die 6 = 15 -> 22.5 rounds up to 23, which knocks out 22 HP. The gains must equal an independent
-    // enumeration, and a boost already used counts before and after another card alike.
-    var input = new PreRollCombat(9, 22, 3, 3, 0, 0);
-    void Gains(CardImpact impact, FinalBoost before, FinalBoost after)
-    {
-        double koMin = double.MaxValue, koMax = double.MinValue, damageMin = double.MaxValue, damageMax = double.MinValue;
-        foreach (var dodge in new[] { false, true })
-        {
-            var from = CardAdvisor.BeforeRoll(22, 3, 0, dodge, default, before); var to = CardAdvisor.BeforeRoll(22, 9, 0, dodge, default, after);
-            var ko = to.KnockoutChance - from.KnockoutChance; var damage = to.ExpectedDamage - from.ExpectedDamage;
-            koMin = Math.Min(koMin, ko); koMax = Math.Max(koMax, ko); damageMin = Math.Min(damageMin, damage); damageMax = Math.Max(damageMax, damage);
-        }
-        if (Math.Abs(impact.KoGainMin - koMin) > 1e-9 || Math.Abs(impact.KoGainMax - koMax) > 1e-9 || Math.Abs(impact.DamageGainMin - damageMin) > 1e-9
-            || Math.Abs(impact.DamageGainMax - damageMax) > 1e-9 || koMax <= 0)
-            throw new Exception("Final-ATK card advice must equal the enumeration, with the rounded-up KO included");
-    }
-    Gains(CardAdvisor.Calculate(input, new CardBonus(true, 6, 6, 2) { FinalPercent = 50 })!.Value, default, once);
-    Gains(CardAdvisor.Calculate(input with { Boost = once }, new CardBonus(true, 6, 6, 2))!.Value, once, once);
+    // Card advice: 3 + 6 + die 6 = 15 -> 22.5 rounds up to 23, which knocks out 22 HP; a boost already used counts for a plain card alike.
+    var powerful = CardPlanner.Choose(new(true, 22, 3, new[] { 1d }, 0, 0), new CardBonus?[] { new CardBonus(true, 6, 6, 2) { FinalPercent = 50 } }, 2)!.Value;
+    var plain = CardPlanner.Choose(new(true, 22, 3, new[] { 1d }, 0, 0) { Boost = once }, new CardBonus?[] { new CardBonus(true, 6, 6, 2) }, 2)!.Value;
+    if (powerful.Cards != 1 || powerful.Then.Damage != CardAdvisor.BeforeRoll(22, 9, 0, false, default, once).ExpectedDamage || powerful.Then != plain.Then
+        || CardAdvisor.BeforeRoll(22, 9, 0, false, default, once).KnockoutChance <= 0)
+        throw new Exception("Final-ATK card advice must count the rounded-up total");
     // The boosted total is the damage, while the dodge roll still compares against the raw die.
     var six = new HitModifiers { AttackDice = DiceFaces.Range(6, 6) };
-    foreach (var (boost, high, total) in new[] { (once, false, 23), (twice, false, 30), (twice, true, 35) })
+    foreach (var (boost, high, total) in new[] { (once, false, 23), (once, true, 23) })
     {
         var direct = CombatAdvisor.Calculate(new CombatInput(22, total, 6, 0) { Modifiers = six }, false);
         if (CardAdvisor.BeforeRoll(22, 9, 0, true, six, boost, high) != (direct.Recommendation == RecommendedAction.Dodge ? direct.Dodge : direct.Defend))
@@ -965,93 +1014,30 @@ if (CardKoMinimum.WithRolled(new PreRollCombat(9, 52, 22, 27, 2, 2) { Boost = on
         throw new Exception("Defend/dodge advice must count a known final-ATK boost");
 }
 if (CardAdvisor.FromConfig(10008, 1, 1, new[] { 3, 3, 1 }, 1, 0, 2) != null
-    || CardAdvisor.FromConfig(10008, 1, 1, new[] { 3, 3, 2 }, 0, 0, 2) != null
-    || CardAdvisor.Dominates(new(true, 6, 6, 1), shadow))
-    throw new Exception("Unknown schema or lost counter protection");
-var protectionOnly = shadow with { Min = 0, Max = 0 };
-var counterInput = beforeRoll with { CounterAvailable = true, AttackerHp = 13 };
-var protectedResult = CardAdvisor.Calculate(counterInput, protectionOnly)!.Value;
-if (protectedResult.Title != "조건부 이득*" || protectedResult.PreventedSelfKoMax <= 0
-    || protectedResult.PreventedSelfDamageMax > 13)
-    throw new Exception("Counter protection bounds/classification failed");
-var noCounter = CardAdvisor.Calculate(counterInput with { CounterAvailable = false }, protectionOnly)!.Value;
-if (!noCounter.Title.Contains("보존") || noCounter.PreventedSelfKoMax != 0)
-    throw new Exception("Unavailable counter has no prevention value");
-var lowHpDefender = CardAdvisor.Calculate(new(9, 1, 20, 20, 0, 0)
-    { CounterAvailable = true, AttackerHp = 13 }, shadow)!.Value;
-// Pre-roll dodge remains possible even with overwhelming attack: do not call this a certain KO.
-if (lowHpDefender.PreventedSelfKoMax <= 0 || lowHpDefender.PreventedSelfKoMax >= 1
-    || lowHpDefender.Title != "조건부 이득*")
-    throw new Exception("Surviving dodge scenarios must retain counter protection value");
-var shadowAttack = CardAdvisor.Calculate(counterInput, shadow)!.Value;
-var plainAttack = CardAdvisor.Calculate(counterInput, shadow with { PreventCounter = false })!.Value;
-if (shadowAttack.Details != plainAttack.Details || shadowAttack.KoGainMax != plainAttack.KoGainMax)
-    throw new Exception("Counter protection must not alter outgoing KO calculation");
-Console.WriteLine("Native card schema, live values, compound protection, dominance and counter bounds passed.");
-var effect = CardAdvisor.Calculate(beforeRoll, attackCard!.Value)!.Value;
-if (effect.DamageGainMax <= 0 || effect.KoGainMax <= 0) throw new Exception("공격 카드 이득 계산 실패");
-var defenseEffect = CardAdvisor.Calculate(beforeRoll, new(false, 1, 6, 2))!.Value;
-if (defenseEffect.DamageGainMax <= 0) throw new Exception("방어 카드 이득 계산 실패");
-if (defenseEffect.Details.Length != 0 || effect.Details.Contains('\n')
-    || effect.Details.Contains("%p") || !effect.Details.EndsWith('%'))
-    throw new Exception("공격 카드 확률 한 줄/증가폭·방어 카드 설명 제거 실패");
-var safeTarget = CardAdvisor.Calculate(new(9, 100, 0, 0, 20, 20), new(true, 1, 1, 1))!.Value;
-if (safeTarget.Details != "0%") throw new Exception("전투불능 불가 입력의 확률 비교 오류");
+    || CardAdvisor.FromConfig(10008, 1, 1, new[] { 3, 3, 2 }, 0, 0, 2) != null)
+    throw new Exception("Unknown schema accepted");
 if (typeof(VisibleAdvice).GetProperty("Details") != null) throw new Exception("방어 추가 설명 데이터가 남아 있음");
-Console.WriteLine("공격 카드 확률 한 줄·증가폭 숨김/방어 장문 데이터 제거 검증 통과");
-var noEffect = CardAdvisor.Calculate(beforeRoll, new(true, 0, 0, 1))!.Value;
-Equal(0, noEffect.DamageGainMax, "보정 0 피해 변화");
-Equal(0, noEffect.KoGainMax, "보정 0 전투불능 변화");
-var overkill = CardAdvisor.Calculate(new(9, 1, 20, 20, 0, 0), new(true, 1, 6, 2))!.Value;
-if (!overkill.Title.Contains("보존")) throw new Exception("초과 피해를 유효 피해로 오판");
-var excessDefense = CardAdvisor.Calculate(new(9, 10, 0, 0, 20, 20), new(false, 1, 6, 2))!.Value;
-if (!excessDefense.Title.Contains("보존")) throw new Exception("최소 피해 이하 방어 과잉을 놓침");
-var partial = CardAdvisor.Calculate(beforeRoll, new(true, 0, 6, 1))!.Value;
-if (partial.Title != "조건부 이득*" || partial.DamageGainMin > 0.000001)
-    throw new Exception("무작위 카드 범위의 무효 결과를 누락");
-if (!CardAdvisor.Dominates(new(true, 6, 6, 1), new(true, 1, 6, 2))
-    || CardAdvisor.Dominates(new(true, 1, 6, 1), new(true, 3, 6, 2))
-    || CardAdvisor.Dominates(new(false, 6, 6, 1), new(true, 1, 6, 2)))
-    throw new Exception("저비용 카드 비교 오류");
 foreach (var map in new[] { 0, 1, 2, 3, 5, 7, 8, 11, 99 })
-    if (CardAdvisor.Calculate(beforeRoll with { MapType = map }, attackCard.Value) != null)
-        throw new Exception("PvP/미확인 모드 카드 추천 노출");
-if (CardAdvisor.Calculate(beforeRoll with { Hp = 0 }, attackCard.Value) != null
-    || CardAdvisor.Calculate(beforeRoll with { AttackMax = 2 }, attackCard.Value) != null
-    || CardAdvisor.Calculate(beforeRoll with { AttackMax = 100, DefenseMax = 100 }, new(true, 1, 100, 1)) != null)
-    throw new Exception("잘못된 입력/계산량 상한 미적용");
-// A range must enclose every fixed-bonus scenario, not average unknown card odds.
-for (var bonus = 1; bonus <= 6; bonus++)
-{
-    var fixedEffect = CardAdvisor.Calculate(beforeRoll, new(true, bonus, bonus, 2))!.Value;
-    if (fixedEffect.DamageGainMin < effect.DamageGainMin - 0.000001 || fixedEffect.DamageGainMax > effect.DamageGainMax + 0.000001
-        || fixedEffect.KoGainMin < effect.KoGainMin - 0.000001 || fixedEffect.KoGainMax > effect.KoGainMax + 0.000001)
-        throw new Exception("무작위 보정 결과가 표시 범위를 벗어남");
-}
-if (CardAdvisor.Calculate(beforeRoll, attackCard.Value) != CardAdvisor.Calculate(beforeRoll, attackCard.Value))
-    throw new Exception("동일 공개 입력의 결과가 비결정적");
-Console.WriteLine("카드 비교·과잉 투자·비공개 확률 미가정·PvE 제한 검증 통과");
+    if (CardAdvisor.Valid(beforeRoll with { MapType = map })) throw new Exception("PvP/미확인 모드 카드 추천 노출");
+if (!CardAdvisor.Valid(beforeRoll) || CardAdvisor.Valid(beforeRoll with { Hp = 0 }) || CardAdvisor.Valid(beforeRoll with { AttackMax = 2 }))
+    throw new Exception("잘못된 입력 상한 미적용");
+Console.WriteLine("Native card schema, live values, compound protection and PvE limits passed.");
 
 var quick = VisibleCombatAdvisor.Calculate(new(9, 8, 3, 3, 5, 4, 4, true))!.Value;
-if (quick.Recommendation != RecommendedAction.Defend || quick.DefendQuick != "예상 피해 1.5\n전투불능 0%"
-    || quick.DodgeQuick != "예상 피해 8\n전투불능 83.33%")
-    throw new Exception("스크린샷 전투의 요약/추천 오류");
-// The dodge badge shows the HP a failed dodge loses, a range over the public ATK, and 0 when no dodge face can fail.
-if (VisibleCombatAdvisor.Calculate(new(9, 20, 3, 5, 2, 0, 0, true))!.Value.DodgeQuick != "예상 피해 5~7\n전투불능 0%"
-    || VisibleCombatAdvisor.Calculate(new(9, 8, 3, 3, 3, 4, 4, true) { Modifiers = new() { DodgeDice = DiceFaces.Range(4, 6) } })!.Value.DodgeQuick
-        != "예상 피해 0\n전투불능 0%")
+// The evade shows the HP a failed one loses, a range over the public ATK, and 0 when no dodge face can fail.
+if (VisibleCombatAdvisor.Calculate(new(9, 20, 3, 5, 2, 0, 0, true))!.Value is not { Evading: { Damage: "5~7", Risk: 0, Escapes: true } }
+    || VisibleCombatAdvisor.Calculate(new(9, 8, 3, 3, 3, 4, 4, true) { Modifiers = new() { DodgeDice = DiceFaces.Range(4, 6) } })!.Value
+        is not { Evading: { Damage: "0", Risk: 0, Escapes: false } })
     throw new Exception("회피 실패 시 피해 표시 오류");
 if (uncertain.Recommendation != RecommendedAction.Defend || blockedDodge.Recommendation != RecommendedAction.Defend)
     throw new Exception("불확실/회피 불가 상태의 단일 추천 누락");
-var compact = AdviceText.Quick(quick.DefendQuick);
+var compact = AdviceText.Quick("예상 피해 1.5\nKO 0%");
 if (compact.Contains("<b>"))
     throw new Exception("게임 POP 글꼴에 합성 굵기가 중복 적용됨");
 if (compact.Contains("<img") || compact.Contains("♥") || compact.Split('\n').Length != 2)
     throw new Exception("핵심 수치가 두 줄을 넘거나 반복 아이콘이 삽입됨");
-if (!AdviceText.Quick(quick.DodgeQuick).Contains("#B5163B") || compact.Contains("#B5163B") || compact.Contains("#FFFFFF"))
-    throw new Exception("전투불능 위험 강조 오류");
-if (AdviceText.CardTitle("효과 없음 · 보존*") != "보존" || AdviceText.CardTitle("조건부 이득*") != "조건부")
-    throw new Exception("카드 요약이 불확실성을 삭제함");
+if (!AdviceText.Quick("예상 피해 8\nKO 83.33%").Contains("#B5163B") || compact.Contains("#B5163B") || compact.Contains("#FFFFFF"))
+    throw new Exception("KO 위험 강조 오류");
 Equal(0.5, AdviceText.RecommendationScale(0), "따봉 시작 배율");
 Equal(1.1, AdviceText.RecommendationScale(11f / 60), "따봉 확대 정점");
 Equal(0.95, AdviceText.RecommendationScale(20f / 60), "따봉 수축");
@@ -1062,9 +1048,9 @@ Console.WriteLine("두 줄 요약·위험 강조·추천 제한·칩 추천 모�
 // Highlight numbers in the original text, never inside encoded entities (e.g. · → &#183;).
 foreach (var plain in new[] {
     "방어 추천 · 방어자 기준\n방어 예상 피해 5.5\n회피 예상 피해 7.5",
-    "기본 규칙 · 특수 효과 제외\n내 전투불능 0% → 83.3%",
+    "기본 규칙 · 특수 효과 제외\n내 KO 0% → 83.3%",
     "é © · ' \" & <img src='https://example.com/183'/> &#183; &#xB7; 😀",
-    "피해 -1,2~3,4 · 전투불능 0~100%" })
+    "피해 -1,2~3,4 · KO 0~100%" })
 {
     var markup = AdviceText.Quick(plain);
     var parsed = System.Xml.Linq.XElement.Parse("<root>" + markup + "</root>");
@@ -1164,30 +1150,6 @@ foreach (var dodge in new[] { false, true })
 }
 Console.WriteLine($"독립 36결과 열거 {oracleCases}개 조건: HP 제한·사전 선택·KO·무피해 일치");
 
-// Compare delta bounds to independently paired scenarios, including unknown existing stats.
-var pairedInput = new PreRollCombat(9, 5, 2, 5, 0, 3);
-foreach (var attack in new[] { true, false })
-{
-    var paired = CardAdvisor.Calculate(pairedInput, new(attack, 1, 3, 1))!.Value;
-    var changes = new List<(double Damage, double Ko)>();
-    for (var atk = 2; atk <= 5; atk++)
-    for (var def = 0; def <= 3; def++)
-    foreach (var dodge in new[] { false, true })
-    for (var bonus = 1; bonus <= 3; bonus++)
-    {
-        var before = EnumerateExchange(5, atk, def, dodge);
-        var after = EnumerateExchange(5, atk + (attack ? bonus : 0), def + (attack ? 0 : bonus), dodge);
-        var sign = attack ? 1 : -1;
-        changes.Add((sign * (after.ExpectedDamage - before.ExpectedDamage), sign * (after.KnockoutChance - before.KnockoutChance)));
-    }
-    Equal(changes.Min(c => c.Damage), paired.DamageGainMin, "짝지은 피해 하한");
-    Equal(changes.Max(c => c.Damage), paired.DamageGainMax, "짝지은 피해 상한");
-    Equal(changes.Min(c => c.Ko), paired.KoGainMin, "짝지은 KO 하한");
-    Equal(changes.Max(c => c.Ko), paired.KoGainMax, "짝지은 KO 상한");
-}
-var zeroWide = CardAdvisor.Calculate(pairedInput, new(true, 0, 0, 0))!.Value;
-if (zeroWide.Details != "58.33%" || zeroWide.KoGainMin != 0 || zeroWide.KoGainMax != 0)
-    throw new Exception("유리한 KO 확률 표시와 변화 없는 카드의 내부 증가폭 0을 보존해야 함");
 Equal(2, CombatAdvisor.Calculate(new(2, int.MaxValue, 6, int.MinValue)).Defend.ExpectedDamage, "정수 오버플로 방지");
 Equal(1, CombatAdvisor.Calculate(new(2, 0, 6, 0)).Dodge.NoDamageChance, "0공격 무피해");
 foreach (var input in new[] { new CombatInput(1, 1, 1, 0, int.MinValue, int.MaxValue), new CombatInput(1, 1, 1, 0, 2, 1) })
@@ -1195,38 +1157,55 @@ foreach (var input in new[] { new CombatInput(1, 1, 1, 0, int.MinValue, int.MaxV
     try { CombatAdvisor.Calculate(input); throw new Exception("과대/역전 보정 범위를 허용함"); }
     catch (ArgumentOutOfRangeException) { }
 }
-foreach (var (chance, expected) in new[] { (0d, "0"), (1d, "100"),
-    (0.00001, "<0.01"), (0.99999, ">99.99"), (1d / 36, "2.78"), (5d / 6, "83.33") })
-    if (CombatAdvisor.Probability(chance) != expected) throw new Exception("확률 반올림/경계 표기 오류");
-Console.WriteLine("카드 짝지은 증가폭·폭넓은 기존 조건의 0효과·오버플로·확률 경계 검증 통과");
+foreach (var (chance, expected) in new[] { (0d, "0%"), (1d, "100%"),
+    (0.00001, "<1%"), (0.99999, ">99%"), (1d / 36, "3%"), (5d / 6, "83%") })
+    if (CombatAdvisor.WholePercent(chance) != expected) throw new Exception("확률 반올림/경계 표기 오류");
+Console.WriteLine("오버플로·확률 경계 검증 통과");
 
 var tied = VisibleCombatAdvisor.Calculate(new(9, 100, 5, 5, 1, 4, 4, true))!.Value;
-if (tied.Recommendation != RecommendedAction.Defend || !tied.Defend.Contains("추천"))
+if (tied.Recommendation != RecommendedAction.Defend)
     throw new Exception("완전 동률 시 방어 추천 누락");
 var weaklyBetter = VisibleCombatAdvisor.Calculate(new(9, 100, 5, 6, 1, 10, 10, true))!.Value;
 if (weaklyBetter.Recommendation != RecommendedAction.Defend)
     throw new Exception("동률 시나리오가 포함된 일관된 방어 우위 누락");
 var dodgeBetter = VisibleCombatAdvisor.Calculate(new(9, 1, 3, 3, 2, 20, 20, true))!.Value;
-if (dodgeBetter.Recommendation != RecommendedAction.Dodge || !dodgeBetter.Dodge.Contains("회피 추천")
-    || quick.Recommendation != RecommendedAction.Defend || blockedDodge.DodgeDamage != null || blockedDodge.DodgeKnockout != null
+if (dodgeBetter.Recommendation != RecommendedAction.Dodge || quick.Recommendation != RecommendedAction.Defend
     || uncertain.Recommendation != RecommendedAction.Defend) throw new Exception("방어자 단일 추천/회피 불가 표제 오류");
-// The observer panel's figures: the same ranges and KO chances as the quick text, without labels.
-if (quick.DefendDamage != "1.5" || quick.DefendKnockout != "0%" || quick.DodgeDamage != "8" || quick.DodgeKnockout != "83.33%")
-    throw new Exception("관전 패널 피해·전투불능 수치 오류");
+// The buttons' and the observer panel's figures: a landing hit's damage with its overkill kept (2 to 9 at HP 5), 0 where the Airbag chip takes it, and whether an
+// evade can come out of it.
+{
+    var figures = VisibleCombatAdvisor.Calculate(new(9, 5, 3, 5, 4, 0, 0, true))!.Value;
+    if (figures.Defending is not { Low: 1, High: 8 } || Math.Abs(figures.Defending.Risk - 3d / 6) > 1e-9 /* 2, 3 or 4 faces of 6 by the ATK */ || figures.Evading != new ChoiceFigures(4d / 6, 7, 9, true))
+        throw new Exception("Own choice figures: " + figures.Defending + " " + figures.Evading);
+    var airbag = VisibleCombatAdvisor.Calculate(new(9, 5, 3, 5, 4, 0, 0, true) { Modifiers = new() { Airbag = true } })!.Value;
+    if (airbag.Defending is not { Low: 0, High: 5 } || airbag.Evading is not { Risk: 0, Low: 0, High: 0 }) throw new Exception("The Airbag takes a hit over the HP: " + airbag.Defending + " " + airbag.Evading);
+    if (VisibleCombatAdvisor.Calculate(new(9, 5, 3, 5, 4, 0, 0, false))!.Value.Evading != null
+        || VisibleCombatAdvisor.Calculate(new(9, 5, 3, 5, 4, 0, 0, true) { Modifiers = new() { DodgeBonus = 4 } })!.Value.Evading is not { Escapes: false, Damage: "0", Risk: 0 }) throw new Exception("An evade that is not there, or never fails");
+    // The user's fight of 2026-12-24: HP 6, ATK 10 and an attack die of 4 against DEF 1 with an unrolled +3~10. The card's rolls count
+    // evenly (10 of 48 are a KO), where the best roll alone read 0 %; and an evade that fails on a 1 only is then the safer choice.
+    var card = VisibleCombatAdvisor.Calculate(new(4, 6, 10, 10, 4, 4, 11, true))!.Value;
+    var evade = VisibleCombatAdvisor.Calculate(new(4, 6, 13, 13, 1, 4, 11, true))!.Value;
+    if (card is not { Recommendation: RecommendedAction.Defend, Defending: { Damage: "1~9" }, Evading: { Damage: "14", Escapes: true } }
+        || CombatAdvisor.WholePercent(card.Defending.Risk) != "21%" || CombatAdvisor.WholePercent(card.Evading!.Value.Risk) != "67%"
+        || evade.Recommendation != RecommendedAction.Dodge || CombatAdvisor.WholePercent(evade.Evading!.Value.Risk) != "17%")
+        throw new Exception("An unrolled card counts by its best roll: " + card + " " + evade);
+    // Two cards do not roll their sum evenly: +1~2 and +1~2 on DEF 0 are 2, 3, 3 or 4, and only the 2 with a 1 on the die loses HP 3 to a 6.
+    var two = VisibleCombatAdvisor.Calculate(new(4, 3, 3, 3, 3, 2, 4, true), CardPlanner.Stat(2, 4, new CardBonus[] { new(false, 1, 2, 1), new(false, 1, 2, 1) }))!.Value;
+    if (Math.Abs(two.Defending.Risk - 1d / 24) > 1e-9) throw new Exception("Two cards rolled as one even range: " + two.Defending.Risk);
+}
+if (quick.Defending is not { Damage: "1~3", Risk: 0 } || quick.Evading is not { Damage: "8" } || CombatAdvisor.WholePercent(quick.Evading!.Value.Risk) != "83%")
+    throw new Exception("관전 패널 피해·KO 수치 오류");
 // Defending survives only a 6 here (KO 5/6) while a dodge survives a 5 or 6 (KO 4/6), so dodge (2026-11-20); one more
 // DEF makes defending survive a 5 too (KO 4/6), an equal chance, which defends.
 var survivable = VisibleCombatAdvisor.Calculate(new(9, 5, 7, 7, 4, 1, 1, true))!.Value;
 var equalChance = VisibleCombatAdvisor.Calculate(new(9, 5, 7, 7, 4, 2, 2, true))!.Value;
-if (survivable.Recommendation != RecommendedAction.Dodge || !survivable.Dodge.Contains("회피 추천"))
+if (survivable.Recommendation != RecommendedAction.Dodge)
     throw new Exception("회피가 더 잘 사는데 방어 추천");
 if (equalChance.Recommendation != RecommendedAction.Defend)
     throw new Exception("생존 확률이 같은데 회피 추천");
-foreach (var advice in new[] { tied, weaklyBetter, dodgeBetter, quick, blockedDodge, uncertain })
-    if (advice.Defend.Contains("선택") || advice.Dodge.Contains("선택"))
-        throw new Exception("방어자 이득 비교를 행동 예측처럼 표시함");
 Console.WriteLine("방어자 단일 추천·양쪽 우위·동률 방어·회피 불가 표제 검증 통과");
 
-// Independent integer six-roll oracle for uncertain stats: no assumed bonus distribution.
+// Independent integer six-roll oracle for uncertain stats: every ATK and DEF of the range counts the same.
 var singleChoiceCases = 0;
 foreach (var hp in new[] { 1, 2, 5, 10, 100 })
 foreach (var atkMin in new[] { 0, 4, 10 })
@@ -1234,18 +1213,18 @@ foreach (var defMin in new[] { -2, 0, 8 })
 foreach (var die in Enumerable.Range(1, 6))
 foreach (var canDodge in new[] { false, true })
 {
-    var dodgeEverywhere = true;
+    int blockKo = 0, evadeKo = 0, blockLoss = 0, evadeLoss = 0;
     for (var atk = atkMin; atk <= atkMin + 3; atk++)
     for (var def = defMin; def <= defMin + 3; def++)
     {
         var block = Enumerable.Range(1, 6).Select(d => Math.Min(hp, Math.Max(1, atk + die - def - d))).ToArray();
         var evade = Enumerable.Range(1, 6).Select(d => d > die || d == 6 && die == 6 ? 0 : Math.Min(hp, atk + die)).ToArray();
-        dodgeEverywhere &= evade.Count(d => d >= hp) < block.Count(d => d >= hp) || evade.Sum() == 0 && block.Sum() > 0;
+        blockKo += block.Count(d => d >= hp); evadeKo += evade.Count(d => d >= hp); blockLoss += block.Sum(); evadeLoss += evade.Sum();
     }
-    var expected = canDodge && dodgeEverywhere ? RecommendedAction.Dodge : RecommendedAction.Defend;
+    var expected = canDodge && (evadeKo < blockKo || evadeLoss == 0 && blockLoss > 0) ? RecommendedAction.Dodge : RecommendedAction.Defend;
     var actual = VisibleCombatAdvisor.Calculate(new(9, hp, atkMin, atkMin + 3, die, defMin, defMin + 3, canDodge))!.Value;
-    if (actual.Recommendation != expected || (actual.Defend + actual.Dodge).Contains("보류") || (actual.Defend + actual.Dodge).Contains("동률")
-        || actual.Defend.Contains("추천") == actual.Dodge.Contains("추천"))
+    if (actual.Recommendation != expected || Math.Abs(actual.Defending.Risk - blockKo / 96d) > 1e-9
+        || canDodge != (actual.Evading != null) || canDodge && Math.Abs(actual.Evading!.Value.Risk - evadeKo / 96d) > 1e-9)
         throw new Exception($"단일 추천 독립 열거 불일치: {hp}/{atkMin}/{defMin}/{die}/{canDodge}");
     singleChoiceCases++;
 }
@@ -1284,20 +1263,6 @@ if (!BattleStatusLayout.CounterSoundFree(10f, float.NegativeInfinity) || BattleS
     || BattleStatusLayout.CounterSoundFree(11.49f, 10f) || !BattleStatusLayout.CounterSoundFree(11.5f, 10f))
     throw new Exception("반격음 중복 방지 간격 오류");
 Console.WriteLine("반격음 1.5초 안 중복 재생 방지 검증 통과");
-
-foreach (var uiScale in new[] { 0.75f, 1f, 1.5f })
-foreach (var iconX in new[] { 18f, 226f })
-foreach (var height in new[] { 76f, 92f })
-for (var frame = 0; frame <= 16; frame++)
-{
-    const float anchorY = 26f, hoverScale = 0.8f;
-    var y = AdviceText.HoverAbovePanel(anchorY, height, hoverScale);
-    var slide = (1 - AdviceText.Reveal(frame / 100f)) * AdviceText.HoverSlide;
-    var bottom = (anchorY + y + slide + height * hoverScale) * uiScale;
-    if (bottom > -12f * uiScale + 0.001f)
-        throw new Exception($"방어/회피 호버 제목 겹침: x={iconX}, 배율={uiScale}, 프레임={frame}");
-}
-Console.WriteLine("방어·회피 호버: 배율/높이/등장 전체 프레임에서 패널 위 12px 여백 검증 통과");
 
 foreach (var name in new[] { "折鶴", "漢字", "中文", "한글漢字", "Player鶴42", "〇", "\uF900", "\U00020000", "\U00030000" })
     if (!FieldNameText.HasHan(name)) throw new Exception("한자 닉네임 감지 실패");

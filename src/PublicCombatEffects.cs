@@ -3,6 +3,8 @@ namespace BetterAstralParty;
 // Read-only, incremental coverage. Do not interpret arbitrary buff text as executable rules.
 internal static class PublicCombatEffects
 {
+    private static readonly string[] IntType = { "System.Int32" };
+
     // Called only after the caller's PvE gate. Ren's PvP -3 must not enter here.
     internal static HitModifiers? Read(RuntimeObject? player, string role, RuntimeObject? source)
     {
@@ -55,53 +57,8 @@ internal static class PublicCombatEffects
             // A stacking buff is one icon with a count. Card 20008 (Berserk) makes a new buff each time it is played, and
             // each adds: 2026-11-06, a hero with two shown took 8 from ATK 14 against DEF 8.
             if (!applied.Add(id) && id != 2000801) continue;
-            var firewall = 0;
-            if (id == 1201302)
-            {
-                // STRBuff 1201302 (Nancy's 防火墙): ATK +2 and DEF +2, already in the native totals, and "damage taken from
-                // monsters more than two panels away -1". Lands that cannot be read keep it not counted.
-                if (FarMonster(player, source) is not { } far) { unknown.Add(id); continue; }
-                firewall = far ? -1 : 0;
-            }
-            int? value = id switch
-            {
-                1201302 => firewall,
-                2000801 => Parameter("Card", 20008, 3, 4, id),
-                1071101 => Parameter("Skill", 10712, 0, 1, id),
-                // Skill 10711's -3 shield got its own buff in the 2026-10 tables; not the Shushu shield (no Dodge override).
-                1071102 => Parameter("Skill", 10711, 0, 1, id),
-                1140101 => Parameter("Skill", 11401, 0, 4, id),
-                1140102 => Parameter("Skill", 11402, 0, 3, id),
-                1261101 => Parameter("Skill", 12611, 0, 2, id) * stacks,
-                10551101 => Parameter("Skill", 105511, 0, 1, id) * stacks,
-                10141101 => Parameter("Skill", 101411, 0, 1, id) * stacks,
-                // Existing public stacks only: never grant the stack earned by this hit.
-                10261101 => Parameter("Skill", 102611, 0, 3, id) * stacks,
-                10531201 => Parameter("Skill", 105312, 2, 3, id) * stacks,
-                1101101 => Parameter("Skill", 11011, 1, 2, id),
-                4000301 => Parameter("Destiny", 40003, 0, 1, id),
-                4000401 => Parameter("Destiny", 40004, 0, 1, id),
-                5006001 => Parameter("Relic", 50060, 0, 2, id) * stacks,
-                1291202 => ErosionBonus(source, stacks),
-                10671302 => Parameter("Skill", 106713, 5, 15, id, 3),
-                10331101 or 10591101 => 0,
-                // Sword in the Stone's Holy Sword's Protection (STRBuild 300002: "ATK +2 and damage taken -2 for 1 round",
-                // the ATK already in the native total). No table holds the 2. 2026-11-15: a held one took 0 where the
-                // model said 1 and 2, and 5 hits by a holder matched without it.
-                8000001 => -2,
-                // Chips whose shown buff is their condition met (STRRelic; any ATK is in the native totals): 숫돌 50082 "HP at
-                // most 50 %: ATK +4, damage taken -1", 거대한 징 50070 "after an active skill, everyone within 4 panels: ATK +1,
-                // damage taken -1", 적응형 코어 50075 "Mind 3 or less: damage taken -1". The chip's BuffId is its own carrier.
-                5008202 => Parameter("Relic", 50082, 3, 5, 5008201),
-                5007002 => Parameter("Relic", 50070, 3, 4, 5007001),
-                5007502 => Parameter("Relic", 50075, 1, 6, 5007501),
-                // News event 30020 모두 평등하게: "every player's HP becomes 1, next damage taken -10 (once)".
-                3002001 => Parameter("Event", 30020, 1, 2, id),
-                // Meal Shield (STRBuff 6020102): "damage taken -3, gone after one hit". No table names the buff or holds the 3.
-                6020102 => -3,
-                // Includes stat-only/unrelated buffs; this is not a coverage assertion.
-                _ => 0
-            };
+            var value = Taken(id, stacks, player, source);
+            if (value == null && id == 1201302) { unknown.Add(id); continue; } // Lands that cannot be read keep it not counted.
             if (value == null)
             {
                 Plugin.Diagnostics.State("combatEffects.schema." + role, id.ToString());
@@ -134,13 +91,7 @@ internal static class PublicCombatEffects
         var dealtBonus = 0;
         foreach (var (id, stacks) in sourceBuffs)
         {
-            int? dealt = id switch
-            {
-                3080101 => Parameter("Skill", 30802, 2, 5, id, 2),
-                5010201 => Parameter("Relic", 50102, 3, 4, id) * stacks,
-                5010001 => stacks,
-                _ => 0
-            };
+            var dealt = Dealt(id, stacks);
             if (dealt == null)
             {
                 Plugin.Diagnostics.State("combatEffects.schema." + role, "source:" + id);
@@ -191,12 +142,74 @@ internal static class PublicCombatEffects
         }
         // LockHP is public: UICom_AttrInfo.ShowAttrInfo shows it on the target's plate (isLockHp, 不受伤害).
         var locked = player!.Get("Property")?.Field("LockHP")?.Field("property")?.Get<int>("Value") == 1;
+        // The Airbag chip's buff has no icon, but the game's player info window lists every player's chips. As AirbagShow reads it,
+        // the energy first: it is the cheaper read and usually settles it for monsters.
+        var airbag = player.Get("Property")?.Field("EnergyNum")?.Field("property")?.Get<int>("Value") >= AirbagPlan.Energy
+            && player.Get("buffContainer")?.CallOverload("Contain", IntType, AirbagPlan.Buff)?.Value<bool>() == true;
         var result = new HitModifiers(adjustment, damageCap, immune)
             { ShushuShield = applied.Contains(1071101), MinimumHp = minimumHp, OnHitBonus = onHitBonus, DealtBonus = dealtBonus, Unknown = Unknown(unknown),
-                IgnoreDefense = sourceBuffs.ContainsKey(IgnoreDefenseBuff), HpLocked = locked };
+                IgnoreDefense = sourceBuffs.ContainsKey(IgnoreDefenseBuff), HpLocked = locked, Airbag = airbag };
         result = ApplyDice(result, player!, source, applied, mind, precision, role);
         return result.Valid ? result : null;
     }
+
+    // What one shown buff of the defender changes in the damage of a hit it takes; null: its table changed or a land cannot be read.
+    private static int? Taken(int id, int stacks, RuntimeObject? target, RuntimeObject? source) => id switch
+    {
+        // STRBuff 1201302 (Nancy's 防火墙): ATK +2 and DEF +2, already in the native totals, and "damage taken from monsters more
+        // than two panels away -1".
+        1201302 => FarMonster(target, source) is { } far ? far ? -1 : 0 : null,
+        2000801 => Parameter("Card", 20008, 3, 4, id),
+        1071101 => Parameter("Skill", 10712, 0, 1, id),
+        // Skill 10711's -3 shield got its own buff in the 2026-10 tables; not the Shushu shield (no Dodge override).
+        1071102 => Parameter("Skill", 10711, 0, 1, id),
+        1140101 => Parameter("Skill", 11401, 0, 4, id),
+        1140102 => Parameter("Skill", 11402, 0, 3, id),
+        1261101 => Parameter("Skill", 12611, 0, 2, id) * stacks,
+        10551101 => Parameter("Skill", 105511, 0, 1, id) * stacks,
+        10141101 => Parameter("Skill", 101411, 0, 1, id) * stacks,
+        // Existing public stacks only: never grant the stack earned by this hit.
+        10261101 => Parameter("Skill", 102611, 0, 3, id) * stacks,
+        10531201 => Parameter("Skill", 105312, 2, 3, id) * stacks,
+        1101101 => Parameter("Skill", 11011, 1, 2, id),
+        4000301 => Parameter("Destiny", 40003, 0, 1, id),
+        4000401 => Parameter("Destiny", 40004, 0, 1, id),
+        5006001 => Parameter("Relic", 50060, 0, 2, id) * stacks,
+        1291202 => ErosionBonus(source, stacks),
+        10671302 => Parameter("Skill", 106713, 5, 15, id, 3),
+        10331101 or 10591101 => 0,
+        // Sword in the Stone's Holy Sword's Protection (STRBuild 300002: "ATK +2 and damage taken -2 for 1 round",
+        // the ATK already in the native total). No table holds the 2. 2026-11-15: a held one took 0 where the
+        // model said 1 and 2, and 5 hits by a holder matched without it.
+        8000001 => -2,
+        // Chips whose shown buff is their condition met (STRRelic; any ATK is in the native totals): 숫돌 50082 "HP at
+        // most 50 %: ATK +4, damage taken -1", 거대한 징 50070 "after an active skill, everyone within 4 panels: ATK +1,
+        // damage taken -1", 적응형 코어 50075 "Mind 3 or less: damage taken -1". The chip's BuffId is its own carrier.
+        5008202 => Parameter("Relic", 50082, 3, 5, 5008201),
+        5007002 => Parameter("Relic", 50070, 3, 4, 5007001),
+        5007502 => Parameter("Relic", 50075, 1, 6, 5007501),
+        // News event 30020 모두 평등하게: "every player's HP becomes 1, next damage taken -10 (once)".
+        3002001 => Parameter("Event", 30020, 1, 2, id),
+        // Meal Shield (STRBuff 6020102): "damage taken -3, gone after one hit". No table names the buff or holds the 3.
+        6020102 => -3,
+        // Includes stat-only/unrelated buffs; this is not a coverage assertion.
+        _ => 0
+    };
+
+    // What one shown buff of the attacker adds to the damage of its hit.
+    private static int? Dealt(int id, int stacks) => id switch
+    {
+        3080101 => Parameter("Skill", 30802, 2, 5, id, 2),
+        5010201 => Parameter("Relic", 50102, 3, 4, id) * stacks,
+        5010001 => stacks,
+        _ => 0
+    };
+
+    // For a shown effect's place and tooltip (BattleStatusUi): what it alone changes in this hit's damage, by the rules Read adds up.
+    // ATK and DEF are no such change, as the fight shows them; a cap or an ignored DEF has no figure of its own.
+    internal static int Change(bool attacker, bool property, int id, int stacks, int delay, RuntimeObject? target, RuntimeObject? source) =>
+        property ? !attacker && id == 10006 && stacks > 0 ? 1 : 0
+        : delay > 0 ? 0 : (attacker ? Dealt(id, stacks) : Taken(id, stacks, target, source)) ?? 0;
 
     private static HitModifiers ApplyDice(HitModifiers result, RuntimeObject target, RuntimeObject? source,
         HashSet<int> targetBuffs, bool mind, int precision, string role)
@@ -275,6 +288,19 @@ internal static class PublicCombatEffects
                 if (step is null or < 0 || result.DodgeDice.Mask != 0) return result with { DiceUnsupported = true };
                 result = result with { DodgeDice = DiceFaces.Range(Math.Min(6, 1 + precision * step.Value), 6) };
             }
+            var even = false;
+            if (actor.Get("characterType")?.Value<int>() == 1)
+            {
+                if (ChipDice(actor, attacking: side == 1) is not { } chip) return side == 0 ? result with { DiceUnsupported = true } : result with { AttackUnsupported = true };
+                if (chip.Faces.Mask != 0)
+                {
+                    // Which rule wins over another one on the same dice is not known.
+                    if (faces.Mask != 0 || side == 0 && result.DodgeDice.Mask != 0) return side == 0 ? result with { DiceUnsupported = true } : result with { AttackUnsupported = true };
+                    (faces, even) = (chip.Faces, true);
+                    if (side == 0) result = result with { DodgeDice = faces };
+                }
+                if (chip.NoCounter) result = result with { NoCounter = true };
+            }
             // The marked side's dice are 0 whatever else limits them; a defender's die serves its dodge too. Only a monster
             // carries the mark (skill 125020), so no hero dice passive meets it.
             if (zeroed)
@@ -284,13 +310,37 @@ internal static class PublicCombatEffects
             }
             // The native catalogue proves support, not weighting/clamp/reroll semantics.
             // Keep thresholds usable; do not claim an exact pre-roll probability for restricted ranges.
-            result = side == 0 ? result with { DefenseDice = faces, DefenseDistributionUnknown = faces.Mask != 0 && faces.Count > 1 }
-                : result with { AttackDice = faces, AttackDistributionUnknown = faces.Mask != 0 && faces.Count > 1 };
+            result = side == 0 ? result with { DefenseDice = faces, DefenseDistributionUnknown = faces.Mask != 0 && faces.Count > 1 && !even }
+                : result with { AttackDice = faces, AttackDistributionUnknown = faces.Mask != 0 && faces.Count > 1 && !even };
         }
         if (!result.DiceValid) result = result with { DiceUnsupported = true };
         if (Plugin.Diagnostics.IsRecording)
             Plugin.Diagnostics.State("combatDice." + role, $"attack={result.AttackDice}; defense={result.DefenseDice}; dodge={result.DodgeDice}; unsupported={result.DiceUnsupported}; attackUnsupported={result.AttackUnsupported}; attackWeightUnknown={result.AttackDistributionUnknown}; defenseWeightUnknown={result.DefenseDistributionUnknown}");
         return result;
+    }
+
+    // Chips that work without an icon, by their texts alone (no fight of a holder of the first two was seen, 2026-12-23; the game's
+    // player info window lists every player's chips): 50057 "your battle dice only show 1 or 6" (Params: 1, its weight, 6, its
+    // weight), 50059 "your attack die is always 6 and you are not counterattacked", 50024 Adrenaline "at 50 % HP or less ATK +8
+    // and not counterattacked", its ATK in the native totals. Faces as even dice; null: a chip's table changed.
+    internal const int TwoFaces = 5005701, AlwaysSix = 5005901, Adrenaline = 5002401;
+    private static (DiceFaces Faces, bool NoCounter)? ChipDice(RuntimeObject player, bool attacking)
+    {
+        bool Holds(int buff) => player.Get("buffContainer")?.CallOverload("Contain", IntType, buff)?.Value<bool>() == true;
+        if (attacking && Holds(AlwaysSix)) // Which of the two would win over the other is not known.
+            return !Holds(TwoFaces) && Parameter("Relic", 50059, 0, 1, AlwaysSix) is { } six and >= 1 and <= 6 ? (DiceFaces.Range(six, six), true) : null;
+        var faces = default(DiceFaces);
+        if (Holds(TwoFaces))
+        {
+            var chip = new int?[4];
+            for (var i = 0; i < 4; i++) chip[i] = Parameter("Relic", 50057, i, 4, TwoFaces);
+            if (chip[0] is not ({ } low and >= 1 and <= 6) || chip[2] is not ({ } high and >= 1 and <= 6) || chip[1] is not > 0 || chip[1] != chip[3]) return null;
+            faces = new((byte)(1 << low | 1 << high));
+        }
+        if (!attacking || !Holds(Adrenaline)) return (faces, false);
+        if (Parameter("Relic", 50024, 0, 3, Adrenaline) is not { } percent) return null;
+        var property = player.Get("Property")!;
+        return (faces, property.Field("HP")!.Get<int>("Value") * 100L <= property.Field("maxHP")!.Value<int>() * (long)percent);
     }
 
     // Blooming Cactus (STRBuild 300051): "your next attack ignores the defender's DEF stat (dice rolls still take effect
@@ -319,7 +369,7 @@ internal static class PublicCombatEffects
                 var item = items!.Call("get_Item", i)!;
                 if (list == 0 && item.Get<int>("DelayRound") > 0) continue;
                 var id = list == 0 ? item.Get<int>("BuffId") : item.Field("buffId")!.Value<int>();
-                var stacks = list == 0 ? item.Get<int>("Progress") : 0;
+                var stacks = list == 0 ? item.Get<int>("Progress") : item.Field("property")!.Get<int>("Value");
                 if (stacks is < 0 or > 10000) return false;
                 seen?.TryAdd(id, stacks);
                 if (!CombatBuffAudit.Counted(id)) unknown.Add(id);
@@ -333,6 +383,61 @@ internal static class PublicCombatEffects
         var shown = ids.Take(4).ToArray();
         int At(int index) => index < shown.Length ? shown[index] : 0;
         return new(At(0), At(1), At(2), At(3), ids.Count);
+    }
+
+    // What an actor gains only as it attacks, so that neither its shown ATK nor the target's marks have it before (user-requested 2026-12-24).
+    // For forecasts only, the encounter's own attack and a monster's counterattack: once the fight is open, the native ATK and marks have it.
+    // Attack: the fight's opening ATK over the shown one. Damage: +1 where the attack marks an unmarked target. Every effect here was
+    // seen in replays or logs (research.md, ATK gained by attacking), 은신 with one mark and the 해머 with one count of coins only; effects known by
+    // their text alone are left out. The target is a monster in both.
+    private const int Cure = 10004, Starlight = 10005, Mark = 10006, Evidence = 10013, Incorrect = 3071402, Hidden = 1270202;
+    internal const int BasicKnife = 5001001, SharpKnife = 5001101, Flashlight = 5001301, Hammer = 5004301, EagleEye = 5004401, Scope = 5005201;
+    internal static (int Attack, int Damage) OnAttack(RuntimeObject? attacker, RuntimeObject? target)
+    {
+        if (attacker == null || target == null) return default;
+        Dictionary<int, int>? own = null, foe = null; // Read when a rule asks for them; one that cannot be read adds nothing.
+        Dictionary<int, int> Shown(ref Dictionary<int, int>? list, RuntimeObject actor)
+        {
+            if (list == null && !AddUnknown(actor, new SortedSet<int>(), list = new())) list.Clear();
+            return list;
+        }
+        int Own(int id) => Math.Min(Shown(ref own, attacker).GetValueOrDefault(id), 1000);
+        int Foe(int id) => Math.Min(Shown(ref foe, target).GetValueOrDefault(id), 1000);
+        bool Holds(int buff) => attacker.Get("buffContainer")?.CallOverload("Contain", IntType, buff)?.Value<bool>() == true;
+
+        int gain = 0, marks = 0;
+        var hero = attacker.Get("characterType")?.Value<int>() == 1;
+        if (hero)
+        {
+            // 이글 아이 조준경 and 표준 조준경 mark the target first, and what reads its marks counts the new ones.
+            var eagle = Holds(EagleEye) ? Parameter("Relic", 50044, 1, 2, EagleEye) : null;
+            if (eagle != null) marks += Parameter("Relic", 50044, 0, 2, EagleEye) ?? 0;
+            if (Holds(Scope)) marks += Parameter("Relic", 50052, 1, 2, Scope) ?? 0;
+            if (eagle is { } twice) gain += twice * (Foe(Mark) + marks);
+            // 커터칼: at full HP, each of the two adds the holder's 치유. Its flat ATK is in the native total.
+            var knives = (Holds(BasicKnife) ? 1 : 0) + (Holds(SharpKnife) ? 1 : 0);
+            var property = attacker.Get("Property")!;
+            if (knives > 0 && property.Field("HP")!.Get<int>("Value") >= property.Field("maxHP")!.Value<int>()) gain += knives * Own(Cure);
+            if (Holds(Flashlight) && Parameter("Relic", 50013, 1, 3, Flashlight) is { } step and > 0) gain += Own(Starlight) / step * (Parameter("Relic", 50013, 0, 3, Flashlight) ?? 0);
+            // 스타 코인 해머: more than 20 coins, 30 % of them, before it takes its 6. 43 coins gave 13; a half up, as the server rounds elsewhere.
+            if (Holds(Hammer) && Parameter("Relic", 50043, 1, 4, Hammer) is { } over && Parameter("Relic", 50043, 3, 4, Hammer) is { } percent
+                && property.Field("gold")!.Get<int>("Value") is var coins && coins > over) gain += (int)((coins * (long)percent + 50) / 100);
+            if (Holds(Hidden)) gain += Foe(Mark) + marks; // 은신, on any hero (셰리 had it too): per mark, gone after this attack.
+        }
+        var passives = attacker.Field("player")?.Call("GetBattlePassiveSkillId");
+        var count = passives?.Get<int>("Count") ?? 0;
+        for (var i = 0; i < count && count <= 256; i++)
+            gain += passives!.Call("get_Item", i)!.Value<int>() switch
+            {
+                // 교도소장 1067 and 간수 1068: per stack of 증거 on the target.
+                106712 => (Parameter("Skill", 106712, 0, 1, 10671201) ?? 0) * Foe(Evidence),
+                106812 => (Parameter("Skill", 106812, 2, 3, 10681201, 2) ?? 0) * Foe(Evidence),
+                // 127 against a marked monster; 히로 307 against one that shows 올바르지 않음.
+                12712 when Foe(Mark) + marks > 0 => Parameter("Skill", 12712, 0, 4, 1271201) ?? 0,
+                30714 when Shown(ref foe, target).ContainsKey(Incorrect) => Parameter("Skill", 30714, 2, 3, 3071401) ?? 0,
+                _ => 0
+            };
+        return (gain, marks > 0 && Foe(Mark) == 0 ? 1 : 0);
     }
 
     // Whether the actor dealing the hit is a monster more than two panels from the one taking it; a player is never one.

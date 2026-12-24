@@ -6,7 +6,8 @@ namespace BetterAstralParty;
 // player attacks (user-chosen 2026-11-16, draft 나-3 of artifacts/cc/defense-advice-drafts, replacing a copy of the local
 // buttons whose numbers showed only under the pointer). One 520 x 126 cream panel at the bottom centre with two cells, the
 // game's own fight-header icons (Fight/防御图标 and 闪避图标, the pair the DEFENSE header swaps by the defender's choice),
-// each choice's KO chance as its main figure (a percent above 0 % in the advice's warning red) and its damage under it, and
+// each choice's KO chance as its main figure (a percent above 0 % in the advice's warning red) and its damage under it, from best to
+// worst like the own buttons' (user-decided 2026-12-24, the mean until then), and
 // the recommendation thumb on the recommended cell. The defender's name sits above it in the colour the game's choice tip
 // gives it. Once the game announces the choice (FightWindow.ShowChoiceResult), the chosen cell gets a 선택 tag and the
 // other dims. Same defender-benefit comparison as the local badges; it never predicts the defender's input.
@@ -51,7 +52,7 @@ internal sealed class ChoiceVisual
             Ko = NoteUi.Text(Root, "", TextLeft, Top(64, 40, 30), 100, 40, 30, NoteUi.Ink);
             DamageLabel = NoteUi.Text(Root, "", TextLeft, Top(100, 24, 16), 140, 24, 16, Grey);
             Damage = NoteUi.Text(Root, "", TextLeft, Top(99, 30, 22), 100, 30, 22, NoteUi.Ink);
-            // A long figure such as ">99.99%" or English "Average damage 12~15" shrinks to the cell instead of leaving it.
+            // A long figure, or one after the English "Damage if hit", shrinks to the cell instead of leaving it.
             Ko.Set("autoSize", 3);
             Damage.Set("autoSize", 3);
             // The 선택 tag: a small light grey capsule like the notes', at the cell's top right.
@@ -74,15 +75,18 @@ internal sealed class ChoiceVisual
             figure.Set("text", text);
         }
 
-        internal void Draw(string title, string? damageLabel, string? damage, string? knockout, bool chosen, bool dimmed)
+        internal void Draw(string title, string label, ChoiceFigures? figures, bool chosen, bool dimmed)
         {
             Title.Set("text", title);
-            KoLabel.Set("text", knockout == null ? ModText.Text("회피 불가") : ModText.Text("전투불능"));
-            Ko.Set("visible", knockout != null);
-            if (knockout != null) Figure(KoLabel, Ko, knockout, 40f, knockout == "0%" ? NoteUi.Ink : Warning);
-            DamageLabel.Set("text", damage == null ? "" : damageLabel ?? "");
-            Damage.Set("visible", damage != null);
-            if (damage != null) Figure(DamageLabel, Damage, damage, 30f, NoteUi.Ink);
+            KoLabel.Set("text", figures == null ? ModText.Text("회피 불가") : "KO");
+            Ko.Set("visible", figures != null);
+            DamageLabel.Set("text", figures == null ? "" : label);
+            Damage.Set("visible", figures != null);
+            if (figures is { } known)
+            {
+                Figure(KoLabel, Ko, CombatAdvisor.WholePercent(known.Risk), 40f, known.Risk > 1e-9 ? Warning : NoteUi.Ink);
+                Figure(DamageLabel, Damage, known.Damage, 30f, NoteUi.Ink);
+            }
             Tag.Set("visible", chosen);
             if (chosen)
             {
@@ -129,9 +133,9 @@ internal sealed class ChoiceVisual
         if (_drawn != (advice, _chosen, ModText.Revision))
         {
             _drawn = (advice, _chosen, ModText.Revision);
-            _defend.Draw(ModText.Text("방어"), ModText.Text("평균 피해"), advice.DefendDamage, advice.DefendKnockout,
+            _defend.Draw(ModText.Text("방어"), ModText.Text("예상 피해"), advice.Defending,
                 _chosen == RecommendedAction.Defend, _chosen == RecommendedAction.Dodge);
-            _dodge.Draw(ModText.Text("회피"), ModText.Text("실패 시 피해"), advice.DodgeDamage, advice.DodgeKnockout,
+            _dodge.Draw(ModText.Text("회피"), ModText.Text("실패 시 피해"), advice.Evading,
                 _chosen == RecommendedAction.Dodge, _chosen == RecommendedAction.Defend);
         }
         Tick();

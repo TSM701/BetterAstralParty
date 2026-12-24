@@ -75,6 +75,11 @@ internal static class ChannelTransitionTests
             if(UpdateVersion.Parse(version).CompareTo(UpdateVersion.Parse("1.4.2"))>0){
                 InstallProof.ValidateChannel(state,Root,"1.4.2",5,1,descriptor,"1.4.2");Check(true,"manual whole-package cross-channel upgrade preserves its strict newer-only policy");
             }else Refuse(()=>InstallProof.ValidateChannel(state,Root,"1.4.2",5,1,descriptor,"1.4.2"),"manual whole-package channel selection cannot bypass the existing installed/global floor");
+            // The window shows the part before the first " / " in Korean and the rest in English.
+            foreach(var refusal in new[]{InstallPolicy.Refusal.SwitchNotNewer,InstallPolicy.Refusal.BelowHighest,InstallPolicy.Refusal.BelowChannelRecord}){
+                var halves=InstallPolicy.Explain(refusal,retained,"1.4.2",descriptor,"1.4.9").Split(" / ");bool Hangul(string text)=>text.Any(c=>c>='\uAC00'&&c<='\uD7A3');
+                Check(halves.Length==2&&Hangul(halves[0])&&!Hangul(halves[1])&&halves.All(half=>half.Contains("Uninstall.cmd",StringComparison.Ordinal)),"each refusal is one Korean and one English half, both with the way out: "+refusal);
+            }
             if(UpdateVersion.Parse(version).CompareTo(UpdateVersion.Parse("1.4.2"))<=0){
                 var message="";try{InstallProof.ValidateChannel(state,Root,"1.4.2",5,1,descriptor,"1.4.2");}catch(UpdateValidationException error){message=error.Message;}
                 Check(message.Contains("1.4.2",StringComparison.Ordinal)&&message.Contains("Uninstall.cmd",StringComparison.Ordinal)&&message.Contains(" / ",StringComparison.Ordinal),"whole-install refusal names the blocking version and the fresh-install way out in Korean and English");

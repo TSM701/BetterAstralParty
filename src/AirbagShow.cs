@@ -26,8 +26,10 @@ internal static class AirbagShow
     private static bool _saved, _previewed, _attacked, _drawn;
     private static int _raw;
     private static float _hitAt;
-    // The development menu's airbagShow: until it is picked again, every hit that takes HP shows it, chip or not, whoever is hit.
+    // The development menu's airbagShow: until it is picked again, every hit that takes HP shows it, chip or not, whoever is hit,
+    // and an airbag stands before every defender (AirbagStand).
     private static bool _preview;
+    internal static bool Preview => _preview;
     // The saved player and their energy before, until the server's HP and energy for the hit arrive.
     private static RuntimeObject? _player;
     private static int _energy;
@@ -119,9 +121,10 @@ internal static class AirbagShow
             var panel = director.Get("victim")!.Field("_UI")!.Field("com_Defend")!;
             if (!_attacked || process == AttackerHit && !panel.Field("DamgeFloat")!.Get<bool>("playing") && !panel.Field("HugeDamage")!.Get<bool>("playing")) return;
             _hitAt = Time.time; // Scaled, as the show's timelines are.
+            AirbagArt.Open(AirbagStand.Take());
         }
         var t = Time.time - _hitAt;
-        if (t >= AirbagPlan.End || !AirbagArt.Draw(AirbagPlan.At(t))) Stop();
+        if (t >= AirbagPlan.End || !AirbagArt.Draw(t)) Stop();
     }
 
     private static void Stop()

@@ -90,6 +90,7 @@ sealed class CatalogGuard {
 sealed class BoolPreference { internal bool Value = true; }
 static class Plugin {
     internal const string Version = "inert";
+    internal static class SettingsFile { internal static bool Held; }
     internal static readonly ReleaseUpdates Updates = new ReleaseUpdates();
     internal static readonly AutomaticUpdates Automatic = new AutomaticUpdates();
     internal static readonly BoolPreference AutomaticChecks = new BoolPreference();
@@ -164,8 +165,7 @@ static class ModUi {
     static void FailUi(Exception ex) { Probe.Visit("ui.failed"); Probe.Core = false; }
     static void TickHomeOnly() { Probe.Visit("home.only"); }
     static void TickSettingsBackup() { Probe.Visit("settings.backup"); }
-    static bool? _sliderSave;
-    static void FlushSliderSave() { _sliderSave = null; }
+    static void FlushSliderSave() { Plugin.SettingsFile.Held = false; }
     static bool? _scrollTouch;
     static void ReleaseScroll() { _scrollTouch = null; }
 __PREFIX__

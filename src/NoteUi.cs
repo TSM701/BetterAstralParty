@@ -3,63 +3,23 @@ using UnityEngine;
 namespace BetterAstralParty;
 
 // Mod notes (user-chosen 2026-11-16, draft 나 of artifacts/cc/like-count-drafts v6, recoloured the same day to draft 가 of v9):
-// a light grey capsule with darker "/" stripes, outlined in black because it sits on art, with dark text and a light grey "?"
-// badge, and a cream description panel with a striped light grey header band, light grey numbered badges, a soft shadow and a
-// tail pointing at the badge. The user found the first charcoal band out of place on 2026.11.2-dev.13 and chose light grey
-// for every band, capsule and badge. Received Likes' note on a muted sender's card, the Combat Status uncounted-effect tag
-// and markers, the KO row's uncounted-effects help and the observer panel's 선택 tag share it.
+// a light grey capsule, outlined in black because it sits on art, with dark text and a light grey "?" badge, and a cream
+// description panel with a light grey header band, light grey numbered badges, a soft shadow and a tail pointing at the badge.
+// The user found the first charcoal band out of place on 2026.11.2-dev.13 and chose light grey for every band, capsule and
+// badge, and took the "/" stripes they had off everywhere on 2026-12-24. Received Likes' note on a muted sender's card, the KO
+// view's uncounted-effects help and the observer panel's 선택 tag share it.
 internal static class NoteUi
 {
-    internal static readonly Color Grey = new(234f / 255, 231f / 255, 223f / 255, 1f), Stripe = new(222f / 255, 218f / 255, 209f / 255, 1f);
+    internal static readonly Color Grey = new(234f / 255, 231f / 255, 223f / 255, 1f);
     internal static readonly Color Cream = new(253f / 255, 253f / 255, 241f / 255, 1f);
     internal static readonly Color Ink = new(45f / 255, 45f / 255, 45f / 255, 1f), Shadow = new(0f, 0f, 0f, 0.3f);
     private static readonly Color Clear = new(0f, 0f, 0f, 0f);
-    // The stripes: about 8.5 units apart (the settlement's dark bars'), the darker band 45 % of that.
-    private const float StripeLength = 8.5f, StripeFill = 0.45f;
     internal const float CapsuleHeight = 34f, BadgeRadius = 11f;
     // A label in the template face centred in a box sits a little low: the line box keeps room for descenders. Centred labels
     // are lifted by this share of their size. Measured on 2026.11.2-dev.13 in game (2026-11-16): with 0.21 (taken from the like
     // pills, another face) the badges' marks at 14 in 22 and the capsule's text at 16 in 34 sat 2 px above the middle, while
     // the header bands' titles at 18 in 42 sat in it, so those keep 0.21 (BandTitleLift).
     internal const float CentreLift = 0.07f, BandTitleLift = 0.21f;
-
-    // A striped light grey shape: the fill, the stripes under a stencil mask whose stepped edge lies maskInset inside, and on
-    // top a second copy of the black ring that hides that edge (as the player list tab hides its mask edge). With no ring,
-    // whatever is drawn over the shape's edge must hide it.
-    internal static RuntimeObject Striped(RuntimeObject parent, float x, float y, float width, float height,
-        float topLeft, float topRight, float bottomLeft, float bottomRight, float ring, float maskInset)
-    {
-        var box = NativeUi.Component(parent, width, height);
-        box.Set("touchable", false);
-        box.Call("SetXY", x, y);
-        SmoothShape.Create(box, 0f, 0f, width, height, Grey, topLeft, topRight, bottomLeft, bottomRight, ring, Color.black);
-        var clip = NativeUi.Component(box, width, height);
-        clip.Set("touchable", false);
-        var mask = RuntimeObject.New(RuntimeObject.FindClass("FairyGUI", "GGraph"));
-        mask.Set("touchable", false);
-        clip.Call("AddChild", mask);
-        mask.Call("SetXY", maskInset, maskInset);
-        mask.Call("SetSize", width - 2 * maskInset, height - 2 * maskInset);
-        float Inner(float radius) => Math.Max(0f, radius - maskInset);
-        mask.Get("shape")!.Call("DrawRoundRect", 0f, Color.white, Color.white, Inner(topLeft), Inner(topRight), Inner(bottomLeft), Inner(bottomRight));
-        clip.Set("mask", mask.Get("displayObject")!);
-        SmoothShape.WatchTree(clip);
-        var size = (int)MathF.Round(height * ShapeRaster.Density);
-        var count = Math.Max(1, (int)MathF.Round(height / StripeLength));
-        for (var at = 0f; at < width; at += height)
-        {
-            // Square tiles as tall as the shape: the stripe period divides them, so they continue across the seams.
-            var tile = SmoothShape.MaskImage($"stripes.{size}.{count}", size, () => ShapeRaster.Stripes(size, count, StripeFill));
-            if (tile == null) break; // Smooth shapes failed: plain grey.
-            tile.Set("touchable", false);
-            tile.Set("color", Stripe);
-            tile.Call("SetSize", height, height);
-            tile.Call("SetXY", at, 0f);
-            clip.Call("AddChild", tile);
-        }
-        if (ring > 0) SmoothShape.Create(box, 0f, 0f, width, height, Clear, topLeft, topRight, bottomLeft, bottomRight, ring, Color.black);
-        return box;
-    }
 
     // A light grey disc with a black rim and a dark mark: "?" for help or for uncounted effects, or a row number.
     internal static RuntimeObject Badge(RuntimeObject parent, float centreX, float centreY, float radius, string mark = "?")
@@ -98,39 +58,37 @@ internal static class NoteUi
         return icon;
     }
 
-    // The capsule: [leading icon or badge] text [trailing "?"], CapsuleHeight tall, its width following the text, with the
-    // settlement's soft shadow. Returns the component and where the trailing badge's centre is (or the width without one).
+    // The capsule: the muted icon, a text and a "?", CapsuleHeight tall, its width following the text, with the settlement's soft
+    // shadow. BadgeX is where the badge's centre is.
     internal sealed class Capsule
     {
         internal readonly RuntimeObject Root;
         internal readonly float Width, BadgeX;
-        internal readonly RuntimeObject? TrailingBadge;
-        internal Capsule(RuntimeObject parent, string text, bool mutedIcon, bool leadingBadge, bool trailingBadge)
+        internal readonly RuntimeObject Badge;
+        internal Capsule(RuntimeObject parent, string text)
         {
-            const float h = CapsuleHeight, ring = 2.5f, lead = 46f, pad = 12f, gap = 10f;
+            const float h = CapsuleHeight, left = 46f, gap = 10f;
             Root = NativeUi.Component(parent, 10f, h + 3f);
             Root.Set("touchable", false);
             var label = Text(Root, text, 0f, 0f, 400f, h, 16, Ink);
             var textWidth = label.Get<float>("textWidth");
-            var left = mutedIcon || leadingBadge ? lead : pad + 4f;
-            Width = left + textWidth + gap + (trailingBadge ? 2 * BadgeRadius + 6f : pad - gap + 4f);
+            Width = left + textWidth + gap + 2 * BadgeRadius + 6f;
             Root.Call("SetSize", Width, h + 3f);
             var shadow = SmoothShape.Create(Root, 0f, 3f, Width, h, Shadow, h / 2, h / 2, h / 2, h / 2);
-            var body = Striped(Root, 0f, 0f, Width, h, h / 2, h / 2, h / 2, h / 2, ring, ring / 2);
+            var body = SmoothShape.Create(Root, 0f, 0f, Width, h, Grey, h / 2, h / 2, h / 2, h / 2, 2.5f, Color.black);
             // The label first measured the text; it moves above the body now.
             Root.Call("SetChildIndex", shadow, 0);
             Root.Call("SetChildIndex", body, 1);
             label.Call("SetXY", left, 0.5f - CentreLift * 16);
             label.Call("SetSize", textWidth + 8f, h);
             Root.Call("SetChildIndex", label, Root.Get<int>("numChildren") - 1);
-            if (mutedIcon) MutedIcon(Root, lead / 2 + 2f, h / 2, 31f);
-            else if (leadingBadge) Badge(Root, lead / 2 + 1f, h / 2, BadgeRadius);
-            BadgeX = trailingBadge ? Width - 6f - BadgeRadius : Width;
-            if (trailingBadge) TrailingBadge = Badge(Root, BadgeX, h / 2, BadgeRadius);
+            MutedIcon(Root, left / 2 + 2f, h / 2, 31f);
+            BadgeX = Width - 6f - BadgeRadius;
+            Badge = NoteUi.Badge(Root, BadgeX, h / 2, BadgeRadius);
         }
     }
 
-    // The description panel: a tail Tail tall above (or below) a cream body with a striped light grey header band holding the
+    // The description panel: a tail Tail tall above (or below) a cream body with a light grey header band holding the
     // icon and title, then numbered rows. Width is fixed; the height follows the wrapped rows.
     internal sealed class Description
     {
@@ -170,7 +128,7 @@ internal static class NoteUi
             // The body is one outlined shape, so its fill stays under its ring; the band then covers the ring's top and a ring
             // copy goes back over it. The band's own edge lies half the ring inside, under that copy.
             SmoothShape.Create(Root, 0f, Tail, Width, Height - Tail, Cream, Radius, Radius, Radius, Radius, Ring, Color.black);
-            Striped(Root, Ring / 2, Tail + Ring / 2, Width - Ring, Band - Ring / 2, Radius - Ring / 2, Radius - Ring / 2, 0f, 0f, 0f, Ring / 2);
+            SmoothShape.Create(Root, Ring / 2, Tail + Ring / 2, Width - Ring, Band - Ring / 2, Grey, Radius - Ring / 2, Radius - Ring / 2, 0f, 0f);
             SmoothShape.Create(Root, Ring, Tail + Band, Width - 2 * Ring, 2.5f, Color.black, 0f, 0f, 0f, 0f);
             SmoothShape.Create(Root, 0f, Tail, Width, Height - Tail, Clear, Radius, Radius, Radius, Radius, Ring, Color.black);
             if (mutedIcon) MutedIcon(Root, Pad + 14f, Tail + Band / 2 + 1f, 31f);

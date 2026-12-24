@@ -33,8 +33,8 @@ internal static class MenuLayout
     internal const float HelpTagMaxWidth = 324, HelpTagHeight = 26;
     internal static readonly (string Title, bool General, string[] Actions)[] Sections =
     {
-        ("전투 추천", false, new[] { "ActionAdvice", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "AdviceDetails", "ShootingStarShow", "KoDiceTarget", "KoCardHover", "KoSpectator", "KoShownTarget", "FinalDamage" }),
-        ("전투 표시", false, new[] { "BattleStatus", "StatusHand", "StatusEffects", "CounterIcons", "CounterAnimation", "CounterSound", "ShushuMaster", "ShushuShield", "ShushuDefendLock", "AirbagShow", "FightPip", "FightPipStart", "FightPipOwnStart", "FightPipOpacity" }),
+        ("전투 추천", false, new[] { "ActionAdvice", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "CardAdviceAttack", "CardAdviceDefend", "ShootingStarShow", "KoDiceTarget", "KoCardHover", "KoSpectator", "KoShownTarget", "FinalDamage" }),
+        ("전투 표시", false, new[] { "BattleStatus", "StatusHand", "StatusEffects", "CounterIcons", "CounterAnimation", "CounterSound", "ShushuMaster", "ShushuShield", "ShushuDefendLock", "AirbagStand", "AirbagShow", "FightPip", "FightPipStart", "FightPipOwnStart", "FightPipOpacity" }),
         // 필드·카메라 split in two (user-decided 2026-11-20, plan 나): what the field draws, and the camera.
         ("필드 표시", false, new[] { "PlayerIndicators", "IndicatorHeight", "IndicatorDisplay", "IndicatorHideDistance", "IndicatorFade", "IndicatorFadeStrength", "IndicatorFadeDistance", "IndicatorDetails", "WalkDirection", "MiniSlimeOpacity" }),
         ("카메라", false, new[] { "FieldZoom", "ZoomSensitivity", "ZoomOutLimit", "FreeCameraSpeed", "DicePin" }),
@@ -157,7 +157,7 @@ internal static class MenuLayout
     // Options that only act while another option is ON sit in a tray under it, joined by a guide line, and dim while it is OFF.
     internal static string? Parent(string action) => action switch
     {
-        "AdviceDetails" or "EncounterAdvice" or "DefenseAdvice" or "CardAdvice" or "ShootingStarShow" => "ActionAdvice",
+        "EncounterAdvice" or "DefenseAdvice" or "CardAdvice" or "CardAdviceAttack" or "CardAdviceDefend" or "ShootingStarShow" => "ActionAdvice",
         "KoCardHover" or "KoSpectator" or "KoShownTarget" => "KoDiceTarget",
         "StatusHand" or "StatusEffects" or "CounterIcons" or "CounterAnimation" or "CounterSound" => "BattleStatus",
         "ShushuShield" or "ShushuDefendLock" => "ShushuMaster",
@@ -179,13 +179,15 @@ internal static class MenuLayout
     internal static string? SubParent(string action) => action switch
     {
         "IndicatorFadeStrength" or "IndicatorFadeDistance" => "IndicatorFade",
+        "CardAdviceAttack" or "CardAdviceDefend" => "CardAdvice", // What it goes for on either side (2026-12-23).
         "CounterAnimation" or "CounterSound" => "CounterIcons", // Both only shape the counter icon (2026-10-23).
         "AutoThanksRange" => "AutoThanksDelay", // The range Random Delay draws from (2026-12-13).
         _ => null
     };
     // Settings rows (draft B, 2026-11-01): one grid. Top rows span the column at 48 high; their options sit 40 high in a
     // tray inset 8 + 14. Two visible levels only (hierarchy draft 3, 2026-11-01): a child's own options sit on lines
-    // inside its row under a divider, a slider on a whole line and switches as chips, two to a line, 192 wide each.
+    // inside its row under a divider, a slider on a whole line, switches as chips, two to a line, 192 wide each, and a choice as
+    // a chip over the whole line, since it holds a value besides its name.
     internal const float RowX = 10, RowWidth = 480, TopHeight = 48, ChildHeight = 40, ChildX = 32, ChildWidth = 436;
     internal const float RowGap = 8, TrayPad = 10, LineHeight = 38, LinesTop = 6, LinesBottom = 2;
     internal const float ChipX = ChildX + 30, ChipHeight = 30, ChipGap = 8, ChipWidth = (ChildWidth - 30 - 14 - ChipGap) / 2;
@@ -193,10 +195,12 @@ internal static class MenuLayout
     // A child switch whose own options sit on lines inside its row.
     internal static bool Head(string action) => Heads.Contains(action);
     private static bool Chip(string action) => SubParent(action) != null && !IsSlider(action);
+    private static bool WideChip(string action) => Chip(action) && IsDropdown(action);
     // A chip's column: switches under one head fill two columns left to right; a slider line restarts at column 0.
     internal static int ChipColumn(string action)
     {
         var (actions, index) = Locate(action);
+        if (WideChip(action)) return 0;
         var column = 0;
         for (var i = index - 1; i >= 0 && Chip(actions[i]) && SubParent(actions[i]) == SubParent(action); i--) column++;
         return column % 2;
@@ -204,6 +208,7 @@ internal static class MenuLayout
     // Left edge (settings-content x) and width of a row; a sub slider's line starts 12 in so its label sits under the chips.
     internal static (float X, float Width) RowBox(string action) =>
         Parent(action) == null ? (RowX, RowWidth)
+        : WideChip(action) ? (ChipX, 2 * ChipWidth + ChipGap)
         : Chip(action) ? (ChipX + ChipColumn(action) * (ChipWidth + ChipGap), ChipWidth)
         : SubParent(action) != null ? (ChildX + 12, ChildWidth - 12)
         : (ChildX, ChildWidth);
@@ -236,7 +241,7 @@ internal static class MenuLayout
         var owner = SubParent(action);
         var sameRow = next != null && owner != null && SubParent(next) == owner;
         var height = owner == null ? ChildHeight + arrangement.Extra(action)
-            : sameRow && Chip(action) && Chip(next!) && ChipColumn(action) == 0 ? 0 : LineHeight;
+            : sameRow && Chip(action) && !WideChip(action) && Chip(next!) && ChipColumn(action) == 0 ? 0 : LineHeight;
         if (sameRow) return height;
         if (owner != null) height += LinesBottom + arrangement.Note(owner);
         return height + (next != null && Parent(next) == Parent(action) ? RowGap : TrayPad + RowGap);
@@ -275,20 +280,19 @@ internal static class MenuLayout
     internal static string? Subtitle(string action) => action switch
     {
         "ActionAdvice" => "전투·인카운트 선택 버튼",
-        "AdviceDetails" => "추천 아이콘에 마우스",
         "EncounterAdvice" => "인카운트 선택 버튼",
         "DefenseAdvice" => "방어·회피 버튼",
-        "CardAdvice" => "전투 손패 카드",
+        "CardAdvice" or "CardAdviceAttack" or "CardAdviceDefend" => "전투 손패 카드",
         "ShootingStarShow" => "인카운트 놓아주기 버튼",
         "KoCardHover" => "전투 손패 카드",
         "KoSpectator" => "다른 사람 전투",
-        "KoShownTarget" => "전투 화면 가운데",
+        "KoShownTarget" => "전투 화면 위쪽 가운데",
         "StatusHand" => "전투 HP 아래",
         "StatusEffects" => "전투 HP 아래",
         "CounterIcons" => "인카운트·전투 반격 아이콘",
         "ShushuMaster" => "전투 캐릭터",
-        "KoDiceTarget" => "전투 화면 가운데",
-        "FinalDamage" => "전투 결과의 HP 옆",
+        "KoDiceTarget" => "전투 화면 위쪽 가운데",
+        "FinalDamage" => "전투 화면 위쪽 가운데",
         "BattleStatus" => "전투 HP 아래",
         "ShushuShield" => "전투 캐릭터",
         "ShushuDefendLock" => "내 방어·회피 선택",
@@ -308,16 +312,16 @@ internal static class MenuLayout
         "CharacterRoles" => "준비 화면 초상화",
         "PrepSkillInfo" => "준비 화면 초상화에 마우스",
         "PlayerTab" or "PlayerTabHand" or "PlayerTabRole" or "PlayerTabSkill" or "BotMarker" => "필드 플레이어 목록",
-        "AutoThanks" or "AutoThanksDelay" or "AutoThanksRange" => "PvE 퀵 채팅",
+        "AutoThanks" or "AutoThanksDelay" or "AutoThanksRange" => "PvE 빠른 답장",
         "SkillCheck" => "필드 이동 버튼",
         "SendAllLikes" or "ReceivedLikes" => "게임 결과 화면",
         "PickBuyAll" => "스타 코인 상점",
         "RoomCopy" => "방 대기 화면",
-        "RememberRoom" => "방 만들기 화면",
+        "RememberRoom" => "방 생성 화면",
         "PingFocus" => "핑 선택 모드",
         "OldReplays" or "ReplaySaveLimit" or "ReplayCopiesFolder" => "전적 리플레이",
         "BlacklistLimit" or "BlacklistFolder" => "친구 화면 차단 목록",
-        "FightPip" or "FightPipOpacity" or "AirbagShow" => "전투 화면",
+        "FightPip" or "FightPipOpacity" or "AirbagStand" or "AirbagShow" => "전투 화면",
         "FightPipStart" => "관전 전투",
         "FightPipOwnStart" => "내 전투",
         "Language" => "모드 글자 전체",
@@ -392,6 +396,7 @@ internal static class MenuLayout
         "AutoUpdate" => new[] { "Off", "Check", "Download", "Apply" },
         // The view each match starts the role's fights in (watched, own); both choices look ON.
         "FightPipStart" or "FightPipOwnStart" => new[] { "Small", "Full" },
+        "CardAdviceAttack" or "CardAdviceDefend" => new[] { "Best", "Save", "Both" }, // CardAim's names; equal choices too.
         "KoShownTarget" => new[] { "Sure", "Best" }, // An equal choice too (issue #21).
         _ => Array.Empty<string>()
     };
@@ -414,6 +419,7 @@ internal static class MenuLayout
         "UpdateChannel" => value switch { "PreRelease" => "프리 릴리즈", "Beta" => "비공개 베타", _ => "릴리즈" },
         "AutoUpdate" => value switch { "Off" => "끄기", "Check" => "확인만", "Download" => "자동 받기", "Apply" => "자동 적용", _ => "사용자 지정" },
         "FightPipStart" or "FightPipOwnStart" => value == "Full" ? "전체 화면" : "작은 창",
+        "CardAdviceAttack" or "CardAdviceDefend" => value switch { "Save" => "카드 아끼기", "Both" => "둘 다 표시", _ => "확률 우선" },
         "KoShownTarget" => value == "Best" ? "최선" : "확정 우선",
         _ => value
     };
@@ -444,6 +450,9 @@ internal static class MenuLayout
     {
         "Language" => mode switch { "한국어" => "모드 안내를 한국어로 표시합니다.", "English" => "모드 안내를 영어로 표시합니다.", _ => "모드 안내 언어를 게임 메뉴에 맞춥니다." },
         "NameStyle" => mode == "Title" ? "이명으로 표시합니다." : "본명으로 표시합니다.",
+        "CardAdviceAttack" or "CardAdviceDefend" when mode == "Both" => "카드를 아끼는 조합은 실선,\n더 내면 유리한 카드는 점선입니다.",
+        "CardAdviceAttack" when mode == "Save" => "KO 확률이 크게 떨어지지 않게\n카드를 덜 쓰는 조합을 추천합니다.",
+        "CardAdviceDefend" when mode == "Save" => "내 KO 확률이 크게 오르지 않게\n카드를 덜 쓰는 조합을 추천합니다.",
         "KoShownTarget" when mode != "" => mode == "Best" ? "항상 최선 조건을 보여줍니다." : "확정 조건을 보여주고, 없으면\n최선 조건을 보여줍니다.", // The row itself (no mode) explains both kinds.
         "FightPipStart" => mode == "Full" ? "경기를 시작하면 관전 전투를\n전체 화면으로 보여줍니다." : "경기를 시작하면 관전 전투를\n작은 창으로 보여줍니다.",
         "FightPipOwnStart" => mode == "Full" ? "경기를 시작하면 내 전투를\n전체 화면으로 보여줍니다." : "경기를 시작하면 내 전투를\n작은 창으로 보여줍니다.",
@@ -487,6 +496,7 @@ internal static class MenuLayout
         "OldReplays" when !enabled => "버전이 다른 리플레이는\n게임 기본처럼 재생하지 않습니다.",
         "FreeCameraRotation" when !enabled => "자유 시점을 게임 기본 각도로만 봅니다.",
         "FightPip" when !enabled => "전투를 게임 기본처럼\n전체 화면으로 보여줍니다.",
+        "AirbagStand" when !enabled => "전투에서 캐릭터 앞에\n에어백을 보여주지 않습니다.",
         "AirbagShow" when !enabled => "에어백이 KO를 막아도\n게임의 KO 연출이 나옵니다.",
         "FinalDamage" when !enabled => "피해 숫자를 보여주지 않습니다.",
         "SuppressNotices" when !enabled => "공지가 자동으로 열립니다.",
@@ -501,9 +511,8 @@ internal static class MenuLayout
             _ => "단계에 없는 조합입니다.\n단계를 고르면 그 단계로 바뀝니다."
         },
         "UpdateChannel" => mode switch { "PreRelease" => "프리 릴리즈와\n더 새로운 정식 릴리즈를 받습니다.", "Beta" => "비공개 베타 버전을 받습니다.\n토큰 인증이 필요합니다.", _ => "정식 릴리즈만 받습니다." },
-        "ActionAdvice" when !enabled => "추천 아이콘을 표시하지 않습니다.",
-        "AdviceDetails" when !enabled => "마우스를 올려도\n수치를 보여주지 않습니다.",
-        "EncounterAdvice" when !enabled => "조우 화면에서 추천하지 않습니다.",
+        "ActionAdvice" when !enabled => "추천을 표시하지 않습니다.",
+        "EncounterAdvice" when !enabled => "인카운트 화면에서 추천하지 않습니다.",
         "DefenseAdvice" when !enabled => "방어·회피를 추천하지 않습니다.",
         "CardAdvice" when !enabled => "카드를 추천하지 않습니다.",
         "ShootingStarShow" when !enabled => "놓아주기 버튼에 표시하지 않습니다.",
@@ -533,9 +542,8 @@ internal static class MenuLayout
         "Language" => ("언어", "모드 안내 언어를 선택합니다.\n자동은 게임 메뉴 언어를 따릅니다."),
         "Features" => ("모드 기능", "기능별 표시 설정을 변경합니다."),
         "General" => ("일반 설정", "언어·음소거·알림·진단을 설정합니다."),
-        "ActionAdvice" => ("행동 추천", "공격·놓아주기, 방어·회피와\n쓸 만한 카드를 추천합니다."),
-        "AdviceDetails" => ("추천 상세 수치", "예상 피해와\n전투불능 확률을 보여줍니다."),
-        "KoDiceTarget" => ("KO 주사위 조건", "KO·생존에 필요한 주사위 조건을\n보여줍니다."),
+        "ActionAdvice" => ("행동 추천", "공격·놓아주기, 방어·회피와\n카드 조합을 추천합니다."),
+        "KoDiceTarget" => ("KO 주사위 조건", "KO·생존에 필요한 주사위 눈을\n밝게 보여줍니다."),
         "PingDetails" => ("핑 상세 보기", "카드·칩 핑 말풍선을 클릭하면\n원본 이미지와 설명이 열립니다."),
         "GroupHand" => ("손패 묶기", "손패를 기능별로 모아\n클릭하면 펼칩니다."),
         "BattleStatus" => ("전투 상태", "양쪽의 손패 장수·공개 효과와\n반격 가능 여부를 보여줍니다.\n아이콘에 마우스를 올리면 설명이 나옵니다."),
@@ -556,7 +564,7 @@ internal static class MenuLayout
         "PlayerTabRole" => ("역할", "게임 내부 분류로\n캐릭터 역할을 보여줍니다."),
         "PlayerTabSkill" => ("스킬 쿨타임", "액티브 스킬의 남은 턴/전체 턴을\n보여줍니다."),
         "BotMarker" => ("BOT 표시", "연결이 끊긴 플레이어의 바에\nBOT과 연결 끊김 아이콘을 보여줍니다."),
-        "PrepSkillInfo" => ("준비 화면 스킬 설명", "준비 화면 초상화에 마우스를 올리면\n스킬·재사용 대기시간·잠재력이 나옵니다."),
+        "PrepSkillInfo" => ("준비 화면 스킬 설명", "준비 화면 초상화에 마우스를 올리면\n스킬·쿨타임·잠재 능력이 나옵니다."),
         "IndicatorFade" => ("줌 아웃 시 불투명도", "줌 아웃할수록 플레이어·몬스터\n인디케이터의 불투명도를 낮춥니다."),
         "IndicatorDisplay" => ("인디케이터 표시 방식", "필드 플레이어·몬스터 인디케이터를\n보여주는 방식입니다."),
         "IndicatorDetails" => ("인디케이터 상세 정보 항상 표시", "몬스터·플레이어 인디케이터에\n공격력·방어력을 항상 보여줍니다."),
@@ -571,13 +579,14 @@ internal static class MenuLayout
         "FightPipStart" => ("관전 전투 시작 화면", "경기를 시작할 때 관전 전투를\n보여줄 화면입니다.\n경기 중 Esc나 클릭으로 바꾸면\n그 경기 동안 이어집니다."),
         "FightPipOwnStart" => ("내 전투 시작 화면", "경기를 시작할 때 내가 공격하거나\n방어하는 전투를 보여줄 화면입니다.\n경기 중 Esc나 클릭으로 바꾸면\n그 경기 동안 이어집니다."),
         "FightPipOpacity" => ("PIP 불투명도", "작은 창 안 전투 장면의 불투명도입니다.\n100%는 원래대로 보입니다."),
-        "MiniSlimeOpacity" => ("미니 슬라임 불투명도", "루루의 잠재력으로 칸 위에 생기는\n미니 슬라임의 불투명도입니다.\n100%는 원래대로 보입니다."),
+        "MiniSlimeOpacity" => ("미니 슬라임 불투명도", "루루의 잠재 능력으로 칸 위에 생기는\n미니 슬라임의 불투명도입니다.\n100%는 원래대로 보입니다."),
         "ReplaySaveLimit" => ("리플레이 저장 한도 해제", "리플레이를 개수 제한 없이 저장하고\n사본을 따로 보관합니다.\n캐시 정리로 지워진 리플레이는\n다음 실행 때 되살립니다.\n사본 위치:\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"),
         "BlacklistLimit" => ("차단 목록 한도 해제", "30명을 넘어도 차단할 수 있습니다.\n추가로 차단한 사람도 채팅이 꺼지고\n방 목록에 차단 표시가 나옵니다."),
-        "SkillCheck" => ("이동 전 스킬 확인", "스킬을 쓸 수 있는데 이동을 누르면\n이동하지 않고 스킬 버튼을 강조합니다.\n한 번 더 누르면 이동합니다.\n한 차례에 한 번만 알려줍니다."),
+        "SkillCheck" => ("이동 전 스킬 확인", "스킬을 쓸 수 있는데 이동을 누르면\n이동하지 않고 스킬 버튼을 강조합니다.\n한 번 더 누르면 이동합니다.\n한 턴에 한 번만 알려줍니다."),
         "ReplayCopiesFolder" => ("사본 폴더 열기", "리플레이 사본이 있는 폴더를\n파일 탐색기로 엽니다.\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"),
         "BlacklistFolder" => ("차단 목록 폴더 열기", "추가로 차단한 사람을 저장한 폴더를\n파일 탐색기로 엽니다.\n모드를 제거해도 남습니다.\n%LOCALAPPDATA%\\\nBetterAstralParty\\Blacklist"),
         "PingFocus" => ("Alt+Tab 핑 모드 해제", "Alt+Tab 후 남은 핑 선택 모드를\n핑을 보내지 않고 끕니다."),
+        "AirbagStand" => ("에어백 준비 표시", "에어백 칩이 있고 에너지가 6 이상인\n방어자 앞에 에어백을 보여줍니다."),
         "AirbagShow" => ("에어백 발동 연출", "전투에서 에어백이 KO를 막으면\n쓰러지지 않고 하얗게 빛나며\n버티는 모습을 보여줍니다."),
         "FinalDamage" => ("최종 피해", "양쪽 선택이 끝나면\n서버가 정한 피해를 보여줍니다."),
         "SuppressNotices" => ("시작 공지 끄기", "공지가 자동으로 열리지 않습니다."),
@@ -607,7 +616,7 @@ internal static class MenuLayout
         "Update" => ("업데이트", "지금 할 수 있는 업데이트 작업을 실행합니다."),
         "AutoUpdate" => ("자동 업데이트", "새 버전을 확인하고 받아서 바로 적용합니다.\n다음 실행부터 새 버전을 사용합니다."),
         "UpdateCheck" => ("업데이트 확인", "선택한 채널의 새 버전을 확인합니다."),
-        "UpdateDownload" => ("다운로드 페이지", "선택한 채널의 GitHub 릴리스 목록을 엽니다."),
+        "UpdateDownload" => ("다운로드 페이지", "선택한 채널의 GitHub 릴리즈 목록을 엽니다."),
         "UpdateGet" => ("업데이트 받기", "선택한 채널의 검증된 업데이트를 받습니다.\n비공개 베타만 토큰 인증이 필요합니다."),
         "UpdateApply" => ("업데이트 적용", "받아 둔 업데이트를 적용합니다.\n다음 실행부터 새 버전을 사용합니다."),
         "UpdateCancel" => ("업데이트 취소", "다운로드 또는 적용 대기를 취소합니다."),
@@ -621,13 +630,15 @@ internal static class MenuLayout
         "Scale" => ("표시 크기", "75%부터 150%까지 조절합니다."),
         "Opacity" => ("배경 불투명도", "0%에서도 글자·아이콘·테두리는\n그대로 보입니다."),
         "Close" => ("돌아가기", "설정을 닫고 돌아갑니다.\n변경 사항은 자동 저장됩니다."),
-        "EncounterAdvice" => ("인카운트 추천", "조우 화면에서 손패 카드까지 계산해\n공격·놓아주기를 추천합니다."),
+        "EncounterAdvice" => ("인카운트 추천", "인카운트 화면에서 손패 카드까지 계산해\n공격·놓아주기를 추천합니다."),
         "DefenseAdvice" => ("방어·회피 추천", "방어를 추천하고, 회피로 살 확률이\n더 높을 때는 회피를 추천합니다."),
-        "CardAdvice" => ("카드 추천", "쓸 만한 카드 위에\n효과를 표시합니다."),
+        "CardAdvice" => ("카드 추천", "낼 카드 조합을 추천하고\nKO 확률·피해 변화를 보여줍니다."),
+        "CardAdviceAttack" => ("공격할 때", "KO 확률이 가장 높은\n카드 조합을 추천합니다."),
+        "CardAdviceDefend" => ("방어할 때", "내 KO 확률이 가장 낮은\n카드 조합을 추천합니다."),
         "ShootingStarShow" => ("슈팅 스타 표시", "놓아줄 때 몬스터에게 주는 피해와\n얻는 스타라이트를 보여줍니다."),
         "KoCardHover" => ("카드 호버 조건", "카드에 마우스를 올리면\n카드 사용 후 조건으로 보여줍니다."),
         "KoSpectator" => ("관전 전투 표시", "다른 사람 전투에서도\n조건을 보여줍니다."),
-        "KoShownTarget" => ("표시할 조건", "확정은 보너스와 상관없이 되고,\n최선은 보너스가 잘 나와야 됩니다."),
+        "KoShownTarget" => ("표시할 조건", "확정은 보너스와 상관없이 되고,\n최선(KO 가능?)은 잘 나와야 됩니다."),
         "StatusHand" => ("손패 장수", "양쪽의 공개 손패 장수를\n보여줍니다."),
         "StatusEffects" => ("공개 효과 아이콘", "양쪽의 공개 효과를 아이콘으로 보여줍니다.\n아이콘에 마우스를 올리면 설명이 나옵니다."),
         "CounterIcons" => ("반격 아이콘", "인카운트·전투에서 반격 가능 여부를\n아이콘으로 보여줍니다."),

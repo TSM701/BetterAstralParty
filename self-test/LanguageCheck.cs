@@ -15,7 +15,7 @@ internal static class LanguageCheck
         Check(MenuLayout.JumpTarget(0, 2000, 400) == 0 && MenuLayout.JumpTarget(MenuLayout.Sections.Length - 1, 500, 400) <= 100, "Category jump targets stay inside the scroll range");
         Check(ModText.Text(MenuLayout.Help("CategoryJump").Title) == "Jump to Category", "Category jump help in English");
         // Received Likes' muted note (2026-11-16): the capsule and both cases' rows have English.
-        Check(ModText.Text(MutedSenders.Note) == "Sent Likes Hidden", "Muted note in English");
+        Check(ModText.Text(MutedSenders.Note) == "Likes From This Player Hidden", "Muted note in English");
         foreach (var kind in new[] { MutedSender.Match, MutedSender.Friend })
             foreach (var row in MutedSenders.Rows(kind))
                 Check(ModText.Text(row) != row && !ModText.Text(row).Any(c => c is >= '가' and <= '힣'), "Muted note row in English: " + row);
@@ -48,7 +48,7 @@ internal static class LanguageCheck
             && MenuLayout.HeadHeight("IndicatorFade") == MenuLayout.ChildHeight + MenuLayout.LinesTop + 2 * MenuLayout.LineHeight + MenuLayout.LinesBottom
             && MenuLayout.SettingY("IndicatorFadeDistance") == MenuLayout.SettingY("IndicatorFadeStrength") + MenuLayout.LineHeight
             && MenuLayout.SettingY("IndicatorDetails") == MenuLayout.SettingY("IndicatorFade") + MenuLayout.HeadHeight("IndicatorFade") + MenuLayout.TrayPad + MenuLayout.RowGap,
-            "Counter animation and sound are two chips on one line inside Counter Icons' row; each tuning slider is a line of its own (Opacity When Zoomed Out has two since 2026-11-20)");
+            "Counter animation and sound are two chips on one line inside Counterattack Icons' row; each tuning slider is a line of its own (Opacity When Zoomed Out has two since 2026-11-20)");
         Check(MenuLayout.Parent("PlayerTabHand") == "PlayerTab" && MenuLayout.Parent("PlayerTabRole") == "PlayerTab" && MenuLayout.Parent("PlayerTabSkill") == "PlayerTab" && MenuLayout.Parent("PlayerTab") == null,
             "Player list tab parts sit under their master switch");
         Check(ModText.Text(MenuLayout.Help("ActionAdvice").Title + ": OFF") == "Action Advice: OFF", "Toggle separator in English");
@@ -93,17 +93,15 @@ internal static class LanguageCheck
         Check(ModText.Korean, "Missing sample must not flip auto language");
         ModText.Select("English");
         Check(ModText.Text("KO 주사위 조건") == "KO Dice Target", "KO title matches its setting");
-        Check(ModText.Text("생존 주사위 조건") == "Survival Dice Target", "Defender survival title");
-        Check(ModText.Text("≥") == "≥" && ModText.Text("≤") == "≤", "Language-neutral KO comparisons");
-        Check(ModText.Text("KO 불가") == "KO impossible"
-            && ModText.Text("확정 KO") == "Guaranteed KO", "Condition status in English");
+        // Every word the KO view and the own choice's capsules can say; their widths are drawn from the words, so none may stay Korean.
+        foreach (var (word, english) in new[] { ("KO", "KO"), ("KO 가능", "Can KO"), ("KO 가능?", "Can KO?"), ("KO!", "KO!"), ("확정 KO", "Sure KO"), ("KO 불가", "No KO"), ("KO 실패", "Missed KO"),
+            ("생존 가능", "Can Survive"), ("생존 가능?", "Can Survive?"), ("생존!", "Survived!"), ("계산 불가", "Unknown"), ("내 KO", "KO Risk"), ("피해", "DMG"), ("또는", "or") })
+            Check(ModText.Text(word) == english, "Battle word in English: " + word + " -> " + ModText.Text(word));
         ModText.Select("한국어");
         Check(ModText.Text("KO 주사위 조건") == "KO 주사위 조건"
             && ModText.Text("KO 불가") == "KO 불가", "Condition status in Korean");
         ModText.Select("English");
-        Check(ModText.Text("계산 정보 부족") == "Insufficient data", "Unknown data label");
-        Check(ModText.Text("보장 조건 없음") == "No guaranteed roll", "No guaranteed threshold label");
-        foreach (var action in new[] { "", "ActionAdvice", "AdviceDetails", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "PlayerIndicators",
+        foreach (var action in new[] { "", "ActionAdvice", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "PlayerIndicators",
             "NameStyle", "Diagnostics", "MuteUnfocused", "InputAttentionSound", "WindowRatio", "WindowSize", "FieldZoom", "MatchFocus", "Scale", "Opacity", "IndicatorFadeStrength", "IndicatorFadeDistance", "FoldedHandOpacity", "FightPipOpacity", "MiniSlimeOpacity", "FreeCameraSpeed", "Close", "Language", "General", "Features",
             "UpdateChannel", "UpdateCheck", "UpdateDownload", "FightPip", "FightPipStart", "FightPipOwnStart", "ShushuDefendLock" })
         {
@@ -111,13 +109,13 @@ internal static class LanguageCheck
             var localized = ModText.Text(title + "\n" + body);
             Check(!localized.Any(c => c is >= '가' and <= '힣'), "Untranslated help: " + action);
         }
-        Check(AdviceText.Quick("예상 피해 1~6\n전투불능 20%").Contains("Damage"), "Quick advice localization");
+        Check(AdviceText.Quick("예상 피해 1~6\nKO 20%").Contains("Damage"), "Quick advice localization");
         Check(BattleStatusLayout.Counters(2, 3, false).Contains("Turns left"), "Effect counters localization");
         Check(MenuLayout.GeneralControl("Language") && !MenuLayout.GeneralControl("PlayerIndicators"), "Tab membership");
         Check(MenuLayout.GeneralControl("MatchFocus") && !MenuLayout.GeneralControl("FieldZoom")
             && !MenuLayout.FixedControl("MatchFocus") && !MenuLayout.FixedControl("FieldZoom"), "Focus is General; wheel zoom is Features");
         foreach (var (action, korean, english) in new[] {
-            ("MatchFocus", "매칭 시 게임 창 띄우기", "Bring Game Forward on Match"),
+            ("MatchFocus", "매칭 시 게임 창 띄우기", "Bring Game to Front on Match"),
             ("FieldZoom", "휠 줌·자유 시점", "Wheel Zoom and Free Camera"),
             ("PlayerIndicators", "플레이어 인디케이터", "Player Indicators") })
         {
@@ -148,9 +146,9 @@ internal static class LanguageCheck
         foreach (var text in new[] { "ATK +2 (Only for defender)", "ATK +2 and draw a card", "DEF +9~2", "ATK +999" })
             Check(CardAdvisor.Parse(text, 1) == null, "Unsafe English card: " + text);
         ModText.Select("한국어"); // Existing calculation/presentation regression tests retain their baseline.
-        var booleanActions = new[] { "ActionAdvice", "AdviceDetails", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "ShushuDefendLock",
+        var booleanActions = new[] { "ActionAdvice", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "ShushuDefendLock",
             "PlayerIndicators", "FieldZoom", "MatchFocus", "Diagnostics", "MuteUnfocused", "AutoThanks", "AutoThanksDelay", "SendAllLikes", "ReceivedLikes", "PickBuyAll", "CharacterRoles", "PrepSkillInfo",
-            "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagShow", "SuppressNotices", "UpdateNotifications", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "FreeCameraRotation", "FightPip", "ReplaySaveLimit", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom", "BlacklistLimit", "SkillCheck" };
+            "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagStand", "AirbagShow", "SuppressNotices", "UpdateNotifications", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "FreeCameraRotation", "FightPip", "ReplaySaveLimit", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom", "BlacklistLimit", "SkillCheck" };
         var padding = new[] { "이 기능을 끕니다", "다른 설정", "별도", "independent", "other settings" };
         foreach (var action in booleanActions)
         {
@@ -224,12 +222,13 @@ internal static class LanguageCheck
                 : title != section.Title && !title.Any(c => c is >= '가' and <= '힣')), "Category title translation: " + language + "/" + section.Title);
         }
         ModText.Select("English");
-        foreach (var action in new[] { "Language", "InputAttention", "GroupHand", "UpdateChannel", "WalkDirection", "NameStyle", "FightPipStart", "FightPipOwnStart", "IndicatorDisplay", "KoShownTarget" })
+        foreach (var action in new[] { "Language", "InputAttention", "GroupHand", "UpdateChannel", "WalkDirection", "NameStyle", "FightPipStart", "FightPipOwnStart", "IndicatorDisplay", "KoShownTarget", "CardAdviceAttack", "CardAdviceDefend" })
         {
             var modes = action == "Language" ? new[] { "Auto", "한국어", "English" }
                 : action == "NameStyle" ? new[] { "Real", "Title" }
                 : action is "FightPipStart" or "FightPipOwnStart" ? new[] { "Small", "Full" }
                 : action == "KoShownTarget" ? new[] { "Sure", "Best" }
+                : action is "CardAdviceAttack" or "CardAdviceDefend" ? new[] { "Best", "Save", "Both" }
                 : action == "InputAttention" ? new[] { "Off", "Windows", "Taskbar" }
                 : action == "WalkDirection" ? new[] { "Off", "Arrows", "Circles" }
                 : action == "IndicatorDisplay" ? new[] { "Native", "HideFar" }
@@ -240,7 +239,7 @@ internal static class LanguageCheck
                 Check(!string.IsNullOrWhiteSpace(body) && !ModText.Text(body).Any(c => c is >= '가' and <= '힣')
                     && !padding.Any(phrase => ModText.Text(body).Contains(phrase, StringComparison.OrdinalIgnoreCase)), "Specific translated mode help: " + action);
         }
-        foreach (var action in new[] { "Language", "GroupHand", "InputAttention", "WalkDirection", "NameStyle", "FightPipStart", "FightPipOwnStart", "IndicatorDisplay", "KoShownTarget" })
+        foreach (var action in new[] { "Language", "GroupHand", "InputAttention", "WalkDirection", "NameStyle", "FightPipStart", "FightPipOwnStart", "IndicatorDisplay", "KoShownTarget", "CardAdviceAttack", "CardAdviceDefend" })
         {
             var options = MenuLayout.Options(action);
             var count = action is "GroupHand" or "NameStyle" or "FightPipStart" or "FightPipOwnStart" or "IndicatorDisplay" or "KoShownTarget" ? 2 : 3; // Hover expansion removed and Name Style a dropdown, 2026-11-15.
@@ -258,7 +257,7 @@ internal static class LanguageCheck
         Check(MenuLayout.DropdownY(125, 60, 180) == 189, "Dropdown below");
         Check(MenuLayout.DropdownY(648, 60, 180) == 464, "Dropdown above footer");
         Check(MenuLayout.DropdownY(220, 60, 180, 450) == 36, "Dropdown follows actual footer boundary");
-        foreach (var action in new[] { "Language", "NameStyle", "GroupHand", "InputAttention", "WalkDirection", "FightPipStart", "FightPipOwnStart", "IndicatorDisplay", "KoShownTarget" })
+        foreach (var action in new[] { "Language", "NameStyle", "GroupHand", "InputAttention", "WalkDirection", "FightPipStart", "FightPipOwnStart", "IndicatorDisplay", "KoShownTarget", "CardAdviceAttack", "CardAdviceDefend" })
         foreach (var option in MenuLayout.Options(action))
         {
             Check(MenuLayout.OptionHelp(action, option) == MenuLayout.StateHelp(action,
@@ -291,7 +290,28 @@ internal static class LanguageCheck
         // The KO dice target's shown condition (issue #21, 2026-12-05): in its tray; the row's help says what the two kinds are.
         Check(MenuLayout.Options("KoShownTarget").SequenceEqual(new[] { "Sure", "Best" }) && MenuLayout.IsDropdown("KoShownTarget") && MenuLayout.Parent("KoShownTarget") == "KoDiceTarget"
             && MenuLayout.OptionLabel("KoShownTarget", "Sure") == "확정 우선" && MenuLayout.OptionLabel("KoShownTarget", "Best") == "최선"
-            && MenuLayout.StateHelp("KoShownTarget", true, "").Contains("확정은 ") && MenuLayout.StateHelp("KoShownTarget", true, "").Contains("최선은 "), "KO shown target choices, place and help");
+            && MenuLayout.StateHelp("KoShownTarget", true, "").Contains("확정은 ") && MenuLayout.StateHelp("KoShownTarget", true, "").Contains("최선(KO 가능?)은 "), "KO shown target choices, place and help");
+        // Card Advice's kinds, chosen apart for attacking and defending (2026-12-23): two lines inside its row, each a choice over the
+        // whole line, equal choices whose help tells of their own side only.
+        foreach (var (action, name, own) in new[] { ("CardAdviceAttack", "공격할 때", false), ("CardAdviceDefend", "방어할 때", true) })
+        {
+            Check(MenuLayout.Options(action).SequenceEqual(new[] { "Best", "Save", "Both" }) && MenuLayout.Options(action).All(option => CardPlanner.Aim(option).ToString() == option)
+                && MenuLayout.Options(action).Select(option => MenuLayout.OptionLabel(action, option)).SequenceEqual(new[] { "확률 우선", "카드 아끼기", "둘 다 표시" })
+                && MenuLayout.Help(action).Title == name && MenuLayout.SubParent(action) == "CardAdvice" && MenuLayout.Parent(action) == "ActionAdvice" && MenuLayout.ToggleHeightFor(action) == MenuLayout.ChipHeight
+                && MenuLayout.RowBox(action).X == MenuLayout.ChipX && MenuLayout.RowBox(action).X + MenuLayout.ToggleWidth(action) == MenuLayout.ChildX + MenuLayout.ChildWidth - 14, "Card Advice choices, names and place: " + action);
+            Check(new[] { "Best", "Save" }.All(option => MenuLayout.OptionHelp(action, option).Contains("내 KO") == own) && MenuLayout.OptionHelp(action, "Both").Contains("실선") && MenuLayout.OptionHelp(action, "Both").Contains("점선"), "Card Advice help tells of its own side: " + action);
+        }
+        Check(MenuLayout.Head("CardAdvice") && MenuLayout.SettingY("CardAdviceAttack") == MenuLayout.SettingY("CardAdvice") + MenuLayout.ChildHeight + MenuLayout.LinesTop
+            && MenuLayout.SettingY("CardAdviceDefend") == MenuLayout.SettingY("CardAdviceAttack") + MenuLayout.LineHeight
+            && MenuLayout.HeadHeight("CardAdvice") == MenuLayout.ChildHeight + MenuLayout.LinesTop + 2 * MenuLayout.LineHeight + MenuLayout.LinesBottom
+            && MenuLayout.SettingY("ShootingStarShow") == MenuLayout.SettingY("CardAdvice") + MenuLayout.HeadHeight("CardAdvice") + MenuLayout.RowGap, "Card Advice's choices are two lines of its row");
+        foreach (var language in new[] { "한국어", "English" })
+        {
+            ModText.Select(language);
+            var groups = Enumerable.Range(0, 4).Select(ModText.CardGroup).ToArray();
+            Check(groups.Distinct().Count() == 4 && groups.All(group => group.Length > 0 && group.Any(c => c is >= '가' and <= '힣') == (language == "한국어")), "Card Advice picture words: " + language);
+        }
+        ModText.Select("English");
         // Fight PiP's start view (2026-11-17; full screen by default since 2026-11-18): in the PiP's tray, and its help names
         // only its own view.
         Check(MenuLayout.Options("FightPipStart").SequenceEqual(new[] { "Small", "Full" }) && MenuLayout.Parent("FightPipStart") == "FightPip"
@@ -304,7 +324,7 @@ internal static class LanguageCheck
             && MenuLayout.Help("FightPipStart").Title == "관전 전투 시작 화면" && MenuLayout.Help("FightPipOwnStart").Title == "내 전투 시작 화면"
             && MenuLayout.OptionHelp("FightPipOwnStart", "Small").Contains("내 전투") && !MenuLayout.OptionHelp("FightPipOwnStart", "Full").Contains("작은"),
             "Own-fight start view choices, place and help");
-        Check(!MenuLayout.Help("AdviceDetails").Body.Contains("KO·생존")
+        Check(!MenuLayout.Help("EncounterAdvice").Body.Contains("KO·생존")
             && MenuLayout.StateHelp("KoDiceTarget", true, "").Contains("KO")
             && MenuLayout.StateHelp("KoDiceTarget", true, "").Contains("생존")
             && MenuLayout.Options("KoDiceTarget").Length == 0, "Separate binary indicator help");

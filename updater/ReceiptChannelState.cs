@@ -142,17 +142,18 @@ namespace BetterAstralParty.Updating
             return AboveRecord(state, incoming.Channel, incoming.Version, incoming.DescriptorSha256, true) ? Refusal.None : Refusal.BelowChannelRecord;
         }
 
-        // Shown by Install.cmd; says what blocked the install and what the user can do.
+        // Shown by Install.cmd; says what blocked the install and what the user can do. The window splits a message at its first
+        // " / " into Korean and English, so each holds exactly one.
         internal static string Explain(Refusal refusal, ReceiptChannelState state, string installed, VerifiedUpdateDescriptor incoming, string? high)
         {
-            const string Fresh = "Uninstall.cmd로 제거한 뒤 새로 설치할 수도 있습니다. / You can also remove it with Uninstall.cmd and install again.";
+            const string Fresh = " Uninstall.cmd로 제거한 뒤 새로 설치할 수도 있습니다.", FreshEnglish = " You can also uninstall with Uninstall.cmd and install again.";
             string Channel(string channel) => channel == "Stable" ? "릴리즈" : channel == "PreRelease" ? "프리 릴리즈" : "비공개 베타";
             string English(string channel) => channel == "Stable" ? "Release" : channel == "PreRelease" ? "Pre-release" : "Private Beta";
             return refusal switch
             {
-                Refusal.SwitchNotNewer => $"다른 채널의 패키지는 지금 설치된 {installed}보다 새 버전이어야 합니다. / A package from another channel must be newer than the installed {installed}. " + Fresh,
-                Refusal.BelowHighest => $"이 PC에 적용된 가장 높은 버전은 {high}입니다. {high} 이상을 설치하세요. / The highest version applied on this PC is {high}; install {high} or newer. " + Fresh,
-                Refusal.BelowChannelRecord => $"{Channel(incoming.Channel)} 채널에는 이미 {state.VersionFor(incoming.Channel)}이(가) 적용되었습니다. 그보다 새 버전을 설치하세요. / The {English(incoming.Channel)} channel already has {state.VersionFor(incoming.Channel)}; install a newer version. " + Fresh,
+                Refusal.SwitchNotNewer => $"다른 채널의 패키지는 지금 설치된 {installed}보다 새 버전이어야 합니다.{Fresh} / A package from another channel must be newer than the installed version, {installed}.{FreshEnglish}",
+                Refusal.BelowHighest => $"이 PC에 적용된 가장 높은 버전은 {high}입니다. {high} 이상을 설치하세요.{Fresh} / The highest version installed on this PC so far is {high}. Install {high} or newer.{FreshEnglish}",
+                Refusal.BelowChannelRecord => $"{Channel(incoming.Channel)} 채널에는 이미 {state.VersionFor(incoming.Channel)}이(가) 적용되었습니다. 그보다 새 버전을 설치하세요.{Fresh} / {state.VersionFor(incoming.Channel)} was already installed from the {English(incoming.Channel)} channel. Install a newer version.{FreshEnglish}",
                 _ => ""
             };
         }

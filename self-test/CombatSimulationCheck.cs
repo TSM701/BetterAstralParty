@@ -151,14 +151,10 @@ internal static class CombatSimulationCheck
                 Compare(Before(hp, attack, defense, dodge, effect), CardAdvisor.BeforeRoll(hp, attack, defense, dodge, effect));
 
             // Same modifier snapshot must survive the card/advisor boundary.
-            var gains = new[] { false, true }.Select(dodge => (
-                Before: Before(hp, attack, defense, dodge, effect),
-                After: Before(hp, attack + 2, defense, dodge, effect))).ToArray();
-            var card = CardAdvisor.Calculate(input, new(true, 2, 2, 1))!.Value;
-            Equal(gains.Min(g => g.After.ExpectedDamage - g.Before.ExpectedDamage), card.DamageGainMin, "card lower gain");
-            Equal(gains.Max(g => g.After.ExpectedDamage - g.Before.ExpectedDamage), card.DamageGainMax, "card upper gain");
-            Equal(gains.Min(g => g.After.KnockoutChance - g.Before.KnockoutChance), card.KoGainMin, "card lower KO gain");
-            Equal(gains.Max(g => g.After.KnockoutChance - g.Before.KnockoutChance), card.KoGainMax, "card upper KO gain");
+            var card = CardPlanner.Choose(new(true, hp, attack, new[] { 1d }, defense, defense) { Modifiers = effect }, new CardBonus?[] { new CardBonus(true, 2, 2, 1) }, 1, must: 0)!.Value;
+            Equal(new[] { false, true }.Max(dodge => Before(hp, attack, defense, dodge, effect).KnockoutChance), card.Now.EnemyKo, "KO chance before the card");
+            Equal(new[] { false, true }.Max(dodge => Before(hp, attack + 2, defense, dodge, effect).KnockoutChance), card.Then.EnemyKo, "KO chance with the card");
+            Equal(new[] { false, true }.Max(dodge => Before(hp, attack + 2, defense, dodge, effect).ExpectedDamage), card.Then.Damage, "lost HP with the card");
             var encounter = EncounterAdvisor.Calculate(new EncounterInput(9, 10, attack, 0, hp, 0, defense, false)
                 { EnemyModifiers = effect })!.Value;
             var ordinary = Before(hp, attack, defense, false, effect);
@@ -168,7 +164,7 @@ internal static class CombatSimulationCheck
         }
         var protectedInput = new VisibleCombat(9, 1, 1, 10, 6, 0, 3, true)
             { Modifiers = new(100, Immune: true) };
-        Check(VisibleCombatAdvisor.Calculate(protectedInput)?.DefendQuick.Contains("전투불능 0%") == true, "visible immunity propagation");
+        Check(VisibleCombatAdvisor.Calculate(protectedInput)?.Defending.Risk == 0, "visible immunity propagation");
         Check(protectedInput != protectedInput with { Modifiers = default }, "effect-only cache invalidation");
         var immuneCounter = EncounterAdvisor.Calculate(new EncounterInput(9, 1, 0, 0, 1000, 100, 100, true)
             { Modifiers = new(Immune: true) })!.Value;

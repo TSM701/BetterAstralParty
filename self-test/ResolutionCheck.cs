@@ -48,11 +48,13 @@ static class ResolutionCheck
                 Check(MenuLayout.SettingY(slider + "Value") == MenuLayout.SettingY(slider), "slider value label shares its categorized row: " + slider);
             foreach(var desired in new[] { .75f,1f,1.5f })
             {
-                // CardDiceUi caps the configured scale by logical root height.
-                var scale=Math.Max(.1f,Math.Min(desired,h/1080f));
-                var dice=CardDiceLayout.Place(w,h,CardDiceLayout.Width*scale,CardDiceLayout.Height*scale);
-                Check(dice!=null,"KO visible");
-                Inside(dice!.Value.X,dice.Value.Y,CardDiceLayout.Width*scale,CardDiceLayout.Height*scale,16,"KO bounds");
+                // The KO view over the fighters' headers, together and parted: the panel scales with the height, the headers with it.
+                var scale=h/1080f; var k=Math.Min(desired,1)*scale; var word=CardDiceLayout.Word(w,300*scale,scale);
+                if (w>=h*1.33f) foreach(var parted in new[] { -1f,9f }) for (var side=0;side<2;side++) for (var face=1;face<=6;face++)
+                {
+                    var die=CardDiceLayout.Place(side,face,200,9,parted,0); var half=CardDiceLayout.Face/2*die.Scale*k;
+                    Inside(word.X+die.X*k-half,word.Y+die.Y*k-half,2*half,2*half,0,"KO view's faces");
+                }
                 foreach(var cw in new[] { 440f,460f })
                 foreach(var ch in new[] { 620f,644f,900f,1400f })
                 foreach(var x in new[] { 0f,w/2,w })
@@ -62,16 +64,15 @@ static class ResolutionCheck
                     Inside(popup.X,popup.Y,cw*popup.Scale,ch*popup.Scale,16,"card/chip popup bounds");
                 }
                 foreach(var attacker in new[] { false,true })
-                foreach(var count in Enumerable.Range(0,7))
-                foreach(var paged in new[] { false,true })
+                foreach(var count in new[] { 0,1,3,4,8,13,14,26 })
                 foreach(var x in new[] { 16f,w*.3f,w*.7f,w-16 })
                 foreach(var y in new[] { 0f,h*.7f,h-20 })
                 {
-                    var width=BattleStatusLayout.RowWidth(count,paged);
-                    var buff=BattleStatusLayout.BelowHp(x,y,width,desired,w,h,attacker);
+                    var (_,_,width,height,small)=BattleStatusLayout.Grid(count,true);
+                    var buff=BattleStatusLayout.BelowHp(x,y,width,height,desired*small,w,h,attacker);
                     Check(buff!=null,"buff positive available space");
                     var b=buff!.Value;
-                    Inside(b.X,b.Y,width*b.Scale,BattleStatusLayout.Height*b.Scale,8,"buff row bounds");
+                    Inside(b.X,b.Y,width*b.Scale,height*b.Scale,8,"buff row bounds");
                     Check(Math.Abs((attacker ? b.X+width*b.Scale : b.X)-x)<.02f,"HP anchor alignment");
                 }
             }

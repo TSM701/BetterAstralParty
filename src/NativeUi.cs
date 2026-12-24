@@ -167,7 +167,6 @@ internal static class NativeUi
 
     internal static readonly Color DarkFill = new(0.17f, 0.17f, 0.16f, 1f);
 
-    // Mod-owned dark "?" disc; marks effects the combat model does not count.
     // Stage pointer and a rendered-rectangle test that neither hit-tests nor takes input from native UI.
     internal static Vector2 Pointer() =>
         RuntimeObject.StaticCall(RuntimeObject.FindClass("FairyGUI", "Stage"), "get_inst")!.Get<Vector2>("touchPosition");
@@ -308,24 +307,6 @@ internal static class NativeUi
         if (transition == null) return;
         transition.Call("SetAutoPlay", false, 1, 0f);
         transition.Call("Play", times, 0f, null);
-    }
-
-    internal static RuntimeObject? Arrow(RuntimeObject parent, float x, float y, float size, bool left)
-    {
-        var native = Create("Common", "Button_Next2");
-        if (native == null) return null;
-        native.Call("GetTransition", "Loop")?.Call("SetAutoPlay", false, 1, 0f);
-        var arrow = Component(parent, 86, 86);
-        native.SetField("name", "NativeMotion");
-        Position(native, 0f, 0f, 1f);
-        arrow.Call("AddChild", native);
-        arrow.Call("SetPivot", 0.5f, 0.5f, true);
-        arrow.Call("SetScale", size / arrow.Get<float>("width"), size / arrow.Get<float>("height"));
-        arrow.Call("SetXY", x, y);
-        // The installed Next2 art points right (verified in-game).
-        arrow.Set("rotation", left ? 180f : 0f);
-        arrow.Set("touchable", false);
-        return arrow;
     }
 
     internal static void StyleTitle(RuntimeObject button, string text, int size = 26)

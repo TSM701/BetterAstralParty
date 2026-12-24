@@ -48,7 +48,7 @@ pause
 exit /b 0
 :missing
 if "%BAP_PREVIEW%"=="1" (
-    echo Native emergency remover missing. No maintenance executed.
+    echo Native emergency remover missing. Nothing was changed.
     exit /b 1
 )
 >>"%BAP_BOOTLOG%" echo BAP-PACKAGE-INCOMPLETE: artifacts\BetterAstralParty-Setup.exe missing.
@@ -68,7 +68,7 @@ set "BAP_EXIT=%errorlevel%"
 popd
 >>"%BAP_BOOTLOG%" echo BAP-BOOTSTRAP-WINDOW: started %BAP_EXIT%
 if "%BAP_EXIT%"=="0" exit /b 0
-echo Native emergency remover could not start. No maintenance executed.
+echo Native emergency remover could not start. Nothing was changed.
 echo Bootstrap log: "%BAP_BOOTLOG%"
 pause
 exit /b %BAP_EXIT%

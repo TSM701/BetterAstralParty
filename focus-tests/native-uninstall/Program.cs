@@ -128,7 +128,7 @@ internal static class NativeUninstallFixture
                 if (steam != null) NativeSteamMaintenance.AccountFailure = reason == "SteamProfileReadUnavailable" ? new IOException("FAKE_PRIVATE_PROFILE_READ_PATH") : new SteamProfileUnavailableException(reason);
                 Check(NativeUninstall.Run(bundle, steam, 0, "Keep", false, _ => "y", output.Add, observations.Add) == 0 && NativeMaintenance.Starts == 1 && NativeMaintenance.Completes == 1, "verified file removal keeps ordinary backups without auto Steam discovery: " + reason);
                 Check(InstallReceipt.Owned.All(name => !File.Exists(Path.Combine(bundle.GameRoot, name))) && !File.Exists(Path.Combine(bundle.GameRoot, InstallReceipt.Path)), "owned files removed without Steam discovery: " + reason);
-                Check(observations.Count == 1 && observations[0].StartsWith("NativeUninstallShortcut: action=Skipped; reason=" + reason) && !observations[0].Contains("FAKE_PRIVATE") && output.Any(line => line.Contains("Steam shortcut cleanup skipped")), "bounded cause and truthful final notice: " + reason);
+                Check(observations.Count == 1 && observations[0].StartsWith("NativeUninstallShortcut: action=Skipped; reason=" + reason) && !observations[0].Contains("FAKE_PRIVATE") && output.Any(line => line.Contains("non-Steam game entry was left alone")), "bounded cause and truthful final notice: " + reason);
                 if (reason == "SteamProfileReadUnavailable") Check(observations[0].Contains("exception=IOException; hresult=0x"), "read-unavailable observation retains typed cause without raw message or paths");
                 Check(NativeSteamMaintenance.Plans == 0 && NativeSteamMaintenance.StopSteams == 0 && NativeSteamMaintenance.Removes == 0 && File.ReadAllText(Path.Combine(bundle.GameRoot, "BepInEx/plugins/OtherMod/Other.dll")) == "unrelated mod", "unavailable Steam never guesses or touches profiles and unrelated mods: " + reason);
                 var backup = Directory.GetFiles(NativeMaintenance.JournalRoot(bundle.GameRoot), "completed.json", SearchOption.AllDirectories).Single();
@@ -159,7 +159,7 @@ internal static class NativeUninstallFixture
                 bundle = Seed(scratch, "shortcut-customized"); NativeSteamMaintenance.PlanFailure = new SteamProfileUnavailableException("SteamShortcutCustomized", "INERT CUSTOMIZED GUIDANCE");
                 var observations = new List<string>(); var output = new List<string>();
                 Check(NativeUninstall.Run(bundle, Path.Combine(scratch, "inert-steam"), 1, "Keep", false, _ => "y", output.Add, observations.Add) == 0 && NativeMaintenance.Completes == 1
-                    && output.Contains("INERT CUSTOMIZED GUIDANCE") && output.Last().Contains("Steam shortcut cleanup skipped") && observations.Single().Contains("reason=SteamShortcutCustomized"), "customized Mod entry kept with guidance and a truthful completion");
+                    && output.Contains("INERT CUSTOMIZED GUIDANCE") && output.Last().Contains("non-Steam game entry was left alone") && observations.Single().Contains("reason=SteamShortcutCustomized"), "customized Mod entry kept with guidance and a truthful completion");
             }
             foreach (var failure in new Exception[] { new InvalidDataException("inert changed shortcut"), new IOException("inert locked shortcut") })
             {

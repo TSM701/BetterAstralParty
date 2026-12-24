@@ -164,8 +164,8 @@ internal static partial class TestCommands
         }
         foreach (var name in new[] { "get_asButton", "get_pivotX", "get_pivotY" }) Check(obj.Methods.Count(method => method.Name == name) == 1, "Native pivot accessor " + name);
         Contains(ReadSource(context, "src/NativeUi.cs"), new[] { "button?.Field(\"_downEffect\")?.Value<int>() == 2 ? 0.5f : 0f", "obj?.Call(\"SetPivot\", pivot, pivot, true)",
-            "x + obj.Get<float>(\"width\") * obj.Get<float>(\"pivotX\") * restingScale", "y + obj.Get<float>(\"height\") * obj.Get<float>(\"pivotY\") * restingScale", "Position(icon, x, y, scale)", "Position(native, 0f, 0f, 1f)" }, "Common pivot placement");
-        foreach (var (file, call) in new[] { ("GameUi", "NativeUi.Position(nativeButton"), ("ModUi", "NativeUi.Position(button"), ("BattleStatusUi", "NativeUi.Position(icon"), ("PingDetailsUi", "NativeUi.Position(_card") })
+            "x + obj.Get<float>(\"width\") * obj.Get<float>(\"pivotX\") * restingScale", "y + obj.Get<float>(\"height\") * obj.Get<float>(\"pivotY\") * restingScale", "Position(icon, x, y, scale)" }, "Common pivot placement");
+        foreach (var (file, call) in new[] { ("GameUi", "NativeUi.Position(nativeButton"), ("ModUi", "NativeUi.Position(button"), ("BattleStatusUi", "NativeUi.Position(Icon"), ("PingDetailsUi", "NativeUi.Position(_card") })
             Check(ReadSource(context, "src/" + file + ".cs").Contains(call, StringComparison.Ordinal), "Common pivot caller " + file);
         Contains(ReadSource(context, "src/ModUi.cs"), new[] { "toggle.SetField(\"_downEffect\", 1)", "toggle.Call(\"SetPivot\", 0f, 0f, true)", "toggle.Call(\"SetSize\", width, height)", "toggle.Call(\"SetXY\", x, y)" }, "Fixed-size native settings toggle");
         foreach (var dimensions in new[] { (298d, 101d), (298d, 102d), (180d, 107d), (64d, 64d), (86d, 86d) }) foreach (var scale in new[] { .25, .6875, .75, 1, 1.5 }) foreach (var down in new[] { .75, .8, .95, 1 }) foreach (var length in new[] { dimensions.Item1, dimensions.Item2 }) {
@@ -249,12 +249,12 @@ internal static partial class TestCommands
             var text = ReadSource(context, "src/" + file + ".cs"); Check(text.Contains("new NativeUi.Surface", StringComparison.Ordinal) && !Regex.IsMatch(text, "AddRoundedRect|Plugin.Opacity.Value"), "Common battle surface " + file);
         }
         var cards = ReadSource(context, "src/CardUi.cs");
-        Check(cards.Contains("new AdviceBadge(item.Face,", StringComparison.Ordinal) && Regex.IsMatch(cards, "Math\\.Min\\(11,\\s*cards\\.Get<int>\\(\"Count\"\\)\\)") && !Regex.IsMatch(cards, "AddRoundedRect|Plugin.Opacity.Value"), "Bounded card-to-badge surface delegation");
+        Check(cards.Contains("CardPlanUi.Read(fight, ui, input, role, candidates);", StringComparison.Ordinal) && Regex.IsMatch(cards, "Math\\.Min\\(11,\\s*cards\\.Get<int>\\(\"Count\"\\)\\)") && !Regex.IsMatch(cards, "AddRoundedRect|Plugin.Opacity.Value"), "Bounded hand scan for Card Advice");
         if (!options.TryGetValue("plugin-path", out var image)) throw new ArgumentException("Surfaces requires explicit --plugin-path metadata input.");
         image = Path.GetFullPath(image); pin(image); using var plugin = AssemblyDefinition.ReadAssembly(image);
-        var cardCalls = plugin.MainModule.GetType("BetterAstralParty.CardUi").Methods.Single(method => method.Name == "Update").Body.Instructions.Count(instruction => instruction.Operand is MethodReference method && method.Name == ".ctor" && method.DeclaringType.FullName == "BetterAstralParty.AdviceBadge");
+        var cardCalls = plugin.MainModule.GetType("BetterAstralParty.PlanCapsule").Methods.Single(method => method.Name == ".ctor").Body.Instructions.Count(instruction => instruction.Operand is MethodReference method && method.Name == ".ctor" && method.DeclaringType.FullName == "BetterAstralParty.NativeUi/Surface");
         var surfaceCalls = plugin.MainModule.GetType("BetterAstralParty.AdviceBadge").Methods.Single(method => method.Name == ".ctor").Body.Instructions.Count(instruction => instruction.Operand is MethodReference method && method.Name == ".ctor" && method.DeclaringType.FullName == "BetterAstralParty.NativeUi/Surface");
-        Check(cardCalls == 1 && surfaceCalls == 1, "Compiled CardUi -> AdviceBadge -> owned Surface chain");
+        Check(cardCalls == 1 && surfaceCalls == 1, "Compiled advice badge and Card Advice capsule -> owned Surface");
         Contains(ReadSource(context, "src/Plugin.cs"), new[] { "\"배경 불투명도\", 1f", "AcceptableValueRange<float>(0f, 1f)" }, "Default 100 percent opacity and bounds");
         Contains(ReadSource(context, "src/ModUi.cs"), new[] { "\"ZoomOutLimit\" => Plugin.ZoomOutLimit, \"IndicatorHideDistance\" => Plugin.IndicatorHideDistance, _ => Plugin.Opacity", "SliderEntry(action).Value = MenuLayout.SliderStored(action, percent);" }, "Opacity slider writes the setting");
         Contains(ReadSource(context, "src/MenuLayout.cs"), new[] { "\"Opacity\" }", "_ => (0, 100)" }, "Opacity slider range includes zero");

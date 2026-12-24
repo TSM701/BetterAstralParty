@@ -171,6 +171,9 @@ internal static class NativeReinstallGenerationFixture
         var raw = Encoding.UTF8.GetString(Read(removed.Completed));
         Write(removed.Completed, Encoding.UTF8.GetBytes(raw.Insert(1, "\"gameroot\":\"duplicate\",")));
         Reject(() => removed.Review(beta), "case-insensitive duplicate journal keys rejected");
+        removed = new Removal("backups-deleted", stable); Directory.Move(removed.Backups, removed.Backups + ".fixture-original");
+        object? reason = null; try { removed.Review(beta); } catch (ApplySafetyException error) { reason = error.Data["BapRecoveryReason"]; }
+        Check(reason as string == "RemovalBackupRequired", "a backup folder deleted after the removal is named as missing, not as an unsafe path");
         removed = new Removal("pending-operation", stable);
         Write(Path.Combine(removed.Game, UpdateFaults.OperationPath), Encoding.ASCII.GetBytes("inert pending fixture"));
         Reject(() => removed.Review(beta), "a remaining update operation guard blocks clean reinstall");

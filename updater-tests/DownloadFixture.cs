@@ -472,6 +472,28 @@ internal static class DownloadFixture
         public Task<string?> Inspect() => Task.FromResult<string?>(null);
     }
     private sealed class Job(AutomaticUpdateStatus status) : IUpdateHelperJob { public AutomaticUpdateStatus? Poll() => status; public void Dispose() { } }
+    // The real preparation while another program holds the installation receipt: tried again later, never an OFF latch (user-decided
+    // 2026-12-22). It looks at the receipt before the download, so none is needed here.
+    private static async Task LockedReceipt()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "locked-receipt-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        try
+        {
+            var handoff = new UpdateHandoff(root, UpdateTrust.Production());
+            async Task<AutomaticUpdateStatus?> Prepare()
+            {
+                try { await handoff.Prepare(null!, null!, default); return null; }
+                catch (AutomaticUpdateException error) { return error.Status; }
+            }
+            Check(await Prepare() == AutomaticUpdateStatus.ManualUpgradeRequired, "a missing receipt asks for a manual installation");
+            var receipt = Path.Combine(root, InstallReceipt.Path.Replace('/', Path.DirectorySeparatorChar)); Directory.CreateDirectory(Path.GetDirectoryName(receipt)!);
+            File.WriteAllText(receipt, "no receipt");
+            using (new FileStream(receipt, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                Check(await Prepare() == AutomaticUpdateStatus.FilesBusy, "a receipt held by another program is busy");
+            Check(await Prepare() != AutomaticUpdateStatus.FilesBusy, "the same receipt is read once it is free");
+        }
+        finally { Directory.Delete(root, true); }
+    }
     private static async Task Automatic(Fixture fixture)
     {
         var clock = Now;
@@ -552,7 +574,7 @@ internal static class DownloadFixture
     internal static async Task Run()
     {
         using var fixture = new Fixture();
-        await Configuration(fixture); await ValidAndRedirects(fixture); await PublicClassifications(fixture); await Failures(fixture); await Coordination(fixture); await Automatic(fixture);
+        await Configuration(fixture); await ValidAndRedirects(fixture); await PublicClassifications(fixture); await Failures(fixture); await Coordination(fixture); await Automatic(fixture); await LockedReceipt();
         Console.WriteLine("PASS: update download " + _checks + " assertions; fake HTTPS handlers only; credential isolation/limits/immutable bytes/cancellation/context/cache; no network, file staging, install or process changes.");
     }
 }

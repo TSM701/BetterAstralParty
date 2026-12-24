@@ -43,6 +43,7 @@ internal static class GameUi
     private static string _lastError = "", _lastAdvice = "";
     private static float _nextScan;
     private static VisibleCombat? _calculationInput;
+    private static double[]? _calculationRolls;
     private static VisibleAdvice? _calculationResult;
     private static EncounterInput? _encounterInput;
     private static EncounterAdvice? _encounterResult;
@@ -114,12 +115,16 @@ internal static class GameUi
         return string.Join(", ", parts);
     }
 
+    internal static void ScanSoon() => _nextScan = 0;
+
     internal static void Tick()
     {
         if (!Compatibility.Allowed("CoreUi")) return;
         var gameplay = !_homeOnly;
         // Do not keep last frame's scene objects alive when no feature needs hit testing.
         if (_hitFrame != Time.frameCount) HitPath.Clear();
+        // Laps per part (development builds; 2026-12-22): the longest of each names what made the core segment stall.
+        var lap = RuntimeObject.LapStart();
         try
         {
             if (Time.unscaledTime >= _nextScan)
@@ -138,35 +143,43 @@ internal static class GameUi
                 RuntimeObject.RequireClasses("CoreUi", ("FairyGUI", "GTextField"), ("FairyGUI", "GComponent"), ("FairyGUI", "GGraph"));
                 try { UpdateHome(); }
                 catch (Exception ex) { FailHomeMenu(ex); }
+                RuntimeObject.Lap("core.home", ref lap);
                 if (gameplay && Compatibility.Allowed("ActionAdvice"))
                 {
                     try { UpdateFight(); }
                     catch (Exception ex) { Compatibility.Block("ActionAdvice", ex, ClearAdvice); }
+                    RuntimeObject.Lap("core.fight", ref lap);
                 }
             }
             if (gameplay && _root != null) CharacterNameUi.Tick(_root);
+            RuntimeObject.Lap("core.names", ref lap);
             if (Compatibility.Allowed("HomeMenu"))
             {
                 try { FollowHomeMenu(); HandleMenuInput(); }
                 catch (Exception ex) { FailHomeMenu(ex); }
             }
+            RuntimeObject.Lap("core.menu", ref lap);
             if (gameplay && Compatibility.Allowed("ActionAdvice"))
             {
                 try
                 {
                     UpdateHover();
+                    RuntimeObject.Lap("core.hover", ref lap);
                     _defBadge?.Animate();
                     _dodgeBadge?.Animate();
                     _observerSummary?.Tick();
+                    ChoiceAdviceUi.Tick();
                     CardDiceUi.PollResolved();
                     CardUi.Animate();
                     FinalDamageUi.Animate();
                 }
                 catch (Exception ex) { Compatibility.Block("ActionAdvice", ex, ClearAdvice); }
+                RuntimeObject.Lap("core.animate", ref lap);
                 if (Compatibility.Allowed("ShootingStar"))
                 {
                     try { ShootingStarUi.Tick(); }
                     catch (Exception ex) { Compatibility.Block("ShootingStar", ex, ShootingStarUi.Clear); }
+                    RuntimeObject.Lap("core.star", ref lap);
                 }
             }
         }
@@ -211,7 +224,7 @@ internal static class GameUi
     // from the match start). The fight window is hidden by then and shows for as long as a live fight's stage is open.
     internal static bool FightOn(RuntimeObject? logic)
     {
-        if (logic?.Get("fight")?.Field("fightStatus")?.Value<bool>() != true) return false;
+        if (logic?.Get("fight")?.Field<bool>("fightStatus") != true) return false;
         if (_windowsClass == IntPtr.Zero) _windowsClass = RuntimeObject.FindClass("UI", "UIManager");
         return Visible(RuntimeObject.StaticField(_windowsClass, "_inst")?.Field("_cachedFightWindow"));
     }
@@ -335,6 +348,12 @@ internal static class GameUi
         for (; hit != null && HitPath.Count < 64; hit = hit.Get("parent"))
             HitPath.Add(hit);
         return HitPath;
+    }
+    // Whether the pointer path holds `item`, for code that asks every frame: no lambda, closure or boxed enumerator.
+    internal static bool OnPath(IReadOnlyList<RuntimeObject> path, RuntimeObject item)
+    {
+        for (var i = 0; i < path.Count; i++) if (path[i].Pointer == item.Pointer) return true;
+        return false;
     }
 
     private static void UpdateHome()
@@ -836,12 +855,13 @@ internal static class GameUi
 
     private static void UpdateFight()
     {
+        var lap = RuntimeObject.LapStart();
         HideAdvice(keepDice: true);
-        if (!Plugin.ActionAdvice.Value && !Plugin.KoDiceTarget.Value && !Plugin.FinalDamage.Value) { Plugin.Diagnostics.EndCombat(); CardUi.Clear(); FinalDamageUi.Clear(); return; }
+        if (!Plugin.ActionAdvice.Value && !Plugin.KoDiceTarget.Value && !Plugin.FinalDamage.Value) { Plugin.Diagnostics.EndCombat(); CardUi.Clear(); ChoiceAdviceUi.Clear(); FinalDamageUi.Clear(); return; }
         if (HomeAvailable) RuntimeObject.RequireClasses("ActionAdvice", ("GameLogic", "GameLogicManager"), ("Core.Scene", "BattleSceneController"));
         var fight = Visible(_fight) ? _fight : Find(_root!, "FightWindow");
         if (fight == null) ReleaseWatch.Poll(RuntimeObject.StaticField(_logicClass, "_inst"), -1);
-        if (fight == null) { _fightEnded = false; Plugin.Diagnostics.EndCombat(); Plugin.Diagnostics.State("fightStep", "hidden"); _lastAdvice = ""; CardUi.Clear(); FinalDamageUi.ResetCapture(); return; }
+        if (fight == null) { _fightEnded = false; Plugin.Diagnostics.EndCombat(); Plugin.Diagnostics.State("fightStep", "hidden"); _lastAdvice = ""; CardUi.Clear(); CardUi.Forget(); ChoiceAdviceUi.Clear(); FinalDamageUi.ResetCapture(); return; }
         _fight = fight;
         var ui = fight.Get("contentPane");
         // A window can be on stage before its asynchronously loaded content is attached.
@@ -867,21 +887,27 @@ internal static class GameUi
         // as the players take), so spectators get the dice target from step 2. A local fighter's step 2 is the short intro.
         // A finished fight also passes through step 2 (6 -> 2) before closing; that step 2 is not a card phase.
         if (step == 6) _fightEnded = true; else if (step != 2) _fightEnded = false;
-        var spectating = ui.Field("playerState")!.Get<int>("selectedIndex") == 2;
+        var viewer = ui.Field("playerState")!.Get<int>("selectedIndex"); // 0 local attacker, 1 local defender, 2 spectator.
+        var spectating = viewer == 2;
         var spectatorCards = spectating && (step == 4 || step == 2 && !_fightEnded);
         if (step != 3) CardUi.Clear(keepDice: step is 4 or 5 or 6 || spectatorCards);
-        if (step is not (1 or 3 or 5 or 6) && !spectatorCards) { CardDiceUi.Hide(); FinalDamageUi.ResetCapture(); return; }
+        if (step != 5) ChoiceAdviceUi.Clear();
+        // Step 4, both sides ready: the KO view goes along as the fighters part, and answers the attack die, which is thrown then (a second
+        // before the dice step). Not a local defender's: which row it needs follows from the choice, and that opens with the dice step.
+        if (step == 4 && !spectating) { CardDiceUi.Settle(); FinalDamageUi.ResetCapture(); if (viewer != 0) return; }
+        else if (step is not (1 or 3 or 5 or 6) && !spectatorCards) { CardDiceUi.Hide(); FinalDamageUi.ResetCapture(); return; }
         var logic = RuntimeObject.StaticField(_logicClass, "_inst");
         var room = logic?.Get("room")?.Get("curRoomInfo");
         var mapType = room?.Field("info")?.Get<int>("MapType") ?? 0;
-        if (!VisibleCombatAdvisor.IsPve(mapType)) { Plugin.Diagnostics.EndCombat(); CardUi.Clear(); FinalDamageUi.Clear(); return; }
+        if (!VisibleCombatAdvisor.IsPve(mapType)) { Plugin.Diagnostics.EndCombat(); CardUi.Clear(); ChoiceAdviceUi.Clear(); FinalDamageUi.Clear(); return; }
+        RuntimeObject.Lap("fight.find", ref lap);
         if (Plugin.Diagnostics.IsRecording)
         {
             // Diagnostic failure must not disable the advisor or damage view.
             try
             {
-                var source = fight.Get("attackerData");
-                var target = fight.Get("defenderData");
+                var source = fight.Field("_AttackerData");
+                var target = fight.Field("_DefenderData");
                 if (source != null && target != null && Plugin.Diagnostics.CombatPhase(fight.Pointer,
                     source.Pointer, target.Pointer, step, mapType, ui.Field("playerState")!.Get<int>("selectedIndex")))
                 {
@@ -899,15 +925,18 @@ internal static class GameUi
             }
             catch (Exception ex) { Plugin.Diagnostics.Error("combatSnapshot", ex); }
         }
-        if (step == 1) { FinalDamageUi.ResetCapture(); if (Plugin.ActionAdvice.Value) UpdateEncounter(fight, ui, mapType); return; }
+        RuntimeObject.Lap("fight.snapshot", ref lap); // Runs only while diagnostics record.
+        if (step == 1) { FinalDamageUi.ResetCapture(); if (Plugin.ActionAdvice.Value) UpdateEncounter(fight, ui, mapType); RuntimeObject.Lap("fight.encounter", ref lap); return; }
         var director = RuntimeObject.StaticField(_battleClass, "inst")?.Field("directorManager");
         var atk = director?.Get("attacker")?.Field("_UI");
         var def = director?.Get("victim")?.Field("_UI");
         if (!Visible(atk) || !Visible(def)) return;
         // Until ActiveBattlePlatform binds this fight, the director's actors still show the previous fight's HP and stats
         // (2026-10-24: a spectated fight flashed "KO 불가" from them for 0.2 s).
-        if (director!.Field("_attackerData")?.Pointer != fight.Get("attackerData")?.Pointer
-            || director.Field("_defenderData")?.Pointer != fight.Get("defenderData")?.Pointer) return;
+        if (director!.Field("_attackerData")?.Pointer != fight.Field("_AttackerData")?.Pointer
+            || director.Field("_defenderData")?.Pointer != fight.Field("_DefenderData")?.Pointer) return;
+        // Asked in every step, as it has to see the announcement in the dice step, whatever else reads it.
+        var answering = ServerFight.Counterattack(director);
         var attackerUi = atk!.Field("com_Attack")!;
         var defenderUi = def!.Field("com_Defend")!;
         if (!int.TryParse(defenderUi.Field("txt_Life")!.Get("text")!.String(), NumberStyles.Integer,
@@ -916,7 +945,9 @@ internal static class GameUi
             Plugin.Diagnostics.State("combat.inputs", $"hp={hp}; attackMin={atk.Field("minATK")!.Value<int>()}; "
                 + $"attackMax={atk.Field("maxATK")!.Value<int>()}; defenseMin={def!.Field("minDEF")!.Value<int>()}; "
                 + $"defenseMax={def.Field("maxDEF")!.Value<int>()}");
+        RuntimeObject.Lap("fight.actors", ref lap);
         FinalDamageUi.Update(fight, ui, attackerUi, defenderUi, step, hp, step == 5 ? ServerFight.Decided(director) : null);
+        RuntimeObject.Lap("fight.damage", ref lap);
         if (Plugin.Diagnostics.IsRecording)
         {
             string PublicNumber(RuntimeObject? label) => Visible(label)
@@ -927,61 +958,70 @@ internal static class GameUi
                 + $"defense_point={PublicNumber(defenderUi.Field("com_Point")?.Field("txt_Point"))}");
         }
         if (step == 6) { CardDiceUi.Hide(); return; }
-        var incomingBonus = PublicCombatEffects.Read(fight.Get("defenderData"), "defender", fight.Get("attackerData"));
+        var incomingBonus = PublicCombatEffects.Read(fight.Field("_DefenderData"), "defender", fight.Field("_AttackerData"));
         if (incomingBonus == null) { CardDiceUi.Clear(); return; }
-        var defenderPlayer = fight.Get("defenderData")?.Get<int>("characterType") == 1;
+        var defenderPlayer = fight.Field("_DefenderData")?.Get<int>("characterType") == 1;
         var (defenseMin, defenseMax) = PublicCombatEffects.Defense(def!.Field("minDEF")!.Value<int>(), def.Field("maxDEF")!.Value<int>(),
-            fight.Get("defenderData")?.Get("Property")?.Field("DEF")?.Get<int>("Value") ?? 0, incomingBonus.Value.IgnoreDefense);
+            fight.Field("_DefenderData")?.Get("Property")?.Field("DEF")?.Get<int>("Value") ?? 0, incomingBonus.Value.IgnoreDefense);
         // Who may see the rolled card values and a played Powerful Attack is CardKoMinimum.SeesRolled / SeesBoost (self-tested).
-        var viewer = ui.Field("playerState")!.Get<int>("selectedIndex");
-        var rolled = CardKoMinimum.SeesRolled(viewer, step) ? ServerFight.Rolled(director) : null;
+        // Buttons that take a press again are the next choice, not yet made.
+        var chosen = step == 5 && ChoiceAdviceUi.Chosen && !ChoiceAdviceUi.Open(ui.Field("btn_Defend")!, ui.Field("btn_Dodge")!);
+        var seesRolled = CardKoMinimum.SeesRolled(viewer, step, chosen);
+        var rolled = seesRolled ? ServerFight.Rolled(director) : null;
         if (rolled is { } seen && Plugin.Diagnostics.IsRecording)
             Plugin.Diagnostics.State("koMinimum.rolled", $"role={viewer}; step={step}; attack={seen.Attack?.ToString() ?? "bounds"}; defense={seen.Defense?.ToString() ?? "bounds"}");
-        var boost = CardKoMinimum.SeesBoost(viewer) ? ServerFight.Boost(director) : default;
+        var boost = CardKoMinimum.SeesBoost(viewer, chosen) ? ServerFight.Boost(director) : default;
         if (boost.Count > 0 && Plugin.Diagnostics.IsRecording)
             Plugin.Diagnostics.State("koMinimum.boost", $"role={viewer}; step={step}; percent={boost.Percent}; count={boost.Count}");
-        if (step is 3 or 4 || spectatorCards)
+        if (step is 2 or 3) // Step 2 comes this far only for spectators.
         {
-            var counter = fight.Get("defenderData")?.Get("Property")?.Field("Counter");
+            var counter = fight.Field("_DefenderData")?.Get("Property")?.Field("Counter");
             int.TryParse(attackerUi.Field("txt_Life")!.Get("text")!.String(), NumberStyles.Integer,
                 CultureInfo.InvariantCulture, out var attackerHp);
-            CardUi.Update(fight, ui, CardKoMinimum.WithRolled(new(mapType, hp, atk.Field("minATK")!.Value<int>(), atk.Field("maxATK")!.Value<int>(),
+            CardUi.Update(fight, ui, CardUi.WithPlayed(fight, CardKoMinimum.WithRolled(new(mapType, hp, atk.Field("minATK")!.Value<int>(), atk.Field("maxATK")!.Value<int>(),
                 defenseMin, defenseMax)
-                { Modifiers = incomingBonus.Value, Boost = boost,
-                    CounterAvailable = counter?.Get<bool>("Value"), AttackerHp = attackerHp, DefenderPlayer = defenderPlayer }, rolled),
-                attackerUi.Field("com_Point")!);
+                { Modifiers = viewer == 1 ? incomingBonus.Value with { DodgeBonus = ServerFight.DodgeBonus(director) } : incomingBonus.Value, Boost = boost,
+                    CounterAvailable = counter?.Get<bool>("Value") == true && !answering, AttackerHp = attackerHp, DefenderPlayer = defenderPlayer }, rolled), viewer),
+                attackerUi, defenderUi);
+            RuntimeObject.Lap("fight.cards", ref lap);
             return;
         }
-        if (step == 5 && ui.Field("playerState")!.Get<int>("selectedIndex") is var role && (role is 0 or 1 || role == 2 && Plugin.KoSpectator.Value)
-            && Plugin.KoDiceTarget.Value)
-            CardDiceUi.BindResolved(ui, atk, def!, new(mapType, hp, atk.Field("minATK")!.Value<int>(),
-                atk.Field("maxATK")!.Value<int>(), defenseMin, defenseMax)
-                { Modifiers = incomingBonus.Value, Boost = boost, DefenderPlayer = defenderPlayer }, rolled);
-        if (!Plugin.ActionAdvice.Value || !Plugin.DefenseAdvice.Value) return;
+        // The defender's evade cards (user-decided 2026-12-08): the local defender's own, or rolled values the viewer may see.
+        var resolved = CardUi.WithPlayed(fight, new(mapType, hp, atk.Field("minATK")!.Value<int>(), atk.Field("maxATK")!.Value<int>(), defenseMin, defenseMax)
+        {
+            Modifiers = incomingBonus.Value with { DodgeBonus = viewer == 1 || seesRolled ? ServerFight.DodgeBonus(director) : 0 },
+            Boost = boost, DefenderPlayer = defenderPlayer
+        }, viewer);
+        if (Plugin.KoDiceTarget.Value && (viewer is 0 or 1 || viewer == 2 && Plugin.KoSpectator.Value)) CardDiceUi.BindResolved(ui, atk, def!, resolved, rolled);
+        RuntimeObject.Lap("fight.resolved", ref lap);
+        if (step == 4) return;
+        // Without the advice the KO view still follows the button pointed at.
+        var advised = Plugin.ActionAdvice.Value && Plugin.DefenseAdvice.Value;
+        if (!advised && (viewer != 1 || !Plugin.KoDiceTarget.Value)) { ChoiceAdviceUi.Clear(); return; }
         var point = attackerUi.Field("com_Point")!.Field("txt_Point")!;
         if (!Visible(point) || !int.TryParse(point.Get("text")!.String(), NumberStyles.Integer,
                 CultureInfo.InvariantCulture, out var die)) return;
         // The same label later contains ATK + die. A total of 1..6 is not a roll.
         if (!CardKoMinimum.RevealedDie(attackerUi.Field("showPoint")!.Get<int>("selectedIndex"),
                 Visible(point), die, incomingBonus.Value.AttackDice.ZeroOnly)) return;
-        // The defender's dodge cards (user-decided 2026-12-08): the local defender's own, or rolled values the viewer may see.
-        var dodgeBonus = viewer == 1 || CardKoMinimum.SeesRolled(viewer, step) ? ServerFight.DodgeBonus(director) : 0;
-        var input = new VisibleCombat(mapType, hp, atk.Field("minATK")!.Value<int>(), atk.Field("maxATK")!.Value<int>(),
-            die, defenseMin, defenseMax, !fight.Field("dodgeNoAvailable")!.Value<bool>())
-            { Modifiers = incomingBonus.Value with { DodgeBonus = dodgeBonus }, Boost = boost };
-        if (_calculationInput != input)
+        // The rolled card values as the KO view beside it has them (a local defender still choosing has none).
+        resolved = CardKoMinimum.WithRolled(resolved, rolled);
+        var input = new VisibleCombat(mapType, hp, resolved.AttackMin, resolved.AttackMax, die, resolved.DefenseMin, resolved.DefenseMax, !fight.Field("dodgeNoAvailable")!.Value<bool>())
+            { Modifiers = resolved.Modifiers, Boost = resolved.Boost };
+        var rolls = CardUi.DefenseRolls(fight, viewer, input.DefenseMin, input.DefenseMax);
+        // The same range can come from one card in one fight and from two in the next.
+        if (_calculationInput != input || !_calculationRolls.AsSpan().SequenceEqual(rolls?.Rolls))
         {
-            _calculationInput = input;
-            _calculationResult = VisibleCombatAdvisor.Calculate(input);
+            (_calculationInput, _calculationRolls) = (input, rolls?.Rolls);
+            _calculationResult = VisibleCombatAdvisor.Calculate(input, rolls);
         }
         var advice = _calculationResult;
         if (advice == null) return;
         var defend = ui.Field("btn_Defend")!;
         var dodge = ui.Field("btn_Dodge")!;
-        var localChoice = Visible(defend) && Visible(dodge) && (defend.Get<bool>("touchable")
-            || (ShushuShieldUi.IsBlocking(defend) && dodge.Get<bool>("touchable")));
+        var localChoice = ChoiceAdviceUi.Open(defend, dodge);
         // Do not switch a local defender to spectator advice after they already chose.
-        if (!localChoice && ui.Field("playerState")!.Get<int>("selectedIndex") == 1) return;
+        if (!localChoice && viewer == 1) return;
         if (!localChoice)
         {
             if (_observerSummary == null || _observerSummary.Root.Get<bool>("isDisposed")
@@ -995,21 +1035,15 @@ internal static class GameUi
             // Its bottom stays 112 above the screen's at UI scale 1, where the 96-high panel ended; a taller one grows upwards.
             _observerSummary.Show(advice.Value, scale, (ui.Get<float>("width") - ChoiceVisual.Width * scale) / 2,
                 ui.Get<float>("height") - (112 + ChoiceVisual.Height) * scale);
+            RuntimeObject.Lap("fight.advice", ref lap);
             return;
         }
-        EnsureBadges(defend, dodge);
-        // Clamp the badge scale to the existing gap; never move the actual buttons.
-        var badgeScale = Math.Min(Plugin.UiScale.Value,
-            Math.Max(180f, Math.Abs(dodge.Get<float>("x") - defend.Get<float>("x")) - 12f) / 240f);
-        _defBadge!.Show(advice.Value.DefendQuick, advice.Value.Recommendation == RecommendedAction.Defend,
-            badgeScale, -76f * badgeScale - 70f, visualOnly: true);
-        _dodgeBadge!.Show(advice.Value.DodgeQuick, advice.Value.Recommendation == RecommendedAction.Dodge,
-            badgeScale, -76f * badgeScale - 70f, visualOnly: true);
-        _adviceShowing = true;
-        if (_lastAdvice != input.ToString())
+        ChoiceAdviceUi.Show(defend, dodge, advice.Value, advised);
+        RuntimeObject.Lap("fight.advice", ref lap);
+        if (advised && _lastAdvice != input.ToString())
         {
             _lastAdvice = input.ToString();
-            Plugin.Logger.LogInfo($"[전투 추천 표시] {_lastAdvice} / {advice.Value.Defend.Replace('\n', ' ')} / {advice.Value.Dodge.Replace('\n', ' ')}");
+            Plugin.Logger.LogInfo($"[전투 추천 표시] {_lastAdvice} / {advice.Value}");
         }
     }
 
@@ -1034,13 +1068,13 @@ internal static class GameUi
         // Forced encounters, spectators and hidden/disabled buttons are not choices.
         if (!Visible(attack) || !Visible(leave) || !attack!.Get<bool>("touchable")
             || !leave!.Get<bool>("touchable") || attack.Get<bool>("grayed") || leave.Get<bool>("grayed")) return;
-        var enemy = fight.Get("defenderData");
+        var enemy = fight.Field("_DefenderData");
         if (enemy?.Get<int>("characterType") != 2 || !Visible(launch.Field("txt_HP"))) return;
         var enemyBonus = Plugin.ShootingStarShow.Value || Plugin.EncounterAdvice.Value
-            ? PublicCombatEffects.Read(enemy, "encounter.enemy", fight.Get("attackerData")) : null;
+            ? PublicCombatEffects.Read(enemy, "encounter.enemy", fight.Field("_AttackerData")) : null;
         var release = OfferRelease(fight, launch, leave, enemy, enemyBonus);
         if (!Plugin.EncounterAdvice.Value) return;
-        var player = fight.Get("attackerData")?.Get("Property");
+        var player = fight.Field("_AttackerData")?.Get("Property");
         var enemyProperty = enemy.Get("Property");
         if (player == null || enemyProperty == null) return;
         // Enemy numbers are the exact public labels used by the official encounter screen.
@@ -1050,21 +1084,25 @@ internal static class GameUi
         if (hp == null || atk == null || def == null) return;
         var counter = enemyProperty.Field("Counter");
         if (counter == null) return;
-        var selfBonus = PublicCombatEffects.Read(fight.Get("attackerData"), "encounter.self", enemy);
+        var selfBonus = PublicCombatEffects.Read(fight.Field("_AttackerData"), "encounter.self", enemy);
         if (selfBonus == null || enemyBonus == null) return;
+        // A chip that keeps the counterattack away counts like a monster without one.
         // Blooming Cactus on the local attacker drops the monster's DEF from its attack (no cards: the label is the stat).
+        // What either side gains only as it attacks is not in the shown figures yet.
+        var self = fight.Field("_AttackerData")!;
+        var gain = PublicCombatEffects.OnAttack(self, enemy); var back = PublicCombatEffects.OnAttack(enemy, self).Attack;
         var input = new EncounterInput(mapType, player.Field("HP")!.Get<int>("Value"),
-            player.Field("ATK")!.Get<int>("Value"), player.Field("DEF")!.Get<int>("Value"),
-            hp.Value, atk.Value, enemyBonus.Value.IgnoreDefense ? 0 : def.Value, counter.Get<bool>("Value"))
-            { Modifiers = selfBonus.Value, EnemyModifiers = enemyBonus.Value };
-        if (ReadEncounterHand(fight) is { } hand) input = input with { Cards = hand.Cards, CostLimit = hand.Limit };
+            player.Field("ATK")!.Get<int>("Value") + gain.Attack, player.Field("DEF")!.Get<int>("Value"),
+            hp.Value, atk.Value + back, enemyBonus.Value.IgnoreDefense ? 0 : def.Value, counter.Get<bool>("Value") && !enemyBonus.Value.NoCounter)
+            { Modifiers = selfBonus.Value, EnemyModifiers = enemyBonus.Value with { Bonus = enemyBonus.Value.Bonus + gain.Damage } };
+        if (ReadEncounterHand(fight) is { } hand) input = input with { Cards = hand.Cards, CostLimit = hand.Limit, AttackAim = CardUi.Aim(true), DefendAim = CardUi.Aim(false) };
         if (_encounterInput != input)
         {
             _encounterInput = input;
             _encounterResult = EncounterAdvisor.Calculate(input);
             if (Plugin.Diagnostics.IsRecording && _encounterResult is { } result)
                 Plugin.Diagnostics.State("encounter.chance", FormattableString.Invariant($"attack={result.Attack}; bare={result.EnemyKoMax:0.####}/{result.SelfKoMin:0.####}; ")
-                    + FormattableString.Invariant($"best={result.WithCards?.EnemyKo:0.####}/{result.WithCards?.SelfKo:0.####}; modeled={input.Cards?.Length ?? -1}; limit={input.CostLimit}"));
+                    + FormattableString.Invariant($"best={result.WithCards?.EnemyKo:0.####}/{result.WithCards?.SelfKo:0.####}; atk={input.Attack - gain.Attack}+{gain.Attack}; mark={gain.Damage}; coins={player.Field("gold")?.Get<int>("Value")}; back={atk.Value}+{back}; modeled={input.Cards?.Length ?? -1}; limit={input.CostLimit}"));
         }
         if (_encounterResult is not { } advice) return;
         var table = advice.Table;
@@ -1072,22 +1110,21 @@ internal static class GameUi
         EnsureBadges(attack, leave, width: 280, fontSize: 21, firstHeight: height);
         var scale = Math.Min(Plugin.UiScale.Value,
             Math.Max(180f, Math.Abs(attack.Get<float>("x") - leave.Get<float>("x")) - 12f) / 280f);
-        _defBadge!.Show(advice.Quick, advice.Attack == true, scale, -(height + 10f) * scale, visualOnly: true, guide: false, table);
+        _defBadge!.Show(advice.Quick, advice.Attack == true, scale, -(height + 10f) * scale, table);
         _dodgeBadge!.Show(release is { } offered ? $"몬스터 피해 {offered.Damage}\n스타라이트 +{offered.Stacks}" : string.Empty,
-            advice.Attack == false, scale, -86f * scale,
-            visualOnly: true, guide: false);
+            advice.Attack == false, scale, -86f * scale);
         _adviceShowing = true;
     }
 
     // The local attacker's own attack and defense cards as the fight will offer them (FightWindow.GetVailCard: EffectType 1 to
-    // attack, 2 to defend; GetCost: the cost it will ask) and the cost limit, 3 + level in every replayed fight (2026-12-20).
+    // attack, 2 to defend, 9 to evade; GetCost: the cost it will ask) and the cost limit, 3 + level in every replayed fight (2026-12-20).
     // Read when the encounter opens and when the hand's size changes. Its own breaker leaves the bare chances.
-    private static (CardBonus[] Cards, int Limit)? ReadEncounterHand(RuntimeObject fight)
+    internal static (CardBonus[] Cards, int Limit)? ReadEncounterHand(RuntimeObject fight)
     {
         if (!Compatibility.Allowed("EncounterCards")) return null;
         try
         {
-            var self = fight.Get("attackerData")!;
+            var self = fight.Field("_AttackerData")!;
             var hand = self.Get("cardContainer")!.Field("HandCards")!;
             var count = hand.Get<int>("Count");
             var known = Time.unscaledTime - _encounterHandAt <= 0.5f && count == _encounterHandCount;
@@ -1101,7 +1138,7 @@ internal static class GameUi
                 var card = hand.Call("get_Item", i)!;
                 var config = card.Get("Config")!;
                 var effect = config.Get<int>("EffectType");
-                if (effect is not (1 or 2)) continue;
+                if (effect is not (1 or 2 or 9)) continue;
                 var parameters = config.Get("Params")!;
                 var values = new int[Math.Min(parameters.Get<int>("Count"), 7)]; // Seven or more: FromConfig knows none.
                 for (var index = 0; index < values.Length; index++) values[index] = parameters.Call("get_Item", index)!.Value<int>();
@@ -1121,7 +1158,7 @@ internal static class GameUi
         if (!Plugin.ShootingStarShow.Value || !Compatibility.Allowed("ShootingStar")) return null;
         try
         {
-            if (ShootingStar.Read(fight.Get("attackerData"), enemy, enemyBonus) is not { } gain) return null;
+            if (ShootingStar.Read(fight.Field("_AttackerData"), enemy, enemyBonus) is not { } gain) return null;
             ShootingStarUi.Show(leave, gain, Plugin.UiScale.Value);
             if (Plugin.Diagnostics.IsRecording)
             {
@@ -1182,7 +1219,7 @@ internal static class GameUi
     // A language switch only redraws text: the current hit's final damage stays and is relabelled in place.
     private static void ClearAdviceDisplay()
     {
-        HideAdvice(); CardUi.Clear(); FinalDamageUi.RefreshLanguage(); ShootingStarUi.Clear();
+        HideAdvice(); CardUi.Clear(); ChoiceAdviceUi.Clear(); FinalDamageUi.RefreshLanguage(); ShootingStarUi.Clear();
         _defBadge?.Dispose(); _defBadge = null;
         _dodgeBadge?.Dispose(); _dodgeBadge = null;
         _observerSummary?.Dispose(); _observerSummary = null;

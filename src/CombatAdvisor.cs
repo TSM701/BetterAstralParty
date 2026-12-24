@@ -43,6 +43,12 @@ public readonly record struct HitModifiers(int Bonus = 0, int Cap = 0, bool Immu
     // The target's BattleProperty.LockHP is 1 (2026-12-08 update; its attribute plate shows 不受伤害, "takes no damage"). What
     // the server does with it is not observed, so the KO view claims no guaranteed KO while it holds (user-decided 2026-12-08).
     public bool HpLocked { get; init; }
+    // The target holds the Airbag chip and the energy it costs (AirbagPlan): a hit for more than its HP takes none, so only one for
+    // exactly its HP knocks out. The advice counts it in Lost (user-decided 2026-12-22). HitDamage leaves it out: the dice
+    // conditions rely on damage that never falls as the attack die rises.
+    public bool Airbag { get; init; }
+    // The attacker's chip keeps the counterattack away (PublicCombatEffects: 50024 at half its HP or less, 50059).
+    public bool NoCounter { get; init; }
     public DiceFaces AttackDice { get; init; }
     public DiceFaces DefenseDice { get; init; }
     public DiceFaces DodgeDice { get; init; }
@@ -63,20 +69,19 @@ public readonly record struct HitModifiers(int Bonus = 0, int Cap = 0, bool Immu
     public bool PreRollDiceKnown => DiceValid && !AttackUnsupported && !AttackDistributionUnknown && !DefenseDistributionUnknown;
 }
 
-// Card 10010 회심의 일격 ("final ATK +50 % for this battle"), Count times in this fight. The native ATK range never includes
-// it; the server applies it to ATK + die and rounds a half up (2026-11-11 logs: 27 -> 41 and 21 -> 32 at +50 %), so +50 %
-// is exact and another percent stays between half-up and ceiling. How two boosts combine is not observed: added (Low) and
-// applied one after the other (High) bound it.
+// Card 10010 회심의 일격 ("final ATK +50 % for this battle"); Count is 1 once one is in this fight, since a second one adds nothing
+// (2026-12-23 log: two of them, ATK 34 + die 6 = 60). The native ATK range never includes it; the server applies it to ATK + die
+// and rounds a half up (2026-11-11 logs: 27 -> 41 and 21 -> 32 at +50 %), so +50 % is exact and another percent stays between
+// half-up (Low) and ceiling (High).
 public readonly record struct FinalBoost(int Percent, int Count)
 {
-    internal bool Valid => Count == 0 || Percent is > 0 and <= 100 && Count <= 3;
-    internal FinalBoost Plus(int percent) => percent <= 0 ? this : new(Math.Max(Percent, percent), Count + 1);
+    internal bool Valid => Count == 0 || Percent is > 0 and <= 100 && Count == 1;
+    internal FinalBoost Plus(int percent) => percent <= 0 ? this : new(Math.Max(Percent, percent), 1);
     internal (long Low, long High) Apply(long attack)
     {
         if (Count <= 0 || Percent <= 0 || attack <= 0) return (attack, attack);
-        var high = attack;
-        for (var i = 0; i < Count; i++) high = (high * (100 + Percent) + 99) / 100;
-        return ((attack * (100 + Count * Percent) + 50) / 100, high);
+        var boosted = attack * (100 + Percent);
+        return ((boosted + 50) / 100, (boosted + 99) / 100);
     }
     // ATK + die whose boosted total is the server's; null unless exactly one value gives it under every candidate rule.
     internal int? Before(int total)
@@ -153,11 +158,15 @@ public static class CombatAdvisor
         var defend = EnumerateDefend(input);
         var dodge = EnumerateDodge(input);
         // Explicit user policy: an active Shushu shield always recommends dodge.
-        var recommendation = input.Modifiers.ShushuShield ? RecommendedAction.Dodge : Choose(defend, dodge);
+        var recommendation = input.Modifiers.ShushuShield ? RecommendedAction.Dodge : Choose(defend, dodge, input.Modifiers.Airbag, () =>
+        {
+            var bare = input with { Modifiers = input.Modifiers with { Airbag = false } };
+            return (EnumerateDefend(bare), EnumerateDodge(bare));
+        });
         var reason = !includeReason ? "" : recommendation == RecommendedAction.Defend ? "방어"
             : input.Modifiers.ShushuShield ? "회피: 슈슈 쉴드"
             : dodge.ExpectedDamage == 0 ? "회피: 회피 시 피해 없음"
-            : defend.KnockoutChance >= 1 ? "회피: 방어 시 확정 전투불능" : "회피: 회피 생존 확률이 더 높음";
+            : defend.KnockoutChance >= 1 ? "회피: 방어 시 확정 KO" : "회피: 회피 생존 확률이 더 높음";
 
         return new CombatAdvice(defend, dodge, recommendation, reason);
     }
@@ -173,9 +182,8 @@ public static class CombatAdvisor
         for (var die = 0; die <= 6; die++)
         {
             if (!input.Modifiers.DefenseDice.Contains(die)) continue;
-            var damage = HitDamage(Math.Max(1L, (long)input.FinalAttack - input.BaseDefense - bonus - die), input.Modifiers, input.Hp);
-            // All advisors compare HP actually lost, never overkill damage.
-            totalDamage += Math.Min(input.Hp, damage);
+            var damage = Lost(HitDamage(Math.Max(1L, (long)input.FinalAttack - input.BaseDefense - bonus - die), input.Modifiers, input.Hp), input);
+            totalDamage += damage;
             knockouts += damage >= input.Hp ? 1 : 0;
             noDamage += damage == 0 ? 1 : 0;
             outcomes++;
@@ -192,9 +200,9 @@ public static class CombatAdvisor
         var successes = DodgeSuccesses(input);
         var count = input.Modifiers.DodgeDice.Count;
         var failures = count - successes;
-        var damage = HitDamage(input.FinalAttack, input.Modifiers, input.Hp);
+        var damage = Lost(HitDamage(input.FinalAttack, input.Modifiers, input.Hp), input);
         return new ChoiceStats(
-            (double)failures * Math.Min(input.Hp, damage) / count,
+            (double)failures * damage / count,
             damage >= input.Hp ? (double)failures / count : 0,
             damage == 0 ? 1 : (double)successes / count);
     }
@@ -203,18 +211,25 @@ public static class CombatAdvisor
     {
         var successes = 0;
         for (var die = 0; die <= 6; die++)
-            if (input.Modifiers.DodgeDice.Contains(die))
-            {
-                var value = die == 0 ? 0 : Math.Min(die + input.Modifiers.DodgeBonus, 6);
-                successes += value > input.AttackerDie || value == 6 && input.AttackerDie == 6 ? 1 : 0;
-            }
+            if (input.Modifiers.DodgeDice.Contains(die) && Evades(die, input.Modifiers.DodgeBonus, input.AttackerDie)) successes++;
         return successes;
+    }
+
+    // Whether an evade die escapes that attack die, the defender's evade cards counted in.
+    internal static bool Evades(int die, int bonus, int attackerDie)
+    {
+        var value = die == 0 ? 0 : Math.Min(die + bonus, 6);
+        return value > attackerDie || value == 6 && attackerDie == 6;
     }
 
     // HP a failed dodge loses, which the dodge badge shows instead of the mean (user-decided 2026-11-15);
     // 0 when every allowed dodge face escapes.
     internal static double FailedDodgeDamage(CombatInput input) => DodgeSuccesses(input) == input.Modifiers.DodgeDice.Count ? 0
-        : Math.Min(input.Hp, HitDamage(input.FinalAttack, input.Modifiers, input.Hp));
+        : Lost(HitDamage(input.FinalAttack, input.Modifiers, input.Hp), input);
+
+    // All advisors compare HP actually lost: never overkill damage, and none from a hit the target's Airbag takes.
+    private static long Lost(long damage, CombatInput input) =>
+        input.Modifiers.Airbag && damage > input.Hp ? 0 : Math.Min(input.Hp, damage);
 
     // Successful dodges never enter this resolver. Zero-damage events are not hits.
     // ponytail: single-hit model. Additive modifiers precede the cap; verify mixed
@@ -232,25 +247,21 @@ public static class CombatAdvisor
     // and the defender's reply that card and encounter advice model: dodge when a dodge is knocked out less often than
     // defending, or when a dodge takes nothing (a fixed dodge face) while defending can lose HP. Ties defend.
     private const double SameChance = 1e-9;
-    private static RecommendedAction Choose(ChoiceStats defend, ChoiceStats dodge) =>
-        dodge.KnockoutChance < defend.KnockoutChance - SameChance || dodge.ExpectedDamage == 0 && defend.ExpectedDamage > 0
-            ? RecommendedAction.Dodge : RecommendedAction.Defend;
-
-    // Callers select the endpoint favorable to the local side, not an average of
-    // unknown scenarios. Tiny nonzero odds must not become guaranteed 0/100%.
-    internal static string Probability(double chance)
+    // A ready Airbag lowers KO chances. Where it leaves them equal, the rule answers as without the chip (bare), so that its energy is
+    // not spent to spare a few HP.
+    internal static RecommendedAction Choose(ChoiceStats defend, ChoiceStats dodge, bool airbag, Func<(ChoiceStats Defend, ChoiceStats Dodge)> bare)
     {
-        const double epsilon = 1e-9;
-        var percent = chance * 100;
-        if (percent > epsilon && percent < 0.01) return "<0.01";
-        if (percent < 100 - epsilon && percent > 99.99) return ">99.99";
-        return Math.Round(percent, 2).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        if (airbag && Math.Abs(dodge.KnockoutChance - defend.KnockoutChance) <= SameChance) (defend, dodge) = bare();
+        return dodge.KnockoutChance < defend.KnockoutChance - SameChance || dodge.ExpectedDamage == 0 && defend.ExpectedDamage > 0
+            ? RecommendedAction.Dodge : RecommendedAction.Defend;
     }
 
-    // Table cells: whole percents, where a chance that is neither stays off 0 % and 100 %.
-    internal static string WholePercent(double chance) => chance <= 1e-9 ? "0%" : chance >= 1 - 1e-9 ? "100%"
-        : chance < 0.005 ? "<1%" : chance >= 0.995 ? ">99%"
-        : Math.Round(chance * 100, MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture) + "%";
+    // Every KO chance on show: whole percents, where a chance that is neither stays off 0 % and 100 %.
+    internal static string WholePercent(double chance) => ShownPercent(chance) switch { 0.5 => "<1%", 99.5 => ">99%",
+        var whole => whole.ToString(System.Globalization.CultureInfo.InvariantCulture) + "%" };
+    // The figure WholePercent shows, as a number: chances that look the same are equal here (0.5 stands for <1%, 99.5 for >99%).
+    internal static double ShownPercent(double chance) => chance <= 1e-9 ? 0 : chance >= 1 - 1e-9 ? 100
+        : chance < 0.005 ? 0.5 : chance >= 0.995 ? 99.5 : Math.Round(chance * 100, MidpointRounding.AwayFromZero);
 
     private static void Validate(CombatInput input)
     {
@@ -262,5 +273,27 @@ public static class CombatAdvisor
             throw new ArgumentOutOfRangeException(nameof(input), "공격 주사위는 1~6이어야 합니다.");
         if (input.DefenseBonusMin > input.DefenseBonusMax || (long)input.DefenseBonusMax - input.DefenseBonusMin > 100)
             throw new ArgumentOutOfRangeException(nameof(input), "방어 보정 범위가 올바르지 않습니다.");
+    }
+}
+
+// Tells a counterattack from the attack it answers. BattleShowDirector.COUNTERATTACK is written when a defender chose, true when the
+// server announces a counterattack, and PK_SHow keeps the window open for it then. So in the counterattack itself, a battle of its own with
+// the two sides swapped, it is still true until that defender has chosen; from there on the answer is kept until another battle starts.
+internal sealed class CounterattackTrack
+{
+    private (long Attacker, long Defender)? _announced, _counter;
+    private bool _ended;
+
+    // ended: whether the server has decided the shown battle; null while no battle data is there.
+    internal bool Step((long Attacker, long Defender) pair, bool flag, bool? ended)
+    {
+        if (ended is { } now) { if (_ended && !now) _counter = null; _ended = now; }
+        if (pair == _counter) return true;
+        // The flag stands from the announcement to the counterattack without a break: what was announced before it fell is over, or the same
+        // two meeting again the other way round would pass for one.
+        if (!flag) { _announced = null; return false; }
+        if (_announced is { } announced && pair == (announced.Defender, announced.Attacker)) { _counter = pair; return true; }
+        _announced = pair;
+        return false;
     }
 }

@@ -102,7 +102,7 @@ internal static class FightPip
         ReturnFocus(force: true);
         if (_leaving != null) { try { _leaving.Dispose(); } catch { } _leaving = null; }
         RestoreBubbles();
-        RestoreLandTip();
+        LowerOpened();
         FightPipTutorial.Clear();
     }
 
@@ -376,7 +376,7 @@ internal static class FightPip
         _session = null;
         var failed = session.Restore(platform);
         RestoreBubbles();
-        RestoreLandTip();
+        LowerOpened();
         // The free view this session entered ends with it, so the camera follows the game again.
         if (session.HeldField && FieldFreeCamera.Holding)
             try { FieldZoomUi.Clear(); }
@@ -413,8 +413,8 @@ internal static class FightPip
     {
         // Display coordinates start at the rendered top-left (NativeUi.Contains reads them the same way).
         var display = item.Get("displayObject")!;
-        var from = display.Call("LocalToGlobal", Vector2.zero)!.Value<Vector2>();
-        var to = display.Call("LocalToGlobal", new Vector2(item.Get<float>("width"), item.Get<float>("height")))!.Value<Vector2>();
+        var from = display.Result<Vector2, Vector2>("LocalToGlobal", Vector2.zero);
+        var to = display.Result<Vector2, Vector2>("LocalToGlobal", new Vector2(item.Get<float>("width"), item.Get<float>("height")));
         return (Math.Min(from.x, to.x), Math.Min(from.y, to.y), Math.Abs(to.x - from.x), Math.Abs(to.y - from.y));
     }
 
@@ -457,31 +457,154 @@ internal static class FightPip
         foreach (var pointer in Faded.Keys.ToList()) Unfade(pointer);
     }
 
-    // The land tip the field shows over a hovered land (BattleLandTipWindow) sat under the PIP (user-reported 2026-11-17): a
-    // window's sortingOrder is its layer, set once in BaseWindow.OnInit, and FightWindow's is higher. While the small window
-    // shows, the tip is put just above it (the frame's holder has the window's order), and back to its own order afterwards.
-    private static RuntimeObject? _landTip;
-    private static int _landTipOrder;
-
-    private static void RaiseLandTip(RuntimeObject root, RuntimeObject window)
+    // What the player opens on the field goes over the small PIP (user-reported: the land tip 2026-11-17, the clue paper
+    // 2026-12-24). Everything whose layer is under FightWindow's is put one above it (the frame's holder has the window's
+    // order) while it shows, and back afterwards: the land tip, the chip window and the game's popups by their sortingOrder.
+    // The clue paper and the mission list are parts of BattleInfoPanel, which also holds the name plates and player bars, so
+    // the part they hang on leaves the panel for the root (Home) and returns once the paper is closed or the panel is gone.
+    private sealed class Lift
     {
-        var tip = GameUi.Find(root, "BattleLandTipWindow", maxDepth: 1);
-        if (tip == null || !GameUi.Visible(tip)) return;
-        if (_landTip?.Pointer != tip.Pointer) { RestoreLandTip(); _landTip = tip; _landTipOrder = tip.Get<int>("sortingOrder"); }
+        internal RuntimeObject Item = null!;
+        internal RuntimeObject? Home, Paper;
+        internal int Order, Index;
+        internal float X, Y;
+        internal bool Wanted;
+    }
+    private static readonly List<Lift> Lifted = new();
+    private static bool _overBroken;
+
+    private static void RaiseOpened(RuntimeObject root, RuntimeObject window, RuntimeObject hit, RuntimeObject? info)
+    {
+        foreach (var lift in Lifted) lift.Wanted = false;
         var above = window.Get<int>("sortingOrder") + 1;
-        if (_landTipOrder < above && tip.Get<int>("sortingOrder") != above) tip.Set("sortingOrder", above);
+        Raise(GameUi.Find(root, "BattleLandTipWindow", maxDepth: 1), above);
+        // A game change in the rest gives up only that, never the PIP or the land tip.
+        if (!_overBroken)
+            try { RaisePlayers(root, hit, info, above); }
+            catch (Exception ex) { _overBroken = true; Plugin.Diagnostics.Error("FightPip.over", ex); }
+        for (var i = Lifted.Count - 1; i >= 0; i--) if (_overBroken && Lifted[i].Home != null || !Lifted[i].Wanted) Lower(i);
     }
 
-    private static void RestoreLandTip()
+    private static void RaisePlayers(RuntimeObject root, RuntimeObject hit, RuntimeObject? info, int above)
     {
-        var tip = _landTip;
-        _landTip = null;
+        var chips = RuntimeObject.StaticField(_managerClass, "_inst")?.Field("_cachedBattleRelicInfoWindow");
+        if (Raise(chips, above) is { Paper: null } opened) opened.Paper = chips!.Get("contentPane")?.Call("GetChild", "n0");
+        var popups = root.Field("_popupStack");
+        for (int i = 0, count = popups?.Get<int>("Count") ?? 0; i < count; i++) Raise(popups!.Call("get_Item", i), above);
+        var panel = info?.Get("ui");
+        if (panel != null)
+        {
+            var buttons = panel.Field("com_btns");
+            Unfold(root, panel, buttons, buttons?.Field("_clueEntry"), above, hit);
+            Unfold(root, panel, panel.Field("com_GameModeComponent"), info!.Field("com_PVEProgress"), above, hit);
+        }
+    }
+
+    private static Lift? Find(RuntimeObject item)
+    {
+        foreach (var lift in Lifted) if (lift.Item.Pointer == item.Pointer) return lift;
+        return null;
+    }
+
+    private static Lift? Raise(RuntimeObject? item, int above)
+    {
+        if (item == null || !GameUi.Visible(item)) return null;
+        var lift = Find(item);
+        if (lift == null)
+        {
+            var order = item.Get<int>("sortingOrder");
+            if (order >= above) return null;
+            Lifted.Add(lift = new() { Item = item, Order = order });
+        }
+        lift.Wanted = true;
+        if (item.Get<int>("sortingOrder") != above) item.Set("sortingOrder", above);
+        return lift;
+    }
+
+    // `part` holds `entry`, whose paper shows while its showTaskInfo is on. It leaves the panel only for a paper that meets
+    // the PIP, and stays out until the paper is closed: the panel's own state is followed, as the part would in it.
+    private static void Unfold(RuntimeObject root, RuntimeObject panel, RuntimeObject? part, RuntimeObject? entry, int above, RuntimeObject hit)
+    {
+        if (part == null || entry == null || entry.Field("showTaskInfo")!.Get<int>("selectedIndex") == 0
+            || !GameUi.Visible(panel) || !panel.Get<bool>("touchable")) return;
+        var lift = Find(part);
+        if (lift == null)
+        {
+            var list = entry.Field("list_Task")!;
+            var paper = list.Get("group") ?? list;
+            if (!GameUi.Visible(part) || !FightPipLayout.Overlaps(PaperRect(paper), GlobalRect(hit))) return;
+            Lifted.Add(lift = new()
+            {
+                Item = part, Home = panel, Paper = paper, Order = part.Get<int>("sortingOrder"),
+                Index = panel.Call("GetChildIndex", part)!.Value<int>(), X = panel.Get<float>("x"), Y = panel.Get<float>("y")
+            });
+            Move(part, root, above, -1, lift.X, lift.Y);
+            Plugin.Diagnostics.State("fightPip.over", part.TypeName + " up");
+        }
+        lift.Wanted = true;
+    }
+
+    // Leaving the stage stops a component's transitions (Transition.OnOwnerRemovedFromStage) unless their option 2 is set,
+    // and the clue paper is sliding in as it moves, so the option stands for the move.
+    private static void Move(RuntimeObject part, RuntimeObject to, int order, int index, float x, float y)
+    {
+        var clue = part.TypeName == "UIBattleInfo_Com_Btns" ? part.Field("_clueEntry") : null;
+        var slides = new[] { clue?.Field("Cut_in"), clue?.Field("Cut_out") };
+        var options = slides.Select(slide => slide?.Field<int>("_options") ?? 0).ToArray();
+        for (var i = 0; i < slides.Length; i++) slides[i]?.SetField("_options", options[i] | 2);
         try
         {
-            if (tip == null || tip.Get<bool>("isDisposed")) return;
-            if (tip.Get<int>("sortingOrder") != _landTipOrder) tip.Set("sortingOrder", _landTipOrder);
+            part.Call("RemoveFromParent");
+            part.Set("sortingOrder", order);
+            part.Call("SetXY", part.Get<float>("x") + x, part.Get<float>("y") + y);
+            if (index < 0) to.Call("AddChild", part);
+            else to.Call("AddChildAt", part, Math.Min(index, to.Get<int>("numChildren")));
         }
-        catch { /* A disposed window has nothing to restore. */ }
+        finally { for (var i = 0; i < slides.Length; i++) slides[i]?.SetField("_options", options[i]); }
+    }
+
+    private static void Lower(int at)
+    {
+        var lift = Lifted[at];
+        Lifted.RemoveAt(at);
+        try
+        {
+            if (lift.Item.Get<bool>("isDisposed")) return;
+            if (lift.Home == null)
+            {
+                if (lift.Item.Get<int>("sortingOrder") != lift.Order) lift.Item.Set("sortingOrder", lift.Order);
+                return;
+            }
+            // The panel disposes only the children it holds, so a part that is out when it goes would stay on the screen.
+            var gone = lift.Home.Get<bool>("isDisposed");
+            if (gone) lift.Item.Call("Dispose");
+            else Move(lift.Item, lift.Home, lift.Order, lift.Index, -lift.X, -lift.Y);
+            Plugin.Diagnostics.State("fightPip.over", lift.Item.TypeName + (gone ? " gone with the panel" : " back"));
+        }
+        catch (Exception ex) { Plugin.Diagnostics.Error("FightPip.over", ex); }
+    }
+
+    private static void LowerOpened()
+    {
+        for (var i = Lifted.Count - 1; i >= 0; i--) Lower(i);
+    }
+
+    // A paper's pictures take no touch, so a press on it would fall through to the PIP and open full screen.
+    private static bool OnPaper(Vector2 pointer)
+    {
+        foreach (var lift in Lifted)
+            if (lift.Paper != null && FightPipLayout.Overlaps(PaperRect(lift.Paper), (pointer.x, pointer.y, 0f, 0f))) return true;
+        return false;
+    }
+
+    // A group has no display object of its own, so its place is read through its parent.
+    private static (float X, float Y, float W, float H) PaperRect(RuntimeObject paper)
+    {
+        var display = paper.Get("parent")!.Get("displayObject")!;
+        float x = paper.Get<float>("x"), y = paper.Get<float>("y");
+        var from = display.Result<Vector2, Vector2>("LocalToGlobal", UnityMath.V2(x, y));
+        var to = display.Result<Vector2, Vector2>("LocalToGlobal", UnityMath.V2(x + paper.Get<float>("width"), y + paper.Get<float>("height")));
+        return (from.x, from.y, to.x - from.x, to.y - from.y);
     }
 
     // Pooled list items come back for later messages, so every faded one is put back, shown or not.
@@ -522,7 +645,7 @@ internal static class FightPip
         private readonly RuntimeObject _root;
         private readonly float _x, _y, _scaleX, _scaleY, _alpha;
         private float _started;
-        private readonly RuntimeObject? _hand, _handPanel;
+        private readonly RuntimeObject? _hand, _handPanel, _info;
         private bool _dealt;
         // BattleInfoPanel.ui, its player bars, HandCardPanel.ui; the scale the game last set on each and the one this set.
         private readonly RuntimeObject?[] _panels;
@@ -560,7 +683,8 @@ internal static class FightPip
             // Chosen earlier in this match: the game's own full screen from the start, as if popped and turned on long ago.
             if (full) { Expanded = true; Grow = 1f; _started = now - FightPipLayout.FadeSeconds; }
             var battle = context.Logic.Get("battle");
-            var hud = battle?.Field("battleInfo")?.Get("ui");
+            _info = battle?.Field("battleInfo");
+            var hud = _info?.Get("ui");
             _handPanel = battle?.Field("handCard");
             _hand = _handPanel?.Get("ui");
             _panels = new[] { hud, hud?.Field("com_BattlePlayer"), _hand };
@@ -570,7 +694,7 @@ internal static class FightPip
             _skill = Clickable.Of(_hand?.Field("com_Skill")?.Field("btn_Skill"));
             _move = Clickable.Of(_hand?.Field("btn_Move"));
             _fight = Clickable.Of(window);
-            _names = Name(window.Get("attackerData")) + " → " + Name(window.Get("defenderData"));
+            _names = Name(window.Field("_AttackerData")) + " → " + Name(window.Field("_DefenderData"));
             // The dark screen the picture shows on before the platform opens; the texture goes above it.
             float width = root.Get<float>("width"), height = root.Get<float>("height");
             _screen = SmoothShape.Create(window, 0f, 0f, width, height, Dark, 0f, 0f, 0f, 0f);
@@ -633,8 +757,9 @@ internal static class FightPip
                 Hud(Grow < 1f, context.Scene?.Field("MarkManager")?.Get<bool>("IsActive") == true, Role == 0 && NoOwnAction(context.Logic));
             }
             else { _cards?.Hold(null, closed: true); _skill?.Hold(null); _move?.Hold(null); }
-            if (Grow < 1f && !Closing) { FadeBubbles(root, Frame.Hit); RaiseLandTip(root, Window); }
-            else { RestoreBubbles(); RestoreLandTip(); }
+            if (Grow < 1f && !Closing) FadeBubbles(root, Frame.Hit); else RestoreBubbles();
+            // Growing to full screen, the fight covers them as it covers the field.
+            if (Grow < 1f && !Closing && !Expanded) RaiseOpened(root, Window, Frame.Hit, _info); else LowerOpened();
             HoldsEsc = Expanded && !Closing;
             if (HoldsEsc) HoldFocus(context);
         }
@@ -652,16 +777,18 @@ internal static class FightPip
                 Plugin.Diagnostics.State("fightPip.esc", "left to " + (held ? "a held press" : ModUi.IsOpen ? "mod settings" : GameUi.FocusWindow()?.TypeName ?? "none"));
             }
             // In root units, as the place is: the stage's touch position is in screen pixels.
-            var point = _root.Get("displayObject")!.Call("GlobalToLocal", NativeUi.Pointer())!.Value<Vector2>();
+            var point = _root.Get("displayObject")!.Result<Vector2, Vector2>("GlobalToLocal", NativeUi.Pointer());
             // What the pointer hits, so a window over the PIP (a player's info, the settings) keeps its own clicks.
             var path = GameUi.PointerPath(refresh: true);
             var small = !Expanded && Grow <= 0f && !mapTool;
             var over = small && Over(path, Frame.Hit);
             var cornerAt = small ? Frame.CornerIn(path) : -1;
+            var paper = (over || cornerAt >= 0) && _mode == 0 && OnPaper(NativeUi.Pointer());
+            if (paper) { over = false; cornerAt = -1; }
             var corner = Expanded && Grow >= 1f && Over(path, _corner);
             Knob = _mode == 3 ? _dragCorner : _mode == 0 ? cornerAt : -1;
             Hover = small && (over || cornerAt >= 0) || _mode is 2 or 3;
-            if (UnityEngine.Input.GetMouseButtonDown(0) && !ModUi.IsOpen && !Expanded && Grow <= 0f && !over && cornerAt < 0) Blocked(path, mapTool);
+            if (UnityEngine.Input.GetMouseButtonDown(0) && !ModUi.IsOpen && !Expanded && Grow <= 0f && !over && cornerAt < 0 && !paper) Blocked(path, mapTool);
             if (UnityEngine.Input.GetMouseButtonDown(0) && !ModUi.IsOpen && (over || cornerAt >= 0 || corner))
             {
                 _mode = cornerAt >= 0 ? 3 : over ? 1 : 4;
@@ -705,7 +832,7 @@ internal static class FightPip
         }
 
         private static bool Over(IReadOnlyList<RuntimeObject> path, RuntimeObject? part) =>
-            part != null && path.Any(item => item.Pointer == part.Pointer);
+            part != null && GameUi.OnPath(path, part);
 
         // Esc is the fight's own only while the fight window holds the keys: not under another window, the mod's settings,
         // the update notice or a card popup, each of which closes on it.
@@ -1003,7 +1130,7 @@ internal static class FightPip
         private static bool NoOwnAction(RuntimeObject logic)
         {
             if (logic.Get("action")?.Field<long>("CardSN") == 0) return true;
-            var self = logic.Get("account")?.Call("GetPlayerID")?.Value<long>();
+            var self = logic.Get("account")?.Result<long>("GetPlayerID");
             var turn = logic.Get("battle")?.Get<long>("curPlayerId");
             return self is > 0 && turn is long current && current != self;
         }
@@ -1214,7 +1341,7 @@ internal static class FightPip
         internal int CornerIn(IReadOnlyList<RuntimeObject> path)
         {
             for (var i = 0; i < 4; i++)
-                if (path.Any(item => item.Pointer == _corners[i].Pointer)) return i;
+                if (GameUi.OnPath(path, _corners[i])) return i;
             return -1;
         }
 
@@ -1270,7 +1397,7 @@ internal static class FightPip
             return holder;
         }
 
-        // A capsule at height h: white with a black ring, dark text and a soft shadow (NoteUi's look without its grey stripes,
+        // A capsule at height h: white with a black ring, dark text and a soft shadow (NoteUi's look in white,
         // user-requested 2026-11-17), its contents drawn by `content`, which gets the left edge to start at and returns where
         // its contents end.
         // `dark`: black with a faint white rim inside its ring, for white contents.

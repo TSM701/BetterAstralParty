@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace BetterAstralParty;
 
@@ -31,14 +30,44 @@ internal static class AirbagPlan
     internal readonly record struct Frame(float Flash, float Dark, float White, float Rim, Bag Bag);
 
     // The airbag: Way from the body (0) to its place over the damage number (1), Lift its arc on the way, Size 1 at that place,
-    // Squash how much the hit shortens it along the way it faces.
-    internal readonly record struct Bag(float Way, float Lift, float Size, float Squash, float Alpha);
+    // Squash how much the hit shortens it along the way it faces, Rise how much of its way from where it stood is left.
+    internal readonly record struct Bag(float Way, float Lift, float Size, float Squash, float Alpha, float Rise);
     private const float Open = 2.1f;
     // The chip's icon faces up and left by this many degrees; before the body it is turned to face the attacker.
     internal const float Tilt = 20.8f;
 
-    // Seconds after the hit.
-    internal static Frame At(float t)
+    // The standing airbag (에어백 준비 표시, 2026-12-23): Up over the floor, Wide and High its stretch about its foot, Shadow the size
+    // and ShadowAlpha the strength of the shadow under it.
+    internal readonly record struct Pose(float Alpha, float Up, float Wide, float High, float Shadow, float ShadowAlpha);
+    internal const float ShadowWidth = 146, ShadowHeight = 23, Leave = .2f;
+    private const float FadeTime = .46f, Drop = .5f, Landing = .8f, Height = 170, HopEvery = 4, HopTime = .38f, HopHeight = 46;
+
+    // Seconds since it appeared: it fills in above the floor, falls, lands pressed and wobbles, then breathes and hops now and then.
+    internal static Pose Stand(float t)
+    {
+        if (t <= 0) return default;
+        var shown = Ease(t / FadeTime);
+        float up, air, press = 0;
+        if (t < Landing)
+        {
+            air = Math.Max(0, (t - Drop) / (Landing - Drop));
+            up = Height * (1 - air * air) + (t < Drop ? 5 * (float)Math.Sin(t / Drop * 2 * Math.PI) : 0);
+        }
+        else
+        {
+            var since = (t - Landing) % HopEvery; var hop = (since - HopEvery + HopTime) / HopTime; var first = t < Landing + HopEvery;
+            up = hop > 0 ? HopHeight * 4 * hop * (1 - hop) : 0;
+            air = up / 60 + (first ? (float)Math.Exp(-40 * since) : 0);
+            press = (float)((first ? .40 : .26) * (1 - Math.Exp(-160 * since)) * Math.Exp(-4.4 * since) * Math.Cos(17 * since)
+                + .03 * Math.Sin(3.2 * since) * Ease((since - .6f) / .5f) * (1 - Ease((since - HopEvery + HopTime + .3f) / .3f)));
+        }
+        float size = .72f + .28f * shown, far = 1 / (1 + up / 70);
+        var wide = size * (1 + .62f * press) * (1 - .10f * air);
+        return new(shown, up, wide, size * (1 - press) * (1 + .12f * air), wide * far, .5f * far * shown);
+    }
+
+    // Seconds after the hit. stood: the airbag stood there, so it opens from its place and size, not from nothing.
+    internal static Frame At(float t, bool stood = false)
     {
         if (t < 0 || t >= End) return default;
         var dark = Ease((t - .1f) / .14f) * (1 - Ease((t - 1.36f) / .3f));
@@ -49,29 +78,36 @@ internal static class AirbagPlan
             Ease(t / .035f) * (1 - Ease((t - .13f) / .13f)),
             Ease((t - .08f) / .1f) * (1 - Ease((t - 1.46f) / .18f)),
             new(way, -60 * (float)Math.Sin(Math.PI * way),
-                (Open + (1 - Open) * way) * (1 - (float)(Math.Exp(-30 * t) * Math.Cos(22 * t))),
-                (float)(.36 * (1 - way) * Math.Exp(-6.5 * t) * Math.Cos(21 * t) + .12 * Math.Exp(-9 * landed) * Math.Sin(26 * landed)),
-                1 - Ease((t - 1.5f) / .18f)));
+                (Open + (1 - Open) * way) * (1 - (stood ? 1 - 1 / Open : 1) * (float)(Math.Exp(-30 * t) * Math.Cos(22 * t))),
+                (float)(.44 * (1 - way) * (stood ? 1 - Math.Exp(-60 * t) : 1) * Math.Exp(-3.3 * t) * Math.Cos(16 * t) + .12 * Math.Exp(-9 * landed) * Math.Sin(26 * landed)),
+                1 - Ease((t - 1.5f) / .18f), stood ? (float)Math.Exp(-20 * t) : 0));
     }
 
     // The middle of the drawn body in a battle sprite. Its frame's middle can be several hundred pixels off, since the frame
     // also holds the reach of an attack. The sprites are cut into tiles and the empty ones share one place in the texture, so
     // the triangles whose place nothing else uses are the body (half of the 408 hit sprites within 23 pixels, the worst 84).
-    internal static (float X, float Y) Middle((float X, float Y)[] points, (float X, float Y)[] places, ushort[] corners)
+    internal static (float X, float Y) Middle(ReadOnlySpan<System.Numerics.Vector2> points, ReadOnlySpan<System.Numerics.Vector2> places, ReadOnlySpan<ushort> corners)
     {
-        var faces = Enumerable.Range(0, corners.Length / 3).Select(i => (A: corners[3 * i], B: corners[3 * i + 1], C: corners[3 * i + 2])).ToArray();
-        (int, int) Place((ushort A, ushort B, ushort C) face) =>
-            ((int)Math.Round((places[face.A].X + places[face.B].X + places[face.C].X) * 8192), (int)Math.Round((places[face.A].Y + places[face.B].Y + places[face.C].Y) * 8192));
-        var used = new Dictionary<(int, int), int>();
-        foreach (var face in faces) used[Place(face)] = used.GetValueOrDefault(Place(face)) + 1;
+        Used.Clear();
+        for (var i = 0; i + 2 < corners.Length; i += 3) { var at = Tile(places, corners, i); Used[at] = Used.GetValueOrDefault(at) + 1; }
         double x = 0, y = 0, weight = 0;
-        foreach (var face in faces.Any(face => used[Place(face)] == 1) ? faces.Where(face => used[Place(face)] == 1) : faces)
-        {
-            var (a, b, c) = (points[face.A], points[face.B], points[face.C]);
-            var area = Math.Abs((double)(b.X - a.X) * (c.Y - a.Y) - (double)(b.Y - a.Y) * (c.X - a.X));
-            x += area * (a.X + b.X + c.X) / 3; y += area * (a.Y + b.Y + c.Y) / 3; weight += area;
-        }
+        // The second round, when no tile is used once, counts them all.
+        for (var round = 0; round < 2 && weight == 0; round++)
+            for (var i = 0; i + 2 < corners.Length; i += 3)
+            {
+                if (round == 0 && Used[Tile(places, corners, i)] != 1) continue;
+                var (a, b, c) = (points[corners[i]], points[corners[i + 1]], points[corners[i + 2]]);
+                var area = Math.Abs((double)(b.X - a.X) * (c.Y - a.Y) - (double)(b.Y - a.Y) * (c.X - a.X));
+                x += area * (a.X + b.X + c.X) / 3; y += area * (a.Y + b.Y + c.Y) / 3; weight += area;
+            }
         return weight > 0 ? ((float)(x / weight), (float)(y / weight)) : default;
+    }
+
+    private static readonly Dictionary<long, int> Used = new();
+    private static long Tile(ReadOnlySpan<System.Numerics.Vector2> places, ReadOnlySpan<ushort> corners, int face)
+    {
+        var sum = places[corners[face]] + places[corners[face + 1]] + places[corners[face + 2]];
+        return (long)(int)Math.Round(sum.X * 8192) << 32 | (uint)(int)Math.Round(sum.Y * 8192);
     }
 
     private static float Ease(float x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }

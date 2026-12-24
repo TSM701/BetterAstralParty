@@ -6,7 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="RuntimeFixture.cs" />
-    <Compile Include="../../src/CardUi.cs;../../src/CardAdvisor.cs;../../src/CombatAdvisor.cs;../../src/VisibleCombat.cs" />
+    <Compile Include="../../src/CardUi.cs;../../src/CardAdvisor.cs;../../src/CombatAdvisor.cs;../../src/VisibleCombat.cs;../../src/CardPlan.cs" />
     <Compile Include="$(ReferencePath)" Link="ReferenceCardUi.cs" />
   </ItemGroup>
 </Project>

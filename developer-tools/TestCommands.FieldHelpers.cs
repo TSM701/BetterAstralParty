@@ -37,7 +37,7 @@ internal static partial class TestCommands
     }
     private static void Pattern(string value, string pattern, string label) => Check(Regex.IsMatch(value, pattern), label);
     private static void NoPattern(string value, string pattern, string label) => Check(!Regex.IsMatch(value, pattern), label);
-    private static void RunEmbedded(DevContext context, string stage, string name, string code, string invocation, Action<string> pin, bool warnAsError = false, string? noWarn = null, string? expectedFailure = null)
+    private static void RunEmbedded(DevContext context, string stage, string name, string code, string invocation, Action<string> pin, bool warnAsError = false, string? noWarn = null, string? expectedFailure = null, string[]? libraries = null)
     {
         Check(!Regex.IsMatch(code, @"__[A-Za-z_]+__"), name + " all literal C# template placeholders bound");
         var run = Path.Combine(stage, name); Check(!Directory.Exists(run), "Fresh generated fixture: " + name); Directory.CreateDirectory(run);
@@ -55,6 +55,7 @@ internal static partial class TestCommands
         var arguments = new List<string> { "exec", Compiler(context), "/nologo", "/noconfig", "/nostdlib+", "/langversion:latest", "/nullable:enable", "/unsafe+", "/deterministic+", "/platform:x64", "/target:exe", "/main:HarnessMain", "/out:" + image };
         if (warnAsError) arguments.Add("/warnaserror+"); if (noWarn != null) arguments.Add("/nowarn:" + noWarn);
         arguments.AddRange(Directory.EnumerateFiles(references, "*.dll").OrderBy(path => path, StringComparer.Ordinal).Select(path => "/reference:" + path)); arguments.Add(source);
+        foreach (var library in libraries ?? Array.Empty<string>()) { pin(library); File.Copy(library, Path.Combine(run, Path.GetFileName(library))); arguments.Add("/reference:" + library); }
         Ensure(context.Run(Dotnet(context), arguments, env: EnvironmentFor(run), timeoutMilliseconds: 60000, logPath: Path.Combine(run, "compile.log")), name + " compile");
         var runtimeVersion = Path.GetFileName(referenceRoot);
         context.WriteJsonCreateNew(Path.Combine(run, "Fixture.runtimeconfig.json"), new { runtimeOptions = new { tfm = "net8.0", framework = new { name = "Microsoft.NETCore.App", version = runtimeVersion } } });

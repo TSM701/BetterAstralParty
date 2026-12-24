@@ -71,7 +71,7 @@ internal static partial class TestCommands
         Pattern(interaction, @"PollPileClick\(path, pointer, unit, pending > 0 \|\| usingCard \|\| FieldCameraReturnUi.ConsumedInput\)", "Native use ownership retained in grouped input");
         const string ns = "MigratedHandPointer";
         var harness = Template(context, "focus-tests/csharp-migration/hand-pointer-input.template.cs", pin).Replace("__NS__", ns, StringComparison.Ordinal)
-            .Replace("__POINTER__", MethodFragment(game, "internal static IReadOnlyList<RuntimeObject> PointerPath"), StringComparison.Ordinal)
+            .Replace("__POINTER__", MethodFragment(game, "internal static IReadOnlyList<RuntimeObject> PointerPath") + "\n" + MethodFragment(game, "internal static bool OnPath"), StringComparison.Ordinal)
             .Replace("__TARGETS__", MethodFragment(preview, "private static void UpdatePingTargets"), StringComparison.Ordinal).Replace("__UPDATE__", MethodFragment(preview, "private static void Update"), StringComparison.Ordinal)
             .Replace("__CLICK__", MethodFragment(hand, "private static void PollPileClick"), StringComparison.Ordinal).Replace("__LAYOUT__", WithoutNamespace(ReadSource(context, "src/PingDetailsLayout.cs")), StringComparison.Ordinal)
             .Replace("__HAND_LAYOUT__", WithoutNamespace(ReadSource(context, "src/HandLayout.cs")), StringComparison.Ordinal).Replace("__INTERACTION__", interaction, StringComparison.Ordinal);
@@ -125,5 +125,6 @@ internal static partial class TestCommands
             .Replace("__SOURCE__", WithoutNamespace(ReadSource(context, "src/CardResultClicks.cs")), StringComparison.Ordinal), "CardResultClicksTest.Check.Run()", pin);
         RunEmbedded(context, stage, "card-target-buttons", Template(context, "focus-tests/csharp-migration/card-target-buttons.template.cs", pin).Replace("__SOURCE__", source, StringComparison.Ordinal), "TargetButtonsTest.Check.Run()", pin);
         SkillCheck(context, stage, pin);
+        CardPlanNative(context);
     }
 }

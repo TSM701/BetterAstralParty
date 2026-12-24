@@ -27,6 +27,8 @@ internal static class DevMenuPlan
         new("frameProbe", Where.Match), new("monsterPlates", Where.Match), new("botMarker", Where.Match | Where.BotMarker), new("pipGuide", Where.Match),
         new("airbagShow", Where.Match),
         new("pipSolo", Where.Match | Where.Fight | Where.SoloPip),
+        // The rows it fills go away while the settings are open.
+        new("fakeBuffs", Where.Match | Where.Fight, Where.Settings),
         new("uiMeasure", Where.Anywhere), new("shapeGuard", Where.Anywhere), new("shapeUnload", Where.Anywhere),
         new("settingUnavailable", Where.Settings),
     };

@@ -75,7 +75,7 @@ internal static class FieldDiceUi
         var keys = cache.Get("Keys")!.Call("GetEnumerator")!;
         try
         {
-            while (keys.Call("MoveNext")!.Value<bool>())
+            while (keys.Result<bool>("MoveNext"))
             {
                 var controller = keys.Get("Current");
                 if (controller == null || Dice.ContainsKey(controller.Pointer)) continue;

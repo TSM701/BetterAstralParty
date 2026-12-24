@@ -22,7 +22,7 @@ namespace BetterAstralParty.Installation
         // 1.3.x and earlier installations are not taken over from the first public version after 2026-12-15 (user-decided
         // 2026-10-21): installation and CheckOnly stop on their receipt and send the player to that package's own Uninstall.cmd.
         internal const string LegacyRefusal = "1.3.x 이하 설치는 이어받지 않습니다. 설치할 때 쓴 패키지의 Uninstall.cmd로 먼저 제거한 다음 다시 설치하세요. 예전 패키지는 Releases 페이지에 있습니다. / "
-            + "A 1.3.x or earlier installation is not taken over. Remove it with the Uninstall.cmd of the package that installed it, then install again. Earlier packages are on the Releases page.";
+            + "A 1.3.x or earlier installation cannot be upgraded. Remove it with the Uninstall.cmd of the package that installed it, then install again. Earlier packages are on the Releases page.";
         private static void RefuseLegacy(NativeMaintenanceBundle bundle)
         {
             var bytes = bundle.ReadTarget(InstallReceipt.Path, 16384);
@@ -33,8 +33,8 @@ namespace BetterAstralParty.Installation
         private static void Failure(string phase, Exception error) { try { SetupHost.RecordInstallerFailure(phase, error); } catch { } }
         private static void Consent(Func<string, string?> input, string prompt)
         {
-            string? answer; try { answer = input(prompt); } catch (Exception error) { throw new InvalidOperationException("Interactive maintenance confirmation unavailable. / 대화형 동의를 확인할 수 없습니다.", error); }
-            if (answer != "y") throw new InvalidOperationException("Cancelled; installation and recovery records retained. / 취소했습니다. 기존 설치와 복구 기록을 보존합니다.");
+            string? answer; try { answer = input(prompt); } catch (Exception error) { throw new InvalidOperationException("대화형 동의를 확인할 수 없습니다. / Your confirmation could not be read.", error); }
+            if (answer != "y") throw new InvalidOperationException("취소했습니다. 기존 설치와 복구 기록을 보존합니다. / Cancelled. The installation and its recovery records are unchanged.");
         }
         private static void CheckCompatibility(NativeMaintenanceBundle bundle, Action<string> output, bool record = true)
         {
@@ -50,7 +50,7 @@ namespace BetterAstralParty.Installation
         // package replace a newer one of its channel (InstallPolicy rule 4).
         internal static void Run(NativeMaintenanceBundle bundle, bool updateOnly, string? steamRoot, uint account, Func<string, string?> consent, Action<string> output, bool restartSteam = false, bool checkOnly = false, Action<string>? observation = null, bool? hideConsole = null, bool allowDowngrade = false)
         {
-            if (updateOnly && (restartSteam || account != 0 || steamRoot != null)) throw new InvalidOperationException("UpdateOnly cannot register or restart Steam. / UpdateOnly는 Steam을 변경할 수 없습니다.");
+            if (updateOnly && (restartSteam || account != 0 || steamRoot != null)) throw new InvalidOperationException("UpdateOnly는 Steam을 변경할 수 없습니다. / UpdateOnly cannot change or restart Steam.");
             if (checkOnly) { Preview(bundle, updateOnly, steamRoot, account, consent, output, allowDowngrade); return; }
             NativeMaintenance.Transaction? transaction = null;
             NativeMaintenance.InstallLock? installLock = null;
@@ -77,15 +77,15 @@ namespace BetterAstralParty.Installation
                 var generation = NativeReinstallGeneration.Review(bundle.GameRoot, bundle.PackageRoot, bundle.Version, bundle.ManifestHash, installLock.Root);
                 if (generation != null) {
                     if (updateOnly) throw new InvalidOperationException("Clean reinstall requires normal installation, not UpdateOnly.");
-                    output("완전 제거 상태를 확인했습니다. 이전 업데이트 이력을 보존하고 새로 설치합니다. / Complete removal verified; archive previous history and install: " + generation.Version + " -> " + bundle.Version);
-                    Consent(consent, "새 설치를 진행할까요? / Start a new installation generation? [y/N]");
+                    output("완전 제거 상태를 확인했습니다. 이전 업데이트 이력을 보존하고 새로 설치합니다. / The mod was completely removed before; keeping its update history and starting a new installation: " + generation.Version + " -> " + bundle.Version);
+                    Consent(consent, "새 설치를 진행할까요? / Start a new installation? [y/N]");
                     NativeReinstallGeneration.Retire(generation, bundle.GameRoot, bundle.PackageRoot, bundle.Version, bundle.ManifestHash, installLock.Root, installLock.File);
                 }
                 Stage(phase, "Completed");
                 stage = "Installed version / ownership validation"; phase = "DescriptorVerification"; Stage(phase);
                 Transition(bundle, allowDowngrade);
                 var downgrade = bundle.Mode == "Downgrade";
-                if (downgrade) output("설치된 버전보다 낮은 버전으로 되돌립니다. / Putting back a version below the installed one (-AllowDowngrade).");
+                if (downgrade) output("설치된 버전보다 낮은 버전으로 되돌립니다. / Going back to a version older than the installed one (-AllowDowngrade).");
                 Stage(phase, "Completed");
                 stage = "Compatibility validation"; phase = "BootstrapGate"; Stage(phase);
                 CheckCompatibility(bundle, output); Stage(phase, "Completed");
@@ -97,7 +97,7 @@ namespace BetterAstralParty.Installation
                 if (freshLoader || repairLoader) files.AddRange(SharedLoaderPlan(bundle, shared, repairLoader));
                 var oldReceiptBytes = bundle.ReadTarget(InstallReceipt.Path, 16384);
                 var oldReceipt = oldReceiptBytes == null ? null : InstallReceipt.Parse(oldReceiptBytes);
-                if (updateOnly && (oldReceipt == null || bundle.TargetHash(UpdateTrust.PluginPath) == null)) throw new InvalidOperationException("UpdateOnly requires an existing installation. / 먼저 일반 설치를 실행하세요.");
+                if (updateOnly && (oldReceipt == null || bundle.TargetHash(UpdateTrust.PluginPath) == null)) throw new InvalidOperationException("먼저 일반 설치를 실행하세요. / UpdateOnly needs an existing installation. Run a normal installation first.");
                 var loaderBefore = LoaderBaseline(oldReceipt, loader, freshLoader, bundle.TargetHash(UpdateTrust.PluginPath) == null);
                 var prepared = SetupHost.PrepareWholeReceipt(bundle.GameRoot, bundle.PackageRoot, bundle.Version, loaderBefore.HasValue ? loaderBefore.Value ? "true" : "false" : "null", downgrade);
                 var water = SetupHost.PrepareHighWater(bundle.GameRoot, bundle.PackageRoot, bundle.Version, downgrade);
@@ -142,10 +142,10 @@ namespace BetterAstralParty.Installation
                     UpdateFaults.RemoveArchived(bundle.GameRoot, output);
                     ReinstallHistory.Move(bundle.GameRoot, output);
                 }
-                if (consoleOff) output("게임을 켤 때 뜨는 BepInEx 로그 창을 껐습니다. / The BepInEx log window shown at game start is now off.");
+                if (consoleOff) output("게임을 켤 때 뜨는 BepInEx 로그 창을 껐습니다. / The BepInEx log window no longer appears when the game starts.");
                 output(loaderState == LoaderState.Unusable
                     ? (updateOnly ? "기존 설치본 업데이트 완료. " : "적용 완료! ") + "다만 공용 로더(BepInEx)가 일부 지워졌고 남은 파일(" + foreignLoader + ")이 이 패키지와 달라 채우지 않았으므로, 이대로는 모드가 켜지지 않습니다. 게임 폴더의 winhttp.dll, .doorstop_version, dotnet 폴더와 BepInEx\\core 폴더를 지운 뒤 다시 설치하세요. / "
-                        + (updateOnly ? "Updated existing installation. " : "Installed. ") + "However, the shared loader (BepInEx) is partly deleted and its remaining file " + foreignLoader + " differs from this package, so nothing was filled in and mods will not start. Delete winhttp.dll, .doorstop_version, the dotnet folder and BepInEx\\core in the game folder, then install again."
+                        + (updateOnly ? "Updated existing installation. " : "Installed. ") + "However, the shared loader (BepInEx) is missing files, and its remaining file " + foreignLoader + " differs from this package, so the missing files were not added and mods will not start. Delete winhttp.dll, .doorstop_version, the dotnet folder and BepInEx\\core in the game folder, then install again."
                     : updateOnly ? "기존 설치본 업데이트 완료. / Updated existing installation."
                     // An existing loader switched off starts no mods from Steam; Mod.cmd passes the loader switch as launch arguments.
                     : !freshLoader && LoaderEnabled(loader) == false ? "적용 완료! 공용 로더가 꺼져 있어 Steam에서 그냥 실행하면 모드가 켜지지 않습니다. 게임 폴더의 BetterAstralParty-Mod.cmd로 실행하고 Steam의 실행 옵션 확인 창에서 허용하세요. / Installed. The shared loader is off, so a normal Steam launch starts no mods; run BetterAstralParty-Mod.cmd in the game folder and allow Steam's launch options prompt."
@@ -153,7 +153,7 @@ namespace BetterAstralParty.Installation
             } catch (Exception error) {
                 if (transaction != null) {
                     try { Stage("Rollback"); NativeMaintenance.RestoreTransaction(bundle, transaction, targets, rollback); transaction = null; Stage("Rollback", "Completed"); }
-                    catch (Exception restore) { error.Data["BapRollbackFailure"] = restore; Failure("Rollback", restore); try { output("복구가 끝나지 않았습니다. 게임을 닫고 현재 묶음·journal·백업을 보관하세요. / Recovery incomplete; retain the current package, journal and backups. reason=" + restore.GetType().Name); } catch { } }
+                    catch (Exception restore) { error.Data["BapRollbackFailure"] = restore; Failure("Rollback", restore); try { output("복구가 끝나지 않았습니다. 게임을 닫고 현재 묶음·journal·백업을 보관하세요. / Recovery did not finish. Close the game and keep this package, the journal and the backups. reason=" + restore.GetType().Name); } catch { } }
                 }
                 error.Data["BapInstallStage"] = stage; Failure(phase, error); throw;
             } finally { installLock?.Dispose(); }
@@ -280,7 +280,7 @@ namespace BetterAstralParty.Installation
                     if (repair && LoaderSettings.Contains(relative, StringComparer.OrdinalIgnoreCase)) continue;
                     // Another BepInEx version's files are never mixed with this package's.
                     throw new InvalidDataException(repair
-                        ? "공용 로더(BepInEx)가 일부 빠져 있고 남은 파일(" + relative + ")은 이 패키지와 다른 버전이라 채우지 않습니다. 게임 폴더의 winhttp.dll, .doorstop_version, dotnet 폴더와 BepInEx\\core 폴더를 지운 뒤 다시 설치하세요. / The shared loader (BepInEx) is incomplete and its remaining file " + relative + " is another version, so it is not filled in. Delete winhttp.dll, .doorstop_version, the dotnet folder and BepInEx\\core in the game folder, then install again."
+                        ? "공용 로더(BepInEx)가 일부 빠져 있고 남은 파일(" + relative + ")은 이 패키지와 다른 버전이라 채우지 않습니다. 게임 폴더의 winhttp.dll, .doorstop_version, dotnet 폴더와 BepInEx\\core 폴더를 지운 뒤 다시 설치하세요. / The shared loader (BepInEx) is incomplete and its remaining file " + relative + " is from another version, so the missing files are not added. Delete winhttp.dll, .doorstop_version, the dotnet folder and BepInEx\\core in the game folder, then install again."
                         : "Existing shared loader component differs; preserved for review: " + relative);
                 }
                 observed.Add(relative, current); if (current == null) result.Add(new FilePlan { Source = source, Relative = relative, Shared = true });
@@ -425,7 +425,7 @@ namespace BetterAstralParty.Installation
             var next = UpdateVersion.Parse(incoming); var installed = UpdateVersion.Parse(current); var floor = installed;
             if (highest != null) { var high = UpdateVersion.Parse(highest); if (high.CompareTo(floor) > 0) floor = high; }
             if (previous.Any(file => observed[file.Key] != null && observed[file.Key] != file.Value)) throw new InvalidDataException("Existing installation differs from its receipt; preserved.");
-            if (next.CompareTo(floor) < 0 && !allowDowngrade) throw new InvalidDataException("Downgrade blocked; use the latest complete bundle.");
+            if (next.CompareTo(floor) < 0 && !allowDowngrade) throw new InvalidDataException($"이 PC에 적용된 가장 높은 버전은 {floor.Tag}입니다. {floor.Tag} 이상을 설치하거나 Uninstall.cmd로 제거한 뒤 새로 설치하세요. / The highest version installed on this PC so far is {floor.Tag}. Install {floor.Tag} or newer, or uninstall with Uninstall.cmd and install again.");
             if (next.CompareTo(installed) == 0 && previous.Any(file => expected[file.Key] != file.Value)) throw new InvalidDataException("Different build at the same version; run Force-Uninstall.cmd, then install again.");
             if (next.CompareTo(installed) < 0) return "Downgrade";
             return expected.All(file => observed[file.Key] == file.Value) ? "SameBuild" : "Upgrade";

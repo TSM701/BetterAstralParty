@@ -177,7 +177,7 @@ internal static class HandLayoutUi
             }
             motions.TryGetValue(card.Pointer, out var active);
             var show = active?.Count > 0 ? card.Get<Vector2>("_ShowPosition") : entry.LastShow;
-            var foreignMotion = active?.Any(t => !LayoutMotion(entry, t, resting, show)) == true;
+            var foreignMotion = active != null && Foreign(entry, active, resting, show);
             // The container ancestry was checked once above; only inspect each remaining branch.
             var shown = Shown(card, _container) && Shown(entry.Face, card);
             var waiting = Distributing(card);
@@ -305,7 +305,7 @@ internal static class HandLayoutUi
                 CaptionLayout[group] = captionLayout;
             }
             if (!caption.Get<bool>("visible")) caption.Set("visible", true);
-            UpdatePileTarget(group, captionSlot, root, height, unit, pile.All(ready.Contains));
+            UpdatePileTarget(group, captionSlot, root, height, unit, AllReady(pile, ready));
         }
         RuntimeObject.Lap("hand.place", ref lap);
         _dropBottom = HandLayout.DropBottom(pileTop, open, unit) / height;
@@ -339,20 +339,20 @@ internal static class HandLayoutUi
     {
         HandGroup? hit = null;
         foreach (var pair in PileTargets)
-            if (pair.Value.Get<bool>("visible") && path.Any(p => p.Pointer == pair.Value.Pointer)) { hit = pair.Key; break; }
-        var overCard = path.Any(p => p.TypeName == "UIHandCard_Button_Card");
+            if (pair.Value.Get<bool>("visible") && GameUi.OnPath(path, pair.Value)) { hit = pair.Key; break; }
+        bool OverCard() => path.Any(p => p.TypeName == "UIHandCard_Button_Card"); // Asked on a press or release only.
         if (Plugin.Diagnostics.IsRecording && (Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0)))
-            Plugin.Diagnostics.Write($"hand.click phase={(Input.GetMouseButtonDown(0) ? "down" : "up")}; locked={locked}; focused={Application.isFocused}; pileHit={hit.HasValue}; overCard={overCard}; topType={path.FirstOrDefault()?.TypeName ?? "none"}");
+            Plugin.Diagnostics.Write($"hand.click phase={(Input.GetMouseButtonDown(0) ? "down" : "up")}; locked={locked}; focused={Application.isFocused}; pileHit={hit.HasValue}; overCard={OverCard()}; topType={path.FirstOrDefault()?.TypeName ?? "none"}");
         if (locked || !Application.isFocused) { _pressedPile = null; _outsidePress = false; return; }
         if (Input.GetMouseButtonDown(0))
-        { _pressedPile = hit; _outsidePress = hit == null && !overCard; _pilePressAt = pointer; }
+        { _pressedPile = hit; _outsidePress = hit == null && !OverCard(); _pilePressAt = pointer; }
         if ((pointer - _pilePressAt).sqrMagnitude > 64 * unit * unit)
         { _pressedPile = null; _outsidePress = false; }
         if (Input.GetMouseButtonUp(0))
         {
             if (_pressedPile is { } pressed && hit == pressed && (pointer - _pilePressAt).sqrMagnitude <= 64 * unit * unit)
             { _expanded = _expanded == pressed ? null : pressed; _focused = IntPtr.Zero; }
-            else if (_outsidePress && hit == null && !overCard)
+            else if (_outsidePress && hit == null && !OverCard())
             { _expanded = null; _focused = IntPtr.Zero; } // Presentation only; never cancel card use.
             _pressedPile = null; _outsidePress = false;
         }
@@ -407,7 +407,7 @@ internal static class HandLayoutUi
         return inputLocked && card.Get("onRollOut")!.Field("_bridge")!.Field<bool>("_isLocking");
     }
 
-    private static bool Tweening(RuntimeObject item) => RuntimeObject.StaticCall(_tween, "IsTweening", item)!.Value<bool>();
+    private static bool Tweening(RuntimeObject item) => RuntimeObject.StaticResult<bool>(_tween, "IsTweening", item);
     private static bool Shown(RuntimeObject item, RuntimeObject? checkedAncestor = null)
     {
         if (item.Get<bool>("isDisposed") || !item.Get<bool>("onStage")) return false;
@@ -480,6 +480,11 @@ internal static class HandLayoutUi
     {
         foreach (var e in pile) if (e.Owned && ready.Contains(e)) return true;
         return false;
+    }
+    private static bool AllReady(List<Entry> pile, HashSet<Entry> ready)
+    {
+        foreach (var e in pile) if (!ready.Contains(e)) return false;
+        return true;
     }
     private static float Aspect(Entry e)
     {
@@ -596,6 +601,13 @@ internal static class HandLayoutUi
         end.Set("vec2", target);
     }
 
+    // A loop, not a lambda: its closure was made for every card on every frame, moving or not (2026-12-22).
+    private static bool Foreign(Entry e, List<RuntimeObject> motions, Vector2 resting, Vector2 show)
+    {
+        foreach (var motion in motions) if (!LayoutMotion(e, motion, resting, show)) return true;
+        return false;
+    }
+
     private static bool LayoutMotion(Entry e, RuntimeObject motion, Vector2 resting, Vector2 show)
     {
         switch (motion.Field<int>("_propType"))
@@ -617,7 +629,7 @@ internal static class HandLayoutUi
         var array = RuntimeObject.StaticField(_tweenManager, "_activeTweens");
         if (array == null) return result;
         var count = Math.Min((int)Il2CppInterop.Runtime.IL2CPP.il2cpp_array_length(array.Pointer),
-            RuntimeObject.StaticField(_tweenManager, "_totalActiveTweens")!.Value<int>());
+            RuntimeObject.StaticField<int>(_tweenManager, "_totalActiveTweens"));
         // Element pointers straight from the native array (after its four-pointer header, as Il2CppInterop's
         // ArrayStartPointer): most active tweens belong to unrelated UI and are rejected by class before any wrapper.
         var elements = array.Pointer + 4 * IntPtr.Size;

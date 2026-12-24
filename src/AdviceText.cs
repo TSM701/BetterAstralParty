@@ -25,15 +25,6 @@ internal static class AdviceText
 
     internal static string Grey(string text) => $"<font color='#786E60'>{SecurityElement.Escape(ModText.Text(text))}</font>";
 
-    internal static string CardTitle(string title) => title.TrimEnd('*') switch
-    {
-        "효과 있음" => "이득",
-        "조건부 이득" => "조건부",
-        "효과 없음 · 보존" => "보존",
-        "더 싼 카드 우선" => "저비용 우선",
-        var other => other
-    };
-
     internal const float HoverSlide = 8f;
 
     // The figure appears once the server has decided the hit, as the dice show starts, and stays until the result step starts
@@ -43,11 +34,7 @@ internal static class AdviceText
     internal static float DamageEnd(float resultAfter) => resultAfter < 0 ? DamageLifetime : Math.Min(resultAfter + 0.5f, DamageLifetime);
     // Keep the entrance intact; fade out during the last half-second before end.
     internal static float DamageAlpha(float elapsed, float end, bool lethal = false) =>
-        elapsed < 0.5f ? (lethal ? 1f : Reveal(elapsed, 0.12f)) : 1 - Reveal(elapsed - (end - 0.5f), 0.5f);
-
-    // Anchor is inside the panel: clear the whole panel, including the entrance slide.
-    internal static float HoverAbovePanel(float anchorY, float height, float scale) =>
-        -anchorY - height * scale - HoverSlide - 12f;
+        elapsed < 0 ? 0 : elapsed < 0.5f ? (lethal ? 1f : Reveal(elapsed, 0.12f)) : 1 - Reveal(elapsed - (end - 0.5f), 0.5f);
 
     internal static float Reveal(float elapsed, float duration = 0.16f)
     {

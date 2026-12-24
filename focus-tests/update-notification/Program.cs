@@ -326,7 +326,7 @@ Case("w2 snapshot mismatch avoids target-specific ready and queued statements",(
     foreach(var status in new[]{AutomaticUpdateStatus.Ready,AutomaticUpdateStatus.Queued}) {
         Plugin.Automatic.Status=status;Plugin.Automatic.Revision++;Frame();
         var text=Body().Get<string>("text");
-        Check(text.Contains("No operation status matches this release") && !text.Contains("Waiting for the game") && !text.Contains("Press Apply Update"),"stale target assertion");
+        Check(text.Contains("This release is not the one being updated to") && !text.Contains("Waiting for the game") && !text.Contains("Press Apply Update"),"stale target assertion");
     }
     Plugin.Automatic.SnapshotMismatch=false;Frame(()=>UInput.Escape=true);
 });

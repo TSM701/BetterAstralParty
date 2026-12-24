@@ -112,11 +112,13 @@ internal static class CardKoMinimum
 
     // The information boundary by the fight panel's viewer (playerState: 0 local attacker, 1 local defender, 2 spectator).
     // Rolled card values (user-decided 2026-11-11) go only to a viewer with nothing left to choose: a spectator, or the local
-    // attacker once its cards are locked (step 4 on). A local defender keeps the public ranges until its choice.
-    internal static bool SeesRolled(int viewer, int step) => viewer == 2 || viewer == 0 && step >= 4;
-    // A played Powerful Attack (user-requested 2026-11-11): the attacker who used it and spectators. A local defender sees
-    // the used cards only in the result show, so its views keep the native ATK range.
-    internal static bool SeesBoost(int viewer) => viewer is 0 or 2;
+    // attacker once its cards are locked (step 4 on). A local defender keeps the public ranges until its choice is made; until
+    // 2026.12.7-dev.15 it kept them after it too, so a 1 stood unlit that the rolled cards already survived (user, 2026-12-23).
+    internal static bool SeesRolled(int viewer, int step, bool chosen) => viewer == 2 || viewer == 0 && step >= 4 || viewer == 1 && step == 5 && chosen;
+    // A played Powerful Attack (user-requested 2026-11-11): the attacker who used it and spectators. The game shows a local defender
+    // the used cards only in the result show, so its views keep the native ATK range as long as it chooses; after that the rolled
+    // attack comes in, which is the value without the boost, and so the boost has to come with it.
+    internal static bool SeesBoost(int viewer, bool chosen) => viewer is 0 or 2 || viewer == 1 && chosen;
 
     // Rolled card values (ServerFight.Rolled) replace a side's public range when they lie inside it; a value outside means
     // an effect the server counted differently, so that side keeps its range.

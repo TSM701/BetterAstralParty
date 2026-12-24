@@ -50,7 +50,7 @@ namespace BetterAstralParty.Installation
                 { throw new InvalidOperationException("설치 기록을 읽을 수 없습니다. 파일을 보존합니다. Force-Uninstall.cmd를 사용하세요. / The install receipt is unreadable; files are kept. Use Force-Uninstall.cmd.", error); }
             }
             if (bundle.Expected.Keys.Any(name => bundle.TargetHash(name) != null))
-                throw new InvalidOperationException("설치 기록이 없거나 이전 설치가 남아 있습니다. 파일을 보존합니다. / Missing baseline receipt or previous installation retained.");
+                throw new InvalidOperationException("설치 기록이 없거나 이전 설치가 남아 있습니다. 파일을 보존합니다. / The install receipt is missing or an earlier installation remains; files are kept.");
             return null;
         }
 
@@ -140,7 +140,7 @@ namespace BetterAstralParty.Installation
                 if (receiptBytes != null && LegacyReceipt.Is(receiptBytes) && !NativeMaintenance.HasPending(bundle)) throw new InvalidOperationException(LegacyRefusal);
                 string? shortcutSkipped = null; Exception? shortcutDiscoveryError = null;
                 if (steamRoot == null) {
-                    if (account != 0) throw new InvalidOperationException("명시한 Steam 계정을 확인할 설치 폴더가 없습니다. / Cannot verify the requested Steam account without its installation directory.");
+                    if (account != 0) throw new InvalidOperationException("명시한 Steam 계정을 확인할 설치 폴더가 없습니다. / Cannot verify the requested Steam account without the Steam installation folder.");
                     shortcutSkipped = "SteamRootAbsent";
                 } else if (account == 0) {
                     try { account = NativeSteamMaintenance.ResolveAccount(steamRoot, account); }
@@ -248,10 +248,10 @@ namespace BetterAstralParty.Installation
                     catch (ApplySafetyException) { output("Empty folder retained: " + path); }
                 }
                 output(plan.Retained || receipt == null
-                    ? "확인된 파일 제거를 마쳤습니다. 미확인·변경 파일과 기록은 남아 있습니다. / Verified files removed; unknown or modified files and evidence remain."
+                    ? "확인된 파일 제거를 마쳤습니다. 미확인·변경 파일과 기록은 남아 있습니다. / Verified files removed; unknown or modified files and their records remain."
                     : shortcutSkipped != null
-                        ? "모드 파일 제거 완료. Steam 외부 게임은 남겨 두었습니다. BetterAstralParty가 남아 있으면 Steam에서 직접 제거하세요. 공용 로더·다른 모드는 유지합니다. / Removed verified mod files; Steam shortcut cleanup skipped. Shared loader and other mods preserved."
-                        : "제거 완료. 모드 파일과 BetterAstralParty Steam 외부 게임을 정리했습니다. 공용 로더 설정과 다른 모드는 유지합니다. / Removed mod files and shortcut; shared loader settings and other mods preserved.");
+                        ? "모드 파일 제거 완료. Steam 외부 게임은 남겨 두었습니다. BetterAstralParty가 남아 있으면 Steam에서 직접 제거하세요. 공용 로더·다른 모드는 유지합니다. / Mod files removed. The non-Steam game entry was left alone; if BetterAstralParty is still in Steam, remove it there. The shared loader and other mods are kept."
+                        : "제거 완료. 모드 파일과 BetterAstralParty Steam 외부 게임을 정리했습니다. 공용 로더 설정과 다른 모드는 유지합니다. / Uninstalled. The mod files and the BetterAstralParty non-Steam game entry were removed; the shared loader settings and other mods are kept.");
                 return 0;
             }
             catch (Exception error)

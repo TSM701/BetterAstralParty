@@ -153,6 +153,7 @@ internal static partial class TestCommands
         var code = GeneralRuntimeGetters0
             .Replace("__ACCESSOR__", Derive(source, @"(?s)    private static string Accessor\(.*?\r?\n    \}", "Production accessor boundary"), StringComparison.Ordinal)
             .Replace("__GETTER__", Derive(source, @"(?s)    internal T Get<T>\(.*?\r?\n    \}", "Production typed getter boundary"), StringComparison.Ordinal)
+            .Replace("__STATIC_FIELDS__", Derive(source, @"(?s)    internal static T StaticField<T>\(.*?    private static IntPtr StaticInfo<T>\(.*?\r?\n    \}", "Production static value fields"), StringComparison.Ordinal)
             .Replace("__FIELD_GETTER__", Derive(source, @"(?s)    internal T Field<T>\(.*?\r?\n    \}", "Production typed field getter boundary"), StringComparison.Ordinal);
         RunGeneralFixture(context, stage, code, "GetterProbe.Run()", pin, allowUnsafe: true);
         PlainGetterBodies(context, source);
@@ -328,6 +329,10 @@ internal static partial class TestCommands
         var source = ReadSource(context, "src/CharacterNameUi.cs");
         Check(native.MainModule.GetType("UI.UIStringType").Fields.Single(field => field.Name == "Character").IsLiteral, "Native character string category is a named enum literal");
         Contains(source, new[] { "RuntimeObject.EnumValue(\"UI\", \"UIStringType\", \"Character\")", "\"GetLocal\", nameId, stringType", "\"GetLocal\", nickId, stringType" }, "Character name and epithet use the current native category by name");
+        // GetLocal LogErrors an id its table lacks and the game sends its error logs to the publisher SDK's queue (2026-12-21).
+        Check(native.MainModule.GetType("StaticConfigure").Methods.Any(method => method.Name == "get_STRCharacter") && native.MainModule.GetType("STRCharacterConfigure").Methods.Any(method => method.Name == "get_LocalDict"), "Native character string table");
+        Contains(source, new[] { "\"get_STRCharacter\")?.Get(\"LocalDict\");", "if (strings == null || strings.Get<int>(\"Count\") == 0) return false;",
+            "strings.Call(\"ContainsKey\", nameId)!.Value<bool>() ?", "strings.Call(\"ContainsKey\", nickId)!.Value<bool>() ?" }, "Character names look each id up before GetLocal");
         Check(!Regex.IsMatch(source, "\"GetLocal\"[^\\r\\n]*,\\s*[0-9]+\\s*\\)"), "Character localization has no ordinal fallback");
         var methods = new[] { "Replace", "ReadLabel", "WriteLabel", "RestoreAll" }.Select(name =>
             Derive(source, @"(?s)    (?:private|internal) static (?:void|string) " + name + @"\(.*?\r?\n    \}", "Production character-name method " + name));
@@ -339,21 +344,21 @@ internal static partial class TestCommands
 
     private static void ProbabilityUi(DevContext context, string stage, Action<string> pin)
     {
-        var paths = new[] { "src/CombatAdvisor.cs", "src/VisibleCombat.cs", "src/CardAdvisor.cs", "src/EncounterAdvisor.cs", "src/AdviceText.cs", "focus-tests/probability/PresentationCheck.cs" };
+        var paths = new[] { "src/CombatAdvisor.cs", "src/VisibleCombat.cs", "src/CardAdvisor.cs", "src/CardPlan.cs", "src/EncounterAdvisor.cs", "src/AdviceText.cs", "focus-tests/probability/PresentationCheck.cs" };
         var text = ReadSource(context, "src/ModText.cs");
         var start = text.IndexOf("    internal static bool Korean", StringComparison.Ordinal);
         var end = text.IndexOf("    internal static string AutomaticStatus", StringComparison.Ordinal);
-        Check(start >= 0 && end > start && text[start..end].Contains("[\"전투불능\"] = \"KO\"", StringComparison.Ordinal), "Exact production localization boundary");
+        Check(start >= 0 && end > start && text[start..end].Contains("[\"회피\"] = \"Evade\"", StringComparison.Ordinal), "Exact production localization boundary");
         var code = GeneralProbability0.Replace("__NS__", "BapProbability", StringComparison.Ordinal) + "\n" + String.Join("\n", paths.Select(path => WithoutImports(ReadSource(context, path))))
             + "\ninternal static class ModText {\n" + text[start..end] + "\n}\n}";
         RunGeneralFixture(context, Path.Combine(stage, "current"), code, "BapProbability.PresentationCheck.Run()", pin);
         var mutants = new[] {
-            ("attack-minimum", "Probability(afterKoMax)", "Probability(afterKoMin)", "attack card chooses favorable endpoint"),
-            ("defense-last-outcome", "defKoLow = Math.Min(defKoLow, result.Defend.KnockoutChance);", "defKoLow = result.Defend.KnockoutChance;", "own defense shows minimum risk"),
-            ("dodge-last-outcome", "dodgeKoLow = Math.Min(dodgeKoLow, result.Dodge.KnockoutChance);", "dodgeKoLow = result.Dodge.KnockoutChance;", "all visible dodge endpoints"),
-            ("encounter-self-maximum", "Probability(SelfKoMin)", "Probability(SelfKoMax)", "enemy maximum / own minimum encounter display"),
-            ("dodge-on-certain-ko", "dodge.KnockoutChance < defend.KnockoutChance - SameChance", "defend.KnockoutChance >= 1 && dodge.KnockoutChance < 1", "dodge only when it survives more often in every outcome"),
-            ("dodge-on-equal-risk", "dodge.KnockoutChance < defend.KnockoutChance - SameChance", "dodge.KnockoutChance <= defend.KnockoutChance", "dodge only when it survives more often in every outcome")
+            ("attack-minimum", "var enemy = Math.Max(ko[0], ko[1]);", "var enemy = Math.Min(ko[0], ko[1]);", "attack card chooses favorable endpoint"),
+            ("defense-last-outcome", "defendKo += chance * one.Defend.KnockoutChance;", "defendKo = one.Defend.KnockoutChance;", "its mean risk"),
+            ("dodge-last-outcome", "dodgeKo += chance * one.Dodge.KnockoutChance;", "dodgeKo = one.Dodge.KnockoutChance;", "dodge risk over every visible outcome"),
+            ("encounter-self-maximum", "WholePercent(SelfKoMin)", "WholePercent(SelfKoMax)", "enemy maximum / own minimum encounter display"),
+            ("dodge-on-certain-ko", "dodge.KnockoutChance < defend.KnockoutChance - SameChance", "defend.KnockoutChance >= 1 && dodge.KnockoutChance < 1", "dodge only when it survives more often"),
+            ("dodge-on-equal-risk", "dodge.KnockoutChance < defend.KnockoutChance - SameChance", "dodge.KnockoutChance <= defend.KnockoutChance", "dodge only when it survives more often")
         };
         foreach (var (name, from, to, reason) in mutants) {
             Check(code.Contains(from, StringComparison.Ordinal), "Probability mutation anchor " + name);
@@ -366,7 +371,7 @@ internal static partial class TestCommands
         var ui = ReadSource(context, "src/GameUi.cs");
         var start = ui.IndexOf("    private static void EnsureBadges(", StringComparison.Ordinal); var end = ui.IndexOf("    private static void UpdateHover()", start, StringComparison.Ordinal);
         Check(start >= 0 && end > start, "Exact production encounter UI boundary");
-        var paths = new[] { "src/CombatAdvisor.cs", "src/VisibleCombat.cs", "src/CardAdvisor.cs", "src/EncounterAdvisor.cs", "src/AdviceBadge.cs", "src/AdviceText.cs" };
+        var paths = new[] { "src/CombatAdvisor.cs", "src/VisibleCombat.cs", "src/CardAdvisor.cs", "src/CardPlan.cs", "src/EncounterAdvisor.cs", "src/AdviceBadge.cs", "src/AdviceText.cs" };
         var code = GeneralEncounter0.Replace("__NS__", "BapEncounter", StringComparison.Ordinal) + "\n" + String.Join("\n", paths.Select(path => WithoutImports(ReadSource(context, path))))
             + "\n" + ReadSource(context, "focus-tests/encounter-recommendation/Checks.cs").Replace("__ENCOUNTER_UI__", ui[start..end], StringComparison.Ordinal) + "\n}";
         RunGeneralFixture(context, Path.Combine(stage, "current"), code, "BapEncounter.EncounterRecommendationCheck.Policy(); BapEncounter.EncounterRecommendationCheck.Badges(); BapEncounter.EncounterRecommendationCheck.Hand()", pin);
@@ -377,8 +382,10 @@ internal static partial class TestCommands
             ("old-consensus", policy[policyStart..policyEnd].TrimEnd('\r'), GeneralEncounter1, "Policy", "single favorable paired recommendation"),
             ("attack-on-tie", "bestDamageGain > epsilon;", "bestDamageGain >= -epsilon;", "Policy", "single favorable paired recommendation"),
             ("two-thumbs", "advice.Attack == false, scale", "advice.Attack.HasValue, scale", "Badges", "actual encounter/badge path shows one"),
-            ("over-the-cost-limit", "cost - cards[i].Cost, played", "cost, played", "Hand", "best affordable cards against the brute force"),
-            ("best-roll", "total += set.Rolls[bonus] * chance;", "total = Math.Max(total, chance);", "Hand", "best affordable cards against the brute force")
+            ("over-the-cost-limit", "Visit(i + 1, left - card.Cost,", "Visit(i + 1, left,", "Hand", "best affordable cards against the brute force"),
+            ("by-hidden-chances", "outcome => CombatAdvisor.ShownPercent(outcome.EnemyKo) - CombatAdvisor.ShownPercent(outcome.SelfKo), outcome => outcome.Gain,", "outcome => outcome.Gain, outcome => outcome.Gain,", "Hand", "best affordable cards against the brute force"),
+            ("cards-for-damage", "plan.Kind == PlanKind.Damage ? plan.Now : plan.Then", "plan.Then", "Hand", "cards count exactly"),
+            ("best-roll", "ko[dodge] += chance * hit.KnockoutChance;", "ko[dodge] = Math.Max(ko[dodge], hit.KnockoutChance);", "Hand", "best affordable cards against the brute force")
         };
         foreach (var (name, from, to, method, reason) in mutants) {
             Check(code.Contains(from, StringComparison.Ordinal), "Encounter mutation anchor " + name);
@@ -388,21 +395,21 @@ internal static partial class TestCommands
 
     private static void KoDiceTarget(DevContext context, string stage, Action<string> pin)
     {
-        var paths = new[] { "src/CombatAdvisor.cs", "src/PublicCombatEffects.cs", "src/CombatBuffAudit.cs", "src/ShootingStar.cs", "src/VisibleCombat.cs", "src/CardAdvisor.cs", "src/CardKoMinimum.cs", "src/CardDiceLayout.cs",
+        var paths = new[] { "src/CombatAdvisor.cs", "src/AirbagPlan.cs", "src/PublicCombatEffects.cs", "src/CombatBuffAudit.cs", "src/ShootingStar.cs", "src/VisibleCombat.cs", "src/CardAdvisor.cs", "src/CardPlan.cs", "src/CardKoMinimum.cs", "src/CardDiceLayout.cs",
             "src/EncounterAdvisor.cs", "src/AdviceText.cs", "self-test/CombatEffectsCheck.cs", "self-test/CombatSimulationCheck.cs", "self-test/CombatLogReplayCheck.cs" };
         var publicSource = ReadSource(context, "self-test/PublicCombatEffectsCheck.cs");
         var fixture = Regex.Match(publicSource, @"(?s)namespace BetterAstralParty\s*\{\s*(internal sealed class RuntimeObject.*?)\r?\n\}\r?\n\r?\ninternal static class PublicCombatEffectsCheck").Groups[1].Value;
         var at = publicSource.IndexOf("internal static class PublicCombatEffectsCheck", StringComparison.Ordinal);
-        var schema = Derive(ReadSource(context, "self-test/Program.cs"), @"(?s)var shadow = CardAdvisor\.FromConfig.*?(?=var protectionOnly =)", "Exact card-schema assertion boundary");
+        var schema = Derive(ReadSource(context, "self-test/Program.cs"), @"(?s)var shadow = CardAdvisor\.FromConfig.*?(?=if \(typeof\(VisibleAdvice\))", "Exact card-schema assertion boundary");
         Check(fixture.Length != 0 && at >= 0 && schema.Contains("10009", StringComparison.Ordinal) && schema.Contains("10010", StringComparison.Ordinal), "Focused combat native substitutes");
         var code = GeneralKoMinimum0.Replace("__NS__", "BapKoMinimum", StringComparison.Ordinal) + "\n" + String.Join("\n", paths.Select(path => WithoutImports(ReadSource(context, path))))
             + "\n" + fixture + "\n" + publicSource[at..] + "\n" + GeneralKoMinimum1.Replace("__SCHEMA__", schema, StringComparison.Ordinal);
         RunGeneralFixture(context, Path.Combine(stage, "current"), code, "BapKoMinimum.FocusedCombat.Run()", pin);
         var grant = "id == 10009 && effectType == 1 && parameters[2] == 10010";
         var mutants = new[] {
-            ("vacuous-endpoint", "if (row == 1 && pair.Value.DefenseDie == (survival ? defenseDice.Min : defenseDice.Max)) return (0, \"\", \"—\");", "/* removed vacuous endpoint */", "Thresholds", "vacuous defender bound"),
+            ("unable-faces", "if (dice.Contains(face) && ((row == 0) != survival", "if (((row == 0) != survival", "Thresholds", "a vacuous defender bound lights every face the dice can show"),
             ("missing-final-damage", "if (damage is { } bounds)", "if (pair == null) return \"계산 정보 부족\"; if (damage is { } bounds)", "Thresholds", "final arithmetic known without pre-roll support"),
-            ("missing-final-defense", "if (unconditional) return (0, \"\", \"—\");", "if (pair == null) return (0, \"\", \"?\"); if (unconditional) return (0, \"\", \"—\");", "Thresholds", "known final condition-free defense"),
+            ("lost-attack-die", "if (row == 0 && fixedDie is >= 1 and <= 6) return 1 << fixedDie;", "/* the rolled die is searched again */", "Thresholds", "vacuous defense does not erase revealed attack"),
             ("unknown-grants", grant, "effectType == 1 && parameters[2] == 10010", "Schema", "later-card semantic mapping not generalized"),
             ("final-atk-as-additive", "FinalPercent = finalBoost ? parameters[2] : 0", "FinalPercent = 0", "Schema", "final-ATK percent")
         };

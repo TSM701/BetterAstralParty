@@ -12,7 +12,7 @@ This unshipped development build has no operational signing trust, authenticatio
 
 ## Cancellation / 취소
 
-Automatic download and apply after exit are independent settings, new configurations ON by default, with saved OFF values preserved. Cancel or disabling a queued apply synchronously sets a cancel-only event. The UI displays “Recording Cancellation” until its disk record completes; a failed record displays “Cancellation Record Failed” and blocks retry. Channel changes cannot bypass an unconfirmed cancellation. The helper opens the event before acknowledging readiness and keeps its own handle, so cancellation does not depend on the game staying alive long enough to flush the marker. An absent/pre-existing event does not authorize an apply. No process is force-closed.
+Automatic download and apply after exit are independent settings, new configurations ON by default, with saved OFF values preserved. Cancel or disabling a queued apply synchronously sets a cancel-only event. The UI displays “Cancelling” until its disk record completes; a failed record displays “Cancellation Not Confirmed” and blocks retry. Channel changes cannot bypass an unconfirmed cancellation. The helper opens the event before acknowledging readiness and keeps its own handle, so cancellation does not depend on the game staying alive long enough to flush the marker. An absent/pre-existing event does not authorize an apply. No process is force-closed.
 
 자동 다운로드와 종료 후 적용은 별도 설정이며 새 설정의 기본값은 ON이며 저장된 OFF는 유지합니다. 취소 또는 큐에 등록된 적용을 끄면 즉시 취소 신호를 전달합니다. UI는 디스크 기록을 확인할 때까지 “취소 기록 중”을 표시하고, 기록 실패 시 “취소 기록 실패”로 재시도를 차단합니다. 채널 변경으로 이 대기를 우회하지 않습니다. helper가 신호를 연 뒤 준비 완료를 알리고 자체 handle을 유지하므로, 게임이 기록 전에 종료되어도 취소를 관찰할 수 있습니다. 신호가 없거나 이미 다른 객체가 존재하면 적용 권한으로 간주하지 않습니다. 프로세스를 강제 종료하지 않습니다.
 

@@ -22,6 +22,7 @@ internal static class FinalDamageUi
     private static int _hp, _step, _prediction = -1;
     private static HitModifiers _modifiers;
     private static bool _captured, _animated, _failed, _resultLogged;
+    internal static bool On => Plugin.FinalDamage.Value && !_failed;
 
     // decided: the server's fight data once both sides have chosen (ServerFight), else null.
     internal static void Update(RuntimeObject fight, RuntimeObject parent, RuntimeObject attack,
@@ -30,12 +31,16 @@ internal static class FinalDamageUi
         if (_failed) return;
         try
         {
-            var defender = fight.Get("defenderData");
+            var defender = fight.Field("_DefenderData");
             if (defender == null) { ResetCapture(); return; }
             if (_parent?.Pointer != parent.Pointer || _defender != defender.Pointer || step < _step)
+            {
+                if (_showing && _resultAt < 0) _resultAt = Time.unscaledTime; // The next exchange: the last figure leaves its place.
                 ResetCapture();
+            }
             _parent = parent; _defender = defender.Pointer; _step = step;
             if (step == 6 && _showing && _resultAt < 0) _resultAt = Time.unscaledTime;
+            if (_resultAt >= 0) _shownAt = Math.Min(_shownAt, _resultAt); // It was still waiting for the KO view's faces.
             if (step == 6 && !_resultLogged && _prediction >= 0
                 && GameUi.Visible(defense.Field("txt_Life")) && hp is >= 0 and <= 10000)
             {
@@ -45,7 +50,7 @@ internal static class FinalDamageUi
                 // PlayDefenderDead displays max(1, HP) for monster attackers, even on KO.
                 // Use the visible defeat caption only after results.
                 var monsterDefeat = GameUi.Visible(parent.Field("txt_Failure"))
-                    && fight.Get("attackerData")?.Get("characterType")?.Value<int>() == 2;
+                    && fight.Field("_AttackerData")?.Get("characterType")?.Value<int>() == 2;
                 // The native applied HP change: on a KO it may keep the overkill the HP label cannot show. It is read
                 // for diagnostics only, so a failed read never hides the damage view.
                 int? changeHp = null;
@@ -56,7 +61,7 @@ internal static class FinalDamageUi
             }
             if (step == 3 || CombatAdvisor.IsFinalHpPhase(step) && !_captured)
             {
-                var bonus = PublicCombatEffects.Read(defender, "remainingHP", fight.Get("attackerData"));
+                var bonus = PublicCombatEffects.Read(defender, "remainingHP", fight.Field("_AttackerData"));
                 _captured = hp > 0 && bonus != null;
                 _hp = hp; _modifiers = bonus ?? default;
             }
@@ -65,15 +70,17 @@ internal static class FinalDamageUi
             var root = GameUi.Root;
             if (root == null) return;
             // Cards/skills can change public effects after the initial phase snapshot: the KO view and the model check use the latest.
-            _modifiers = PublicCombatEffects.Read(defender, "remainingHP", fight.Get("attackerData")) ?? _modifiers;
+            _modifiers = PublicCombatEffects.Read(defender, "remainingHP", fight.Field("_AttackerData")) ?? _modifiers;
             // The server's own HP change for this hit: every effect counted and overkill kept (the tutorial's copy of the
             // server builds it as Min(DEF - ATK, -1) and clamps only the new HP). Freeze it once.
             _prediction = Math.Max(0, -server.HpChange);
+            // A hit the defender's Airbag chip takes: Air Bag Effect has already set the change to 0, unless it is OFF.
+            if (_modifiers.Airbag && _prediction > _hp) _prediction = 0;
             // Record before creating/rendering optional UI: a rendering failure must not erase the numerical evidence.
             if (Plugin.Diagnostics.IsRecording) LogModel(server);
             var a = attack.Field("com_Point")!;
             // A failure in optional KO rendering must not disable the independent damage view/log.
-            try { if (!server.Dodge) CardDiceUi.ShowFinal(parent, a, _hp, _prediction, _modifiers, server.AttackDie, server.DefenseDie); }
+            try { CardDiceUi.ShowFinal(parent, _hp, _prediction, server.AttackDie, server.DefenseDie, server.Dodge); }
             catch (Exception ex) { Plugin.Diagnostics.Error("CardDiceUi.Final", ex); }
             if (!Plugin.FinalDamage.Value) return; // Retain public final evidence for the independent KO view.
             Ensure(root);
@@ -94,6 +101,7 @@ internal static class FinalDamageUi
                 text.Set("textFormat", format);
             }
             _shownAt = Time.unscaledTime; _resultAt = -1;
+            _shownAt = Math.Max(_shownAt, CardDiceUi.DamageAt); // Under the KO view's word, once its faces have left.
             _layout = null; _alpha = -1; _drifted = false;
             _point.Set("visible", true);
             _showing = true;
@@ -233,11 +241,11 @@ internal static class FinalDamageUi
             {
                 _layout = layout;
                 _point.Call("SetScale", scale, scale);
-                NativeUi.Position(_point, (width - _pointWidth * scale) / 2, height * 0.24f - _pointHeight * scale / 2, scale);
+                NativeUi.Position(_point, (width - _pointWidth * scale) / 2, height * 0.219f + (size - _pointHeight * scale) / 2, scale); // Its upper edge under the KO view's word at every size.
             }
             var alpha = AdviceText.DamageAlpha(elapsed, end, _lethal);
             if (_alpha != alpha) { _alpha = alpha; _point.Set("alpha", alpha); }
-            if (_lethal && !_animated)
+            if (_lethal && !_animated && elapsed >= 0)
             {
                 _animated = true;
                 NativeUi.Play(_point, "MaxPoint");

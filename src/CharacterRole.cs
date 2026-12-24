@@ -9,7 +9,7 @@ internal static class CharacterRole
         (4, true) => "서포터", (4, false) => "Support",
         (3, true) => "카드 특화", (3, false) => "Card",
         (5, true) => "탱커", (5, false) => "Tank",
-        (1, true) => "범용", (1, false) => "General",
+        (1, true) => "범용", (1, false) => "Balanced",
         _ => ""
     };
 }

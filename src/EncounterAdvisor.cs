@@ -8,6 +8,9 @@ internal readonly record struct EncounterInput(int MapType, int Hp, int Attack, 
     // The local player's battle cards and the cost one attack or one defense may spend; the array is replaced, never changed.
     public CardBonus[]? Cards { get; init; }
     public int CostLimit { get; init; }
+    // What Card Advice would go for in the fight and in its counterattack.
+    public CardAim AttackAim { get; init; }
+    public CardAim DefendAim { get; init; }
 }
 
 internal readonly record struct EncounterAdvice(bool? Attack, double EnemyKoMin, double EnemyKoMax,
@@ -15,7 +18,7 @@ internal readonly record struct EncounterAdvice(bool? Attack, double EnemyKoMin,
 {
     // The same exchange with the cards that gain most, or null when no affordable card changes a figure the table shows.
     public (double EnemyKo, double SelfKo)? WithCards { get; init; }
-    internal string Quick => $"상대 KO {CombatAdvisor.Probability(EnemyKoMax)}%\n내 KO {CombatAdvisor.Probability(SelfKoMin)}%";
+    internal string Quick => $"상대 KO {CombatAdvisor.WholePercent(EnemyKoMax)}\n내 KO {CombatAdvisor.WholePercent(SelfKoMin)}";
     // Both chances side by side where the cards change a shown figure (user-chosen 2026-12-20, draft 나 of
     // artifacts/cc/encounter-card-drafts); null keeps the two lines of Quick. Two headers, then label, bare, with cards.
     internal string[]? Table
@@ -33,69 +36,18 @@ internal readonly record struct EncounterAdvice(bool? Attack, double EnemyKoMin,
 
 internal static class EncounterAdvisor
 {
-    // Cards played together: how likely each summed bonus is (index = bonus; every card rolls its range evenly, replays
-    // 2026-12-20), and what they do besides. A DEF debuff stops at 0 here, the lower of the two rules it may follow.
-    private sealed record CardSet(double[] Rolls, int Lowered, FinalBoost Boost, bool PreventCounter)
-    {
-        internal CardSet Add(CardBonus card)
-        {
-            var rolls = new double[Rolls.Length + card.Max];
-            for (var sum = 0; sum < Rolls.Length; sum++)
-                for (var bonus = card.Min; bonus <= card.Max; bonus++) rolls[sum + bonus] += Rolls[sum] / (card.Max - card.Min + 1);
-            return new(rolls, Lowered + card.TargetDefense, Boost.Plus(card.FinalPercent), PreventCounter || card.PreventCounter);
-        }
-    }
-
-    // Every affordable choice of the given cards, none first; equal cards stand together, so each choice comes once.
-    private static IEnumerable<CardSet> Sets(CardBonus[] cards, int from, int cost, CardSet played)
-    {
-        yield return played;
-        for (var i = from; i < cards.Length; i++)
-        {
-            if (cards[i].Cost > cost || i > from && cards[i] == cards[i - 1]) continue;
-            foreach (var set in Sets(cards, i + 1, cost - cards[i].Cost, played.Add(cards[i]))) yield return set;
-        }
-    }
-
-    // The best exchange with cards: attack cards for the enemy's KO and, with a full limit of their own, defense cards for
-    // the counterattack. Null unless it gains more KO chance than the bare exchange, so cards are never spent for HP alone.
+    // The exchange with the cards Card Advice would show in the fight: attack cards for the enemy's KO and, with a full limit
+    // of their own, defense cards for the counterattack. Attack cards the fight would show for damage are left out. Null
+    // unless they gain more KO chance than the bare exchange, so cards are never spent for HP alone.
     private static (double Gain, double EnemyKo, double SelfKo)? BestWithCards(EncounterInput input, double bareGain)
     {
         if (input.Cards is not { Length: > 0 } hand) return null;
-        var known = new Dictionary<(bool Attack, bool Dodge, int Bonus, int Lowered, FinalBoost Boost), double>();
-        double Knockout(CardSet set, bool attack, bool dodge)
-        {
-            double total = 0;
-            for (var bonus = 0; bonus < set.Rolls.Length; bonus++)
-            {
-                if (set.Rolls[bonus] == 0) continue;
-                var key = (attack, dodge, bonus, set.Lowered, set.Boost);
-                if (!known.TryGetValue(key, out var chance))
-                    known[key] = chance = (attack
-                        ? CardAdvisor.BeforeRoll(input.EnemyHp, input.Attack + bonus, CardAdvisor.LoweredDefense(input.EnemyDefense, set.Lowered, true),
-                            dodge, input.EnemyModifiers, set.Boost)
-                        : CardAdvisor.BeforeRoll(input.Hp, input.EnemyAttack, input.Defense + bonus, dodge, input.Modifiers)).KnockoutChance;
-                total += set.Rolls[bonus] * chance;
-            }
-            return total;
-        }
-        IEnumerable<CardSet> Choices(bool attack) => Sets(hand.Where(card => card.Attack == attack).GroupBy(card => card).SelectMany(group => group).ToArray(),
-            0, input.CostLimit, new CardSet(new[] { 1d }, 0, default, false));
-
-        double incoming = input.Counter ? 1 : 0;
-        if (input.Counter)
-            // The shield's advice is always Dodge, where DEF cards do nothing.
-            foreach (var set in input.Modifiers.ShushuShield ? Choices(false).Take(1) : Choices(false))
-                incoming = Math.Min(incoming, Math.Min(Knockout(set, false, false), Knockout(set, false, true)));
-        (double Gain, double EnemyKo, double SelfKo)? best = null;
-        foreach (var set in Choices(true))
-        foreach (var dodge in new[] { false, true })
-        {
-            var enemy = Knockout(set, true, dodge);
-            var self = set.PreventCounter ? 0 : incoming * (1 - enemy);
-            if (enemy - self > (best?.Gain ?? bareGain) + 0.000001) best = (enemy - self, enemy, self);
-        }
-        return best;
+        var fight = new PlanFight(true, input.EnemyHp, input.Attack, new[] { 1d }, input.EnemyDefense, input.EnemyDefense)
+            { Modifiers = input.EnemyModifiers, Incoming = input.Counter ? CardPlanner.Incoming(input.Hp, input.EnemyAttack, input.Defense, input.Modifiers, hand, input.CostLimit, input.DefendAim) : 0 };
+        // Both sets on show: the table counts the best one.
+        var plan = CardPlanner.Choose(fight, hand.Take(11).Select(card => (CardBonus?)card).ToArray(), input.CostLimit, aim: input.AttackAim)!.Value;
+        var then = plan.Kind == PlanKind.Damage ? plan.Now : plan.Then;
+        return then.Gain > bareGain + 0.000001 ? (then.Gain, then.EnemyKo, then.SelfKo) : null;
     }
 
     internal static EncounterAdvice? Calculate(EncounterInput input)

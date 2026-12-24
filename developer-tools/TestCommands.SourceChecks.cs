@@ -139,6 +139,24 @@ internal static partial class TestCommands
             "Passing-check scratch is removed with its read-only files, and a junction inside it is removed without touching its target");
     }
 
+    // The one writer of the settings file, run against the shipped BepInEx, and its place in the plugin's start.
+    private static void SettingsFileWrites(DevContext context, string stage, Action<string> pin)
+    {
+        var plugin = ReadSource(context, "src/Plugin.cs");
+        var made = plugin.IndexOf("SettingsFile = new SettingsFile(Config,", StringComparison.Ordinal);
+        var safe = plugin.IndexOf("SafeModeUpdater.Start();", StringComparison.Ordinal);
+        var released = Regex.Matches(plugin, @"(?m)^ +SettingsFile\.Release\(\);$").Select(match => match.Index).ToArray();
+        Check(made >= 0 && made < plugin.IndexOf("Config.Bind(", StringComparison.Ordinal) && released.Length == 2
+            && released[0] > safe && Regex.IsMatch(plugin[released[0]..], @"\A +SettingsFile\.Release\(\);\r?\n +return;")
+            && released[1] > plugin.LastIndexOf("Config.Bind(", StringComparison.Ordinal), "Settings are written once, after the last Bind and before the safe-mode return");
+        foreach (var path in Directory.EnumerateFiles(Path.Combine(context.Root, "src"), "*.cs"))
+            if (Path.GetFileName(path) is not ("SettingsFile.cs" or "UpdatePreferencesBridge.cs"))
+                Check(!File.ReadAllText(path).Contains(".SaveOnConfigSet =", StringComparison.Ordinal), "Only SettingsFile decides when BepInEx saves: " + Path.GetFileName(path));
+        var source = Regex.Replace(WithoutNamespace(ReadSource(context, "src/SettingsBackup.cs")) + "\n" + WithoutNamespace(ReadSource(context, "src/SettingsFile.cs")), @"(?m)^using [^;]+;\r?\n", "");
+        RunEmbedded(context, stage, "settings-file", Template(context, "focus-tests/settings-file/Fixture.cs", pin).Replace("__PRODUCTION_SOURCE__", source, StringComparison.Ordinal),
+            "SettingsFileCheck.Run()", pin, libraries: new[] { "BepInEx.Core.dll", "SemanticVersioning.dll" }.Select(name => Path.Combine(context.Root, ".deps/bepinex/BepInEx/core", name)).ToArray());
+    }
+
     private static void SettingsInput(DevContext context)
     {
         using var native = Native(context);
@@ -214,7 +232,7 @@ internal static partial class TestCommands
             "Old Version Replays holds the catch switches only while ON and ends a leftover replay state only at an idle home");
         NoPattern(System.Text.RegularExpressions.Regex.Replace(replaySource, @"//[^\n]*", ""), @"ExitReplay|CancelAllTask|FinishGame|ExitRunningRoom|CloseBattleUI",
             "Old Version Replays never cancels game-wide tasks or leaves a room");
-        Contains(ReadSource(context, "src/RuntimeObject.cs"), new[] { "(IL2CPP.il2cpp_field_get_flags(field) & 0x10) == 0", "IL2CPP.il2cpp_runtime_class_init(klass);", "IL2CPP.il2cpp_field_static_set_value(field, &value);" },
+        Contains(ReadSource(context, "src/RuntimeObject.cs"), new[] { "(IL2CPP.il2cpp_field_get_flags(field) & 0x10) == 0", "IL2CPP.il2cpp_runtime_class_init(klass);", "IL2CPP.il2cpp_field_static_set_value(StaticInfo<T>(klass, name), &value);" },
             "Static field writes refuse instance fields and run the class initializer first");
         // Settings rows reuse native Common art: the re-roll arrows and stopwatch on the update row's capsule and the
         // large check on the chosen dropdown line.
@@ -228,6 +246,11 @@ internal static partial class TestCommands
         Contains(ReadSource(context, "src/HomePortrait.cs"), new[] { "private const string Art = \"UT_Hero_Card_124_02\";", "foreach (var name in new[] { \"ProfileColor\", \"NameBGColor\", \"CardFrontColor\" })",
             "config.HasGetter(name)", "Graphics.Blit(native, target,", "RenderTexture.ReleaseTemporary(target);", "pixels[alpha] = (byte)MathF.Round(pixels[alpha] * coverage);",
             "Plugin.Diagnostics.Error(\"HomePortrait\", ex); // The stencilled portrait stays.", "_portrait!.Set(\"visible\", false);" }, "Home portrait bakes its clip and keeps the stencil fallback");
+        // The game makes the home panel anew after every match (2026-12-22): the baked art is shown again before anything is released.
+        var portrait = ReadSource(context, "src/HomePortrait.cs"); portrait = portrait[portrait.IndexOf("internal static void Build(", StringComparison.Ordinal)..];
+        var reuse = portrait.IndexOf("if (_native != null && _texture != null)", StringComparison.Ordinal);
+        Check(reuse >= 0 && reuse < portrait.IndexOf("AddImages(_native, shadow: true);", StringComparison.Ordinal)
+            && portrait.IndexOf("return;", reuse, StringComparison.Ordinal) < portrait.IndexOf("Release(); _hatTops = null;", StringComparison.Ordinal), "A rebuilt home menu shows the baked portrait again");
         Contains(ReadSource(context, "src/GameUi.cs"), new[] { "AddRoundedRect(art, 343, 166, 0, HomePortrait.Plate());", "HomePortrait.Build(art);", "HomePortrait.Tick();" }, "Home menu builds and bakes the portrait");
         // Stall watch (2026-11-01): a background thread names the segment the main thread is stuck in; every ModUi.Tick exit hands it back to the game.
         Contains(ReadSource(context, "src/StallWatch.cs"), new[] { "IsBackground = true", "if (seconds < Limit) continue;", "Plugin.Diagnostics.Flush();", "main.stall ended after" }, "Stall watch records only");
@@ -255,8 +278,8 @@ internal static partial class TestCommands
             "Options under an OFF parent or tuned switch dim, ignore clicks and slider drags, and keep their values");
         var trace = Regex.Match(source, @"(?s)private static void TraceInput\(.*?(?=    private static bool ToggleEnabled)");
         Check(trace.Success && trace.Value.Contains("Plugin.Diagnostics.Write(", StringComparison.Ordinal) && !Regex.IsMatch(trace.Value, @"(?:\.Call\(|\.Get<|\.Get\(|\.Field\()"), "Sampled trace reads no extra native objects");
-        var features = new[] { "ActionAdvice", "AdviceDetails", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "PlayerIndicators", "NameStyle", "GroupHand", "FieldZoom",
-            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget", "BotMarker", "RoomCopy", "RememberRoom", "FightPipOwnStart", "FreeCameraRotation", "BlacklistLimit", "SkillCheck", "AirbagShow" };
+        var features = new[] { "ActionAdvice", "AirbagStand", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "PlayerIndicators", "NameStyle", "GroupHand", "FieldZoom",
+            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget", "BotMarker", "RoomCopy", "RememberRoom", "FightPipOwnStart", "FreeCameraRotation", "BlacklistLimit", "SkillCheck", "AirbagShow", "IssueReport", "CardAdviceAttack", "CardAdviceDefend" };
         for (var row = 0; row < features.Length; row++) Check(source.Contains($"AddToggle(\"{features[row]}\", MenuLayout.ToggleY({row}));", StringComparison.Ordinal), "Feature right column: " + features[row]);
         var general = new[] { "UpdateChannel", "Update", "UpdateDownload", "AutoUpdate", "UpdateAuth", "UpdateSignOut", "DiagnosticsCollect",
             "SuppressNotices", "UpdateNotifications", "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset", "InputAttentionSound", "WindowRatio", "WindowSize" };
@@ -271,7 +294,7 @@ internal static partial class TestCommands
             "if (!MenuLayout.FixedControl(action)) MoveIntoSettings(button, MenuLayout.SettingY(action)", "MoveIntoSettings(Labels[action], MenuLayout.SettingY(action) + MenuLayout.SliderLabelOffsetY(action));", "Labels[\"Saved\"] = NativeUi.Label(_sheet, \"\", MenuLayout.FooterTextX, MenuLayout.FooterY + 7, 315, 30, 18);",
             "Labels[\"HelpTitle\"] = NativeUi.Label(helpArea, \"\", 18, 14, 324, 40, 27);", "Labels[\"HelpTitle\"].Set(\"singleLine\", true);", "Labels[\"HelpTitle\"].Set(\"autoSize\", 3);",
             "Labels[\"Saved\"].Set(\"singleLine\", true);", "Labels[\"Saved\"].Set(\"autoSize\", 3);",
-            "var saved = Time.unscaledTime - _changedAt < 1.6f ? ModText.Text(\"✓ 저장됨\") : $\"{AprilFools.Name} v{Plugin.Version}\";",
+            "var saved = Time.unscaledTime - _changedAt < 1.6f && !Plugin.SettingsFile.Unsaved ? ModText.Text(\"✓ 저장됨\") : $\"{AprilFools.Name} v{Plugin.Version}\";",
             "if (_savedText != saved) { _savedText = saved; Labels[\"Saved\"].Set(\"text\", saved); }" }, "Settings geometry and footer");
         foreach (var label in new[] { "Saved", "HelpTitle" }) Check(Regex.Matches(source, "Labels\\[\"" + label + "\"\\]\\.Set\\(\"(?:singleLine|autoSize)\"").Count == 2, label + " fitting initialized once");
         Contains(ReadSource(context, "src/MenuLayout.cs"), new[] { "ToggleY(int row) => 125 + 65 * row;", "ToggleHeight = 60;", "Math.Min((width - 48f) / Width, (height - 48f) / windowHeight)" }, "Menu screen fit");
@@ -298,7 +321,7 @@ internal static partial class TestCommands
         foreach (var pattern in new[] { @"(?s)Action\[\] PvpCleanup\s*=\s*\{.*?\};", @"(?s)internal static void FailUi\(.*?(?=    private static RuntimeObject Button)" }) Check(Regex.Match(source, pattern).Value.Contains("FieldZoomUi.Clear", StringComparison.Ordinal), "Camera cleanup on PvP/core failure");
         var blocked = Regex.Match(source, @"(?s)if \(!Compatibility\.Allowed\(\""CoreUi\""\)\)\s*\{.*?\n        \}").Value;
         Contains(blocked, new[] { "try { FieldZoomUi.Clear(); }", "catch (Exception ex)", "return;" }, "Blocked core camera cleanup retries");
-        Contains(ReadSource(context, "src/FieldZoomUi.cs"), new[] { "!Plugin.FieldZoom.Value || PvpSafety.Suspended", "Compatibility.Block(\"FieldZoom\", ex, Clear)" }, "Independent field zoom breaker");
+        Contains(ReadSource(context, "src/FieldZoomUi.cs"), new[] { "if (!on && !(FightPip.HoldsField && FieldFreeCamera.Holding) || PvpSafety.Suspended || root == null) { Clear(); return; }", "Compatibility.Block(\"FieldZoom\", ex, Clear)" }, "Independent field zoom breaker");
         Check(Regex.IsMatch(ReadSource(context, "src/Compatibility.cs"), @"feature is not \([^\)]*\""MatchFocus\""[^\)]*\)"), "Focus independent of core UI breaker");
         var project = XDocument.Load(Path.Combine(context.Root, "src/BetterAstralParty.csproj"));
         var excluded = project.Descendants("Compile").Select(row => row.Attribute("Remove")?.Value ?? "").SelectMany(value => value.Split(';')).ToArray();
@@ -308,11 +331,11 @@ internal static partial class TestCommands
 
     private static void SettingsPreferenceInventory(DevContext context, string source, string plugin)
     {
-        // Settings-file keys of the public releases up to 2026.12.5 (list made for 2026.11.2 on 2026-11-20, user-approved): a key renamed or dropped resets that
+        // Settings-file keys of the public releases up to 2026.12.7 (list made for 2026.11.2 on 2026-11-20, user-approved): a key renamed or dropped resets that
         // setting for every player, and no check held them before. Every one must still be bound; add a release's new keys when
         // it is published (CLAUDE.md Code names: settings-file keys are never renamed).
         var released = new[] {
-            ("일반", "활성화"), ("화면", "최종 피해 표시"), ("전투 추천", "상세 확률 표시"), ("화면", "KO 최소 조건 표시"), ("화면", "캐릭터 본명 표시"), ("화면", "카드 확대 팝업"),
+            ("일반", "활성화"), ("화면", "최종 피해 표시"), ("화면", "KO 최소 조건 표시"), ("화면", "캐릭터 본명 표시"), ("화면", "카드 확대 팝업"),
             ("화면", "손패 기능별 정렬"), ("화면", "전투 공개 상태"), ("화면", "슈슈 쉴드 표시"), ("화면", "슈슈 쉴드 방어 제한"), ("편의", "자동 감사합니다"), ("편의", "좋아요 일괄 전송"),
             ("편의", "받은 좋아요 표시"), ("편의", "스타 코인 상점 일괄 구매"), ("화면", "캐릭터 준비 설명"), ("화면", "플레이어 목록 탭"), ("화면", "플레이어 목록 탭 손패 장수"),
             ("화면", "플레이어 목록 탭 역할"), ("화면", "플레이어 목록 탭 스킬 쿨타임"), ("화면", "캐릭터 역할 표시"), ("화면", "줌 아웃 인디케이터 반투명"), ("화면", "원거리 인디케이터 숨김"),
@@ -340,12 +363,16 @@ internal static partial class TestCommands
             ("편의", "자동 감사합니다 최소 지연"), ("편의", "자동 감사합니다 최대 지연"), ("화면", "전투 PIP 내 전투 전체 화면으로 시작"),
             // 2026.12.5 (2026-12-15).
             ("편의", "골라서 구매 기억"), ("편의", "차단 목록 한도 해제"), ("실험", "자유 시점 회전"),
-            ("편의", "이동 전 스킬 확인"), ("화면", "에어백 발동 연출")
+            // 2026.12.6 (2026-12-21).
+            ("편의", "이동 전 스킬 확인"), ("화면", "에어백 발동 연출"),
+            // 2026.12.7.
+            ("전투 추천", "카드 추천 공격 기준"), ("전투 추천", "카드 추천 방어 기준"), ("화면", "에어백 준비 표시")
         };
-        Check(released.Length == 93, "Released settings-file key list");
+        // Removed on purpose: 전투 추천/상세 확률 표시 (추천 상세 수치), whose figures always show since 2026.12.7.
+        Check(released.Length == 95, "Released settings-file key list");
         foreach (var (section, key) in released)
             Check(plugin.Contains("Config.Bind(\"" + section + "\", \"" + key + "\"", StringComparison.Ordinal), "Released settings-file key still bound: " + section + "/" + key);
-        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagShow", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom", "FreeCameraRotation", "BlacklistLimit", "SkillCheck" };
+        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagStand", "AirbagShow", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom", "FreeCameraRotation", "BlacklistLimit", "SkillCheck" };
         var layout = ReadSource(context, "src/MenuLayout.cs"); var text = ReadSource(context, "src/ModText.cs");
         var enabled = MethodFragment(source, "private static bool ToggleEnabled"); var apply = MethodFragment(source, "private static void ApplyCore");
         var help = layout[layout.IndexOf("internal static (string Title, string Body) Help(", StringComparison.Ordinal)..];
@@ -389,7 +416,8 @@ internal static partial class TestCommands
             Check(text.Contains("\"" + channel + "\" => Text(\"" + label + "\")", StringComparison.Ordinal) && translations["\"" + label + "\""].SingleOrDefault() == "\"" + english + "\"", "Channel display is localized without changing its stored identity: " + channel);
         }
         Contains(ReadSource(context, "src/Compatibility.cs"), new[] { "if (feature is \"CounterSound\" or \"CounterAnimation\" or \"CounterIcons\") return Reason(\"CounterIndicators\");" }, "Counter preference errors follow the isolated counter breaker rather than public battle rows");
-        Contains(ReadSource(context, "src/Compatibility.cs"), new[] { "\"EncounterAdvice\" or \"DefenseAdvice\" or \"CardAdvice\" or \"KoCardHover\" or \"KoSpectator\" or \"KoShownTarget\") return Reason(\"ActionAdvice\");",
+        Contains(ReadSource(context, "src/Compatibility.cs"), new[] { "\"EncounterAdvice\" or \"DefenseAdvice\" or \"CardAdvice\") return Reason(\"ActionAdvice\");", "if (feature is \"KoCardHover\" or \"KoSpectator\" or \"KoShownTarget\") return Reason(\"KoDiceTarget\");",
+            "if (feature is \"CardAdviceAttack\" or \"CardAdviceDefend\") return Reason(\"CardAdvice\");",
             "if (feature is \"ShootingStarShow\") return Reason(\"ShootingStar\") ?? Reason(\"ActionAdvice\");", "if (feature is \"StatusHand\" or \"StatusEffects\") return Reason(\"BattleStatus\");",
             "if (feature is \"PlayerTabHand\" or \"PlayerTabRole\" or \"PlayerTabSkill\") return Reason(\"PlayerTab\");",
             "if (feature is \"AutoThanksDelay\") return Reason(\"AutoThanks\");" }, "Part switches show unavailable while the breaker of the feature that draws them has tripped");

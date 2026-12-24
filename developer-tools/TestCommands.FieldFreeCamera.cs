@@ -58,7 +58,10 @@ internal static class DragStateCheck
             && method.Parameters.Count == 1 && method.Parameters[0].ParameterType.FullName == "System.String") == 1, "Native rebindable movement axis reader");
         Check(NativeMethod(native, "Core.FreeCameraObject", "HandleMoveCamera").Body.Instructions.Any(instruction => instruction.Operand is MethodReference reference
             && reference.DeclaringType.FullName == "Core.GameSettings" && reference.Name == "GetAxis"), "Native free camera moves by the rebindable axis");
-        Contains(ReadSource(context, "src/FieldFreeCamera.cs"), new[] { "RuntimeObject.StaticCall(settings, \"GetAxis\", axis)!.Value<float>()" }, "Owned free view moves by the native rebindable axis");
+        Contains(ReadSource(context, "src/FieldFreeCamera.cs"), new[] { "RuntimeObject.StaticResult<float>(settings, \"GetAxis\", axis)", "RuntimeObject.NativeString(\"Vertical\")", "RuntimeObject.NativeString(\"Horizontal\")" }, "Owned free view moves by the native rebindable axis");
+        // Nothing about a fight stops it, so with Wheel Zoom OFF a small Fight PiP's held view can follow it (FieldZoomUi, 2026-12-22).
+        Check(Calls(NativeMethod(native, "Core.FreeCameraObject", "Update")).Where(call => call.Contains("Core.") || call.Contains("GameLogic.")).Select(call => call[(call.IndexOf("::") + 2)..]).SequenceEqual(new[]
+            { "get_mainCamera()", "HandleControlCamera()", "get_cinemachineBrain()", "HandleMoveCamera(Cinemachine.CinemachineBrain)", "HandleCameraClick()" }), "Native free camera runs through fights");
         ExactMethod(native, "GameLogic.BattleLogic", "GetCurrentPlayer", "GameLogic.BattlePlayerData");
         ExactMethod(native, "Core.Camera.CameraManager", "CancelFreeStatus", "System.Void");
         ExactMethod(native, "Core.Camera.CameraManager", "SwitchCamera", "Cysharp.Threading.Tasks.UniTask`1<System.Boolean>", "Core.Camera.CharacterCamera");
@@ -122,7 +125,7 @@ internal static class DragStateCheck
         NoPattern(source, @"(?m)^\s*(?!_camera\.Priority\s*=)[A-Za-z_][\w.]*\.Priority\s*=", "Only owned camera sets priority");
         var caller = ReadSource(context, "src/FieldZoomUi.cs");
         foreach (var pattern in new[] {
-            "!Plugin\\.FieldZoom\\.Value\\s*\\|\\|\\s*PvpSafety\\.Suspended\\s*\\|\\|\\s*root\\s*==\\s*null",
+            "!on\\s*&&\\s*!\\(FightPip\\.HoldsField\\s*&&\\s*FieldFreeCamera\\.Holding\\)\\s*\\|\\|\\s*PvpSafety\\.Suspended\\s*\\|\\|\\s*root\\s*==\\s*null",
             "!Alive\\(scene\\)\\s*\\|\\|\\s*!VisibleCombatAdvisor\\.IsPve",
             "var blocked\\s*=\\s*switching\\s*\\|\\|\\s*status is not \\(0 or 1 or 2 or 3\\)\\s*\\|\\|\\s*!Alive\\(cameraObject\\)",
             "!CameraOf\\(cameraObject!\\)\\.enabled",

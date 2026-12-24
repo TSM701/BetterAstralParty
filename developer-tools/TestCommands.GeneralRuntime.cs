@@ -45,6 +45,23 @@ internal static partial class TestCommands
         // Fight PiP: IsMapTool names the last mark mode kind only; the mode is on while MarkManager.IsActive (2026-11-17).
         Check(Il(types["UI.ExpressionWindow"].Methods.Single(method => method.Name == "get_IsMapTool")).Contains("ExpressionWindow::_isMapTool", StringComparison.Ordinal)
             && types["Core.Mark.MarkManager"].Methods.Any(method => method.Name == "get_IsActive" && !method.IsStatic && method.ReturnType.FullName == "System.Boolean"), "Fight PiP map tool reads the active mark mode");
+        // What the player opens on the field goes over the small PIP (2026-12-24, the second report after the land tip of
+        // 2026-11-17): the parts of BattleInfoPanel that hold the clue paper and the mission list, the popup stack, the chip
+        // window, and the option that keeps a sliding paper going while it changes its parent.
+        foreach (var (owner, fields) in new[] {
+            ("UI.BattleInfoPanel", "com_PVEProgress"), ("UI.UIBattleInfoPanel", "com_btns com_GameModeComponent"), ("UI.UIBattleInfo_Com_Btns", "_clueEntry"),
+            ("UI.UIBattleInfo_Com_Clue", "showTaskInfo list_Task Cut_in Cut_out"), ("UI.UIBattleInfo_Com_PVEProgress", "showTaskInfo list_Task"),
+            ("FairyGUI.GRoot", "_popupStack"), ("UI.UIManager", "_cachedBattleRelicInfoWindow") })
+            foreach (var name in fields.Split(' '))
+                Check(types[owner].Fields.Any(field => field.Name == name), $"Fight PiP raises what the player opens: {owner}.{name}");
+        Check(Regex.IsMatch(Il(types["FairyGUI.Transition"].Methods.Single(method => method.Name == "OnOwnerRemovedFromStage")), @"_options\s+\S+ ldc\.i4\.2\s+\S+ and\s+\S+ brtrue"),
+            "Transition option 2 keeps a transition through a change of parent");
+        Check(Regex.Matches(pip, @"RestoreBubbles\(\);\n\s+LowerOpened\(\);").Count == 2, "Every end of the PIP puts the raised parts back");
+        Contains(pip, new[] {
+            "if (Grow < 1f && !Closing && !Expanded) RaiseOpened(root, Window, Frame.Hit, _info); else LowerOpened();",
+            "if (gone) lift.Item.Call(\"Dispose\");",
+            "if (paper) { over = false; cornerAt = -1; }"
+        }, "Fight PiP raises papers only while it is small, leaves none behind and takes no press on one");
         // Fight PiP reopens the game library a watched fight closed: FightWindow.OnShown hid it through CloseAllUnFightWin,
         // and TryShowAsync opens it on the match's map page (2026-11-17). The 2026-11-18 runtime stopped closing it there, so
         // the reopen waits idle for a close it no longer sees; this fails if the game closes the library again.
@@ -118,8 +135,13 @@ internal static partial class TestCommands
     {
         using var native = Native(context); var types = native.MainModule.GetTypes().ToDictionary(type => type.FullName, StringComparer.Ordinal);
         foreach (var (type, name, count) in new[] { ("GameLogic.BattleRelicMessage", "GetRelicMsg", 1), ("StaticConfigure", "get_Relic", 0),
-            ("RelicConfigure", "get_InfoDict", 0), ("UI.UIHelper", "GetRelicInfoConfigure", 1), ("FairyGUI.UIPackage", "GetByName", 1), ("FairyGUI.UIPackage", "AddPackageAsync", 2), ("UI.UIRelicWindow", "BindAll", 0) })
+            ("RelicConfigure", "get_InfoDict", 0), ("UI.UIHelper", "GetRelicInfoConfigure", 1), ("StaticConfigure", "get_STRRelic", 0), ("STRRelicConfigure", "get_LocalDict", 0), ("FairyGUI.UIPackage", "GetByName", 1), ("FairyGUI.UIPackage", "AddPackageAsync", 2), ("UI.UIRelicWindow", "BindAll", 0) })
             Check(types[type].Methods.Count(method => method.Name == name && method.Parameters.Count == count) == 1, "Native public ping API " + type + "." + name);
+        // GetColoredRelicName (and GetRelicMsg through it) reads the name with GetLocal, which LogErrors a missing id (2026-12-21).
+        Check(Regex.IsMatch(Il(types["GameLogic.BattleRelicMessage"].Methods.Single(method => method.Name == "GetColoredRelicName")), @"RelicInfoConfigure::get_NameID\(\)[\s\S]*UI.UIHelper::GetLocal\(")
+            && Il(types["GameLogic.BattleRelicMessage"].Methods.Single(method => method.Name == "GetRelicMsg")).Contains("BattleRelicMessage::GetColoredRelicName", StringComparison.Ordinal), "Native chip formatters read the name with GetLocal");
+        Contains(ReadSource(context, "src/PingDetailsUi.cs"), new[] { "\"get_STRRelic\")?.Get(\"LocalDict\")", "if (names?.Call(\"ContainsKey\", config.Get<int>(\"NameID\"))!.Value<bool>() == false) continue;",
+            "&& !(RuntimeObject.StaticCall(_configClass, \"get_STRRelic\")?.Get(\"LocalDict\")?.Get<int>(\"Count\") > 0)) relicTable = null;" }, "Chip indexes wait for the chip name strings and skip a chip without one");
         foreach (var name in new[] { "txt_tltle", "txt_Desc", "loader_Icon", "loader_Frame", "status", "RecommendType", "cutIn" }) Check(types["UI.UIRelic_Button_Item"].Fields.Any(field => field.Name == name), "Native relic UI field " + name);
         Contains(Il(types["UI.RelicWindow"].Methods.Single(method => method.Name == "RendererRelicItem")), new[] { "get_NameID", "get_DescID", "get_Icon", "get_RelicQualityType", "UICom_RelicQuality_Large::qualityType", "UIRelic_Button_Item::cutIn" }, "Native relic renderer");
         Check(Il(NativeAsyncMoveNext(native, "UI.BaseWindow", "Load")).Contains("UIPackage::AddPackageAsync(System.String,System.String)", StringComparison.Ordinal), "Native async package loading ABI");

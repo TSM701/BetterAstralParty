@@ -33,7 +33,7 @@ internal static class EncounterCounterUi
             }
             var ui = GameUi.Visible(_fight) ? _fight!.Get("contentPane") : null;
             var anchor = ui?.Field("com_LaunchPK")?.Field("com_Counter");
-            var defender = _fight?.Get<bool>("isDisposed") == false ? _fight.Get("defenderData") : null;
+            var defender = _fight?.Get<bool>("isDisposed") == false ? _fight.Field("_DefenderData") : null;
             if (ui?.Field("step")?.Get<int>("selectedIndex") != 1 || !GameUi.Visible(anchor)
                 || defender?.Get<int>("characterType") != 2) { Clear(); return; }
             if (defender.Get("Property")?.Field("Counter")?.Get<bool>("Value") != true) { Clear(); return; }

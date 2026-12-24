@@ -25,6 +25,8 @@ internal sealed class UpdateHandoff(string root, UpdateTrust trust) : IUpdateHan
             using var receipt = fence.OpenFile(InstallReceipt.Path);
             if (receipt.Stream.Length > 16384 || UpdateEligibility.Receipt(UpdateTicket.Read(receipt, 16384)) != InstallEligibility.Supported) throw new AutomaticUpdateException(AutomaticUpdateStatus.ManualUpgradeRequired);
         } catch (ApplySafetyException error) when (error.NativeError == 2) { throw new AutomaticUpdateException(AutomaticUpdateStatus.ManualUpgradeRequired); }
+        // Held by another program for a moment: tried again as in Queue, not an OFF latch (user-decided 2026-12-22).
+        catch (ApplySafetyException error) when (error.Failure == ApplyFailure.FileBusy) { throw new AutomaticUpdateException(AutomaticUpdateStatus.FilesBusy); }
         var descriptor = Bytes(update.OpenDescriptor()); var signature = Bytes(update.OpenSignature()); var zip = Bytes(update.Payload.OpenRead());
         // Apply re-verifies everything against the installed receipt; this rejects a bad package early.
         var verified = trust.VerifyDescriptor(descriptor, update.KeyId, signature, context, token);
@@ -36,7 +38,7 @@ internal sealed class UpdateHandoff(string root, UpdateTrust trust) : IUpdateHan
                 if (plugin.Hash() != receipt.Files[UpdateTrust.PluginPath]) throw new ApplySafetyException(ApplyFailure.RecoveryRequired);
                 context.Transition.Require(fence, receipt, file.Hash(), ChannelTransitionIntent.WaterHashAt(fence), InstalledPluginMetadata.Read(UpdateTicket.Read(plugin, UpdateTrust.MaxFileBytes)).Version, verified);
             } catch (ApplySafetyException error) when (error.Failure == ApplyFailure.InstallationRequired) { throw new AutomaticUpdateException(AutomaticUpdateStatus.Cancelled); }
-            catch (ApplySafetyException error) when (error.Failure == ApplyFailure.FileBusy && error.NativeError == 32) { throw new AutomaticUpdateException(AutomaticUpdateStatus.FilesBusy); }
+            catch (ApplySafetyException error) when (error.Failure == ApplyFailure.FileBusy) { throw new AutomaticUpdateException(AutomaticUpdateStatus.FilesBusy); }
         }
         return Task.FromResult<object>(new Prepared(descriptor, update.KeyId, signature, zip, context));
     }
