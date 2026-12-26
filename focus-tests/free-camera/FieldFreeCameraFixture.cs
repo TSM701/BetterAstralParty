@@ -149,6 +149,7 @@ internal sealed class RuntimeObject {
     public static readonly Dictionary<IntPtr,RuntimeObject?> Singletons=new();
     public static readonly List<string> Calls=new(); public static RuntimeObject? SwitchedCharacter;
     public string TypeName => UnityEngine.Object.Registry.TryGetValue(Pointer,out var native) ? native.GetType().Name : Kind;
+    public static RuntimeObject Shared(IntPtr pointer) => new(pointer);
     public RuntimeObject(string kind) { Kind=kind; Pointer=(IntPtr)(++next); }
     public RuntimeObject(IntPtr pointer) { if (!UnityEngine.Object.Registry.ContainsKey(pointer)) throw new Exception("Unknown component pointer"); Pointer=pointer; Kind="Component"; }
     object? Read(string member,string name,Type expected) {
@@ -168,7 +169,8 @@ internal sealed class RuntimeObject {
         return Data[name];
     }
     public RuntimeObject? Field(string name)=>(RuntimeObject?)Read("Field",name,typeof(RuntimeObject));
-    public T Field<T>(string name) where T:unmanaged=>(T)Read("Field",name,typeof(T))!;
+    // The pointer Unity clears when it destroys the object, which its truth test reads.
+    public T Field<T>(string name) where T:unmanaged=>name=="m_CachedPtr" ? (T)(object)(UnityEngine.Object.Registry[Pointer] ? (IntPtr)1 : IntPtr.Zero) : (T)Read("Field",name,typeof(T))!;
     public RuntimeObject? Get(string name)=>(RuntimeObject?)Read("Get",name,typeof(RuntimeObject));
     public T Get<T>(string name) where T:unmanaged=>(T)Read("Get",name,typeof(T))!;
     public T Value<T>() where T:unmanaged=>(T)Read("Value","value",typeof(T))!;

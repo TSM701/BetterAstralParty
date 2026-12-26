@@ -49,7 +49,7 @@ internal static class MatchWaitProbe
         {
             if (status != 2) return;
             _queue = new Queue { Started = now, NextRefresh = Window()?.Field<int>("_nextEstimatedWaitTimeRefresh") ?? 0 };
-            Write($"matchWait.start map={match.Get<int>("MatchMapId")}; mode={match.Get("MatchMode")!.Value<int>()}; difficulty={match.Get<int>("MatchDifficulty")}; party={match.Get("TeamPlayers")?.Get<int>("Count") ?? 0}");
+            Write($"matchWait.start map={match.Get<int>("MatchMapId")}; mode={match.Get<int>("MatchMode")}; difficulty={match.Get<int>("MatchDifficulty")}; party={match.Get("TeamPlayers")?.Get<int>("Count") ?? 0}");
         }
         var queue = _queue;
         var waited = (int)Math.Round(now - queue.Started);

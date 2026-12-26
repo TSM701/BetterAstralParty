@@ -305,7 +305,7 @@ internal static class HomeMenuPlacement
     {
         float x = button.Get<float>("x"), width = button.Get<float>("width"), height = button.Get<float>("height");
         var text = button.Get("title")?.String() ?? "";
-        var size = title.Get("textFormat")!.Field("size")!.Value<int>();
+        var size = title.Get("textFormat")!.Field<int>("size");
         var frame = button.Call("GetChild", "n2");
         var frameSize = frame == null ? Vector2.zero : new Vector2(frame.Get<float>("width"), frame.Get<float>("height"));
         mode.Undo.Add(() =>

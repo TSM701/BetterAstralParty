@@ -55,6 +55,7 @@ __PRODUCTION__
         internal RuntimeObject() { Values["visible"] = true; }
         private static RuntimeObject Box(object? value)
         { var box = new RuntimeObject(); box.Values["value"] = value; return box; }
+        internal T Field<T>(string name) where T : unmanaged => Field(name)!.Value<T>();
         internal RuntimeObject? Field(string name) => Get(name);
         internal RuntimeObject? Get(string name) => Values.TryGetValue(name, out var value) ? value as RuntimeObject : null;
         internal T Get<T>(string name) where T : unmanaged => Values.TryGetValue(name, out var value) ? (T)value! : default;
@@ -117,6 +118,7 @@ __PRODUCTION__
         internal static UnityEngine.Vector2 V2(float x, float y) => new(x, y);
         internal static bool IsZero(UnityEngine.Vector3 v) => v.x * v.x + v.y * v.y + v.z * v.z < 1e-5f * 1e-5f;
     }
+    internal static class PlateRest { internal static void Shown(RuntimeObject ui, bool changed) { } internal static void GuideMoved(RuntimeObject ui) { } }
     internal static class FieldMonsterPlates { internal static readonly List<RuntimeObject> Adopted=new(); internal static IReadOnlyList<RuntimeObject> Plates=>Adopted; }
     internal static class FieldStatePlates { internal static readonly List<RuntimeObject> Adopted=new(); internal static IReadOnlyList<RuntimeObject> Players=>Adopted; }
     internal sealed class FloatSetting { internal float Value = 1f; }
@@ -126,6 +128,8 @@ __PRODUCTION__
     internal static class FieldIndicatorOpacity { internal static bool Hidden; }
     internal static class IndicatorDetails { internal static bool Shown = false; internal static int ShowInfo(RuntimeObject plate) => 0; }
     internal static class FightPip { internal static bool ShowsField = false; }
+    internal static class MoveRestore { internal static void Tick() { } }
+    internal static class LevelMove { internal static int Of(RuntimeObject player, RuntimeObject property) => 0; }
     internal sealed class Setting { internal bool Value = true; }
     internal sealed class Diagnostics
     {

@@ -19,7 +19,8 @@ internal static partial class ModUi
 
     private static void CreatePictureHelp(RuntimeObject helpArea)
     {
-        (_pictureArea, _cardPicture) = (helpArea, null);
+        (_pictureArea, _cardPicture, _optimizationPicture) = (helpArea, null, null);
+        Array.Clear(OptimizationPictures);
         _updatePicture = Picture(helpArea);
         const float box = 84, step = (PictureRight - PictureLeft - box) / 2;
         for (var i = 0; i < 3; i++)
@@ -120,7 +121,7 @@ internal static partial class ModUi
         }
         if (ko)
             for (var i = 0; i < 2; i++) KoKinds[i]!.Set("visible", option == (i == 0 ? "Sure" : "Best"));
-        if (PlaceCardPicture(action, option) || update || ko) _helpViewport!.Call("SetSize", 324f, RangeTop - 84f);
+        if (PlaceCardPicture(action, option) | PlaceOptimizationPicture(action) || update || ko) _helpViewport!.Call("SetSize", 324f, RangeTop - 84f);
     }
 
     private static void DropPictureHelp(Exception ex)
@@ -129,7 +130,9 @@ internal static partial class ModUi
         GameUi.Dispose(_updatePicture);
         GameUi.Dispose(_koPicture);
         GameUi.Dispose(_cardPicture?.Root);
-        _updatePicture = _koPicture = _pictureArea = null; _cardPicture = null;
+        foreach (var picture in OptimizationPictures) GameUi.Dispose(picture?.Root);
+        Array.Clear(OptimizationPictures);
+        _updatePicture = _koPicture = _pictureArea = null; _cardPicture = null; _optimizationPicture = null;
         _helpViewport?.Call("SetSize", 324f, MenuLayout.HelpHeight - 96f);
     }
 }

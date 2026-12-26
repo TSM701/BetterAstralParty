@@ -133,6 +133,18 @@ static class ShapeRasterCheck
         var turned = ShapeRaster.Ground(MathF.Cos(.5f), MathF.Sin(.5f), -MathF.Sin(.5f), MathF.Cos(.5f));
         Check(Math.Abs(turned.ScaleX - 1) + Math.Abs(turned.ScaleY - 1) < 1e-5f && Math.Abs(turned.Turn + turned.Spin - .5f * 180 / MathF.PI) < 1e-3f, "ground fit of a plain turn");
         Check(ShapeRaster.Ground(1, 0, 0, -.5f).ScaleY <= 0, "a mirrored view has no ground fit");
+        // The broken controls of closed settings rows: the leaning halves stay inside the square, a clear crack parts them, and the whole check has none.
+        foreach (var (control, unbroken) in new[] { (ShapeRaster.Control.Check, false), (ShapeRaster.Control.Switch, false), (ShapeRaster.Control.Disc, false), (ShapeRaster.Control.Bar, false), (ShapeRaster.Control.Check, true) })
+        {
+            var side = (int)(ShapeRaster.SnapSize(control) * ShapeRaster.Density);
+            var picture = ShapeRaster.Snap(control, unbroken);
+            Check(picture.Length == side * side * 4, "control picture size " + control);
+            for (var i = 0; i < side; i++)
+                Check(At(picture, i, 0, side).A + At(picture, i, side - 1, side).A + At(picture, 0, i, side).A + At(picture, side - 1, i, side).A == 0, "control picture is not cut off " + control);
+            var row = Enumerable.Range(0, side).Select(x => At(picture, x, side / 2, side).A).ToArray();
+            int first = Array.FindIndex(row, a => a == 255), last = Array.FindLastIndex(row, a => a == 255);
+            Check(first >= 0 && row[first..last].Any(a => a < 64) != unbroken, "control picture is broken in two, or whole " + control);
+        }
         Console.WriteLine("Smooth shape raster: fill, outline, ring mask, atlas blit, antialiased corners, row order, per-corner radii, clip coverage and move direction masks passed.");
     }
 }

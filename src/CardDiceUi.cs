@@ -139,10 +139,10 @@ internal static class CardDiceUi
 
     private static PreRollCombat Current()
     {
-        var (low, high) = PublicCombatEffects.Defense(_defender!.Field("minDEF")!.Value<int>(), _defender.Field("maxDEF")!.Value<int>(),
+        var (low, high) = PublicCombatEffects.Defense(_defender!.Field<int>("minDEF"), _defender.Field<int>("maxDEF"),
             _defender.Field("defenderData")?.Get("Property")?.Field("DEF")?.Get<int>("Value") ?? 0, _resolved.Modifiers.IgnoreDefense);
         return CardKoMinimum.WithRolled(_resolved with
-            { AttackMin = _attacker!.Field("minATK")!.Value<int>(), AttackMax = _attacker.Field("maxATK")!.Value<int>(), DefenseMin = low, DefenseMax = high }, _cards);
+            { AttackMin = _attacker!.Field<int>("minATK"), AttackMax = _attacker.Field<int>("maxATK"), DefenseMin = low, DefenseMax = high }, _cards);
     }
 
     // The server's decided hit: every effect counted. defenseDie: the die of the defender's choice, 0 when there is none to show.
@@ -150,7 +150,7 @@ internal static class CardDiceUi
     {
         DamageAt = 0;
         if (!Compatibility.Allowed(Feature) || _attacker == null || _ui?.Pointer != ui.Pointer || _view == null || die is < 0 or > 6 || die == 0 && !_resolved.Modifiers.AttackDice.ZeroOnly) return;
-        if (evade && Role != 1) { Hide(); DamageAt = Time.unscaledTime + .25f; return; } // Somebody else's evade: the view fades out first.
+        if (evade && Role != 1) { Hide(); DamageAt = Time.time + .25f; return; } // Somebody else's evade: the view fades out first.
         try { Finish(Current() with { Hp = hp }, die, defenseDie, evade, damage >= hp); }
         catch (Exception ex) { Compatibility.Block(Feature, ex, () => Clear()); }
     }
@@ -159,7 +159,7 @@ internal static class CardDiceUi
     {
         Draw(input, null, false, die, true, evade, false);
         _final = true;
-        var now = Time.unscaledTime;
+        var now = Time.time; // Game time, as the fight's own steps and die movies: a speed mod shortens both alike.
         // The faces are still out: the die rings its own, and once it is read they make room for the damage. Folded in, the word speaks alone.
         if (_close.To == 0 && (_foldAt < 0 || now < _foldAt))
         {
@@ -209,7 +209,7 @@ internal static class CardDiceUi
     // bare: the view without the card pointed at, whose further faces are marked.
     private static void Apply(KoView view, KoView bare, bool rolled, int die, bool choosing)
     {
-        var now = Time.unscaledTime;
+        var now = Time.time;
         var before = _view;
         var landed = rolled && _rolledAt < 0;
         if (before == null)
@@ -402,7 +402,7 @@ internal static class CardDiceUi
     {
         if (_root!.Get<bool>("isDisposed")) { Clear(); return; }
         if (!Plugin.KoDiceTarget.Value) { Clear(); return; }
-        var now = Time.unscaledTime;
+        var now = Time.time;
         var alpha = _hideAt < 0 || now < _hideAt ? 1 : 1 - CardDiceLayout.Smooth((now - _hideAt) / .25f);
         if (alpha <= 0) { _root.Set("visible", false); Reset(); return; }
         if (!GameUi.Visible(_ui) || !Follow(now)) { _root.Set("visible", false); _help!.Hide(); return; }
@@ -508,7 +508,7 @@ internal static class CardDiceUi
             var (x, y, scale) = CardDiceLayout.Place(side, face, width, now - (side == 0 && _rolledAt >= 0 ? _shownAt : _openAt), _partedAt < 0 ? -1 : now - _partedAt, close);
             if ((shown >> face & 1) == 0) scale = 0;
             float on = dice.Lit.Value(now), alpha = row;
-            float ring = dice.Hot.Value(now); if (ring > 0) ring *= .65f + .35f * MathF.Cos((now - _openAt) * 7);
+            float ring = dice.Hot.Value(now); if (ring > 0) ring *= .65f + .35f * MathF.Cos(Time.unscaledTime * 7); // The one real-time part: no flicker at five times the speed.
             if (since >= 0)
             {
                 if (face == rolled) { ring = 1; scale *= 1 + .5f * CardDiceLayout.Bump(since, .4f) + .14f * CardDiceLayout.Clamp(since / .4f); }
@@ -543,7 +543,7 @@ internal static class CardDiceUi
     internal static void Hide()
     {
         if (_view == null || _hideAt >= 0) return;
-        _hideAt = Time.unscaledTime;
+        _hideAt = Time.time;
     }
 
     // The next view starts from nothing.

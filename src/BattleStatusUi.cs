@@ -9,6 +9,7 @@ internal static class BattleStatusUi
     private static readonly List<Row> Rows = new();
     private static IntPtr _logicClass, _battleClass, _helperClass, _commonClass, _parent, _stageClass;
     private static RuntimeObject? _fight, _ui;
+    private static RuntimeObject? _played; // The played cards' part while this mod batches it.
     private static Tooltip? _tooltip;
     private static float _scanAt, _hoverAt, _tipRefreshAt;
     private static float _rootWidth, _rootHeight, _uiWidth, _uiHeight;
@@ -171,17 +172,16 @@ internal static class BattleStatusUi
 
         internal void UpdateInputOrder(int step)
         {
-            // Raise only our rows within FightWindow, never above separate modal windows. Until the dice they stay below its
-            // SHOWTIME (com_Show, shown in step 2) and its hand (com_Card, step 3), which takes every hit there.
+            // Cards always lie over the row. Until the dice it stays below the window's SHOWTIME (com_Show, shown in step 2) and its
+            // hand (com_Card, step 3), which takes every hit there; from the dice on it lies over all but the played cards
+            // (com_value, the window's last part; user-reported 2026-12-24: a second line covered them).
             var order = BattleStatusLayout.RowInputOrder(step);
             if (_inputOrder == order) return;
             _inputOrder = order;
-            Panel.Set("sortingOrder", order);
-            if (order == 0)
-            {
-                var parent = Panel.Get("parent")!;
-                parent.Call("SetChildIndex", Panel, parent.Call("GetChildIndex", parent.Field("com_Show")!)!.Value<int>());
-            }
+            var parent = Panel.Get("parent")!;
+            var part = parent.Call("GetChildIndex", parent.Field(order == 0 ? "com_Show" : "com_value")!)!.Value<int>();
+            // The row is taken out before it goes in, so a part behind it has moved down by one.
+            parent.Call("SetChildIndex", Panel, parent.Call("GetChildIndex", Panel)!.Value<int>() < part ? part - 1 : part);
         }
         private RuntimeObject? _hp, _hpDisplay, _hpHeart;
         private Vector3 _hpEdge;
@@ -288,7 +288,7 @@ internal static class BattleStatusUi
 
             void Add(RuntimeObject data, bool property)
             {
-                var id = property ? data.Field("buffId")!.Value<int>() : data.Get<int>("BuffId");
+                var id = property ? data.Field<int>("buffId") : data.Get<int>("BuffId");
                 var progress = property ? data.Field("property")!.Get<int>("Value") : data.Get<int>("Progress");
                 var delay = property ? 0 : data.Get<int>("DelayRound");
                 var change = PublicCombatEffects.Change(Attacker, property, id, progress, delay, player, opponent);
@@ -338,7 +338,7 @@ internal static class BattleStatusUi
         internal void Position(bool struck)
         {
             (float X, float Y, float Scale)? place = struck && !Visible ? null : Place(); // Away for the rest of the fight: nothing to follow.
-            var motion = _show.Step(place != null && (Visible || !IntroPlays()), struck, Time.unscaledTime);
+            var motion = _show.Step(place != null && (Visible || !IntroPlays()), struck, Time.time); // Game time: the attack it makes room for runs in it.
             if (_show.Began is { } began) Plugin.Diagnostics.Write($"battle.row attacker={Attacker}; {began}");
             if (motion == null) { SetVisible(false); return; }
             _position = place ?? _position; // The cutscenes that do hide the HP do so at once: the row leaves from where it stood.
@@ -389,7 +389,7 @@ internal static class BattleStatusUi
                 if (_logicClass == IntPtr.Zero || _battleClass == IntPtr.Zero) return;
             }
             var logic = RuntimeObject.StaticField(_logicClass, "_inst");
-            if (logic?.Get("fight")?.Field("fightStatus")?.Value<bool>() != true) { Clear(); return; }
+            if (logic?.Get("fight")?.Field<bool>("fightStatus") != true) { Clear(); return; }
             var room = logic.Get("room")?.Get("curRoomInfo");
             var map = room?.Field("info")?.Get<int>("MapType") ?? 0;
             if (!VisibleCombatAdvisor.IsPve(map)) { Clear(); return; }
@@ -449,6 +449,9 @@ internal static class BattleStatusUi
             Plugin.Diagnostics.Write($"battle status create begin; step={step}");
             Rows.Add(new Row(ui, atk!, true));
             Rows.Add(new Row(ui, def!, false));
+            // A batch of its own, so that no part of a played card is sorted under the rows while it flies in.
+            var played = ui.Field("com_value")!;
+            if (!played.Get<bool>("fairyBatching")) { played.Set("fairyBatching", true); _played = played; }
             Plugin.Diagnostics.Write("battle status create complete");
             Plugin.Logger.LogInfo("[전투 공개 상태] 양쪽 공개 손패 장수·효과 아이콘 연결됨 (추가 서버 요청 없음)");
         }
@@ -528,7 +531,7 @@ internal static class BattleStatusUi
             // while sharing its parent transform; do not reparent or alter the native header.
             var visible = _available && GameUi.Visible(_header)
                 && _header!.Get<float>("alpha") > 0;
-            if (!BattleStatusLayout.CounterReady(visible, Time.unscaledTime, ref _visibleSince))
+            if (!BattleStatusLayout.CounterReady(visible, Time.time, ref _visibleSince))
             {
                 if (_shown)
                 {
@@ -779,6 +782,8 @@ internal static class BattleStatusUi
         if (_handTip) { _handTip = false; GameUi.Root?.Call("HideTooltips"); }
         foreach (var row in Rows) GameUi.Dispose(row.Panel);
         Rows.Clear();
+        if (_played?.Get<bool>("isDisposed") == false) _played.Set("fairyBatching", false);
+        _played = null;
         GameUi.Dispose(_tooltip?.Root);
         _tooltip = null;
         _ui = _fight = null;

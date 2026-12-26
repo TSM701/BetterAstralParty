@@ -1,5 +1,7 @@
 namespace BetterAstralParty;
 
+internal enum InputAlert { None, Wait, End }
+
 internal static class InputAttentionState
 {
     internal static string Normalize(string? mode) => mode switch
@@ -27,6 +29,13 @@ internal static class InputAttentionState
     // A wait already on screen when the player left was seen: it gets no alert, however often the focus comes and goes
     // (2026-12-05: twelve alerts in 25 s while EZ2ON and the game passed the focus back and forth). It ends with the wait.
     internal static bool Seen(bool seen, bool leaving, bool waiting) => waiting && (seen || leaving);
+    // A match over (SETTLEMENT, 5) that was seen running (4) since the player left. Own PvE matches only: a room disposed after a
+    // replay keeps state 5, and so does a result screen the player has already been to, whose return forgot `watched`.
+    internal static bool Ended(ref bool watched, bool match, int state) => (watched |= match && state == 4) && match && state == 5;
+    // What to alert of, given what is shown. `ended`: a match that ran while the player was away is over. That alert stays
+    // until the player is back, whatever becomes of the room, unless a new match needs them.
+    internal static InputAlert Alert(InputAlert shown, bool waiting, bool ended) =>
+        waiting ? InputAlert.Wait : ended || shown == InputAlert.End ? InputAlert.End : InputAlert.None;
 }
 
 // HomeEscQuit: an Esc asks only on a home that was idle the frame before it and still is the frame after it, so an Esc that

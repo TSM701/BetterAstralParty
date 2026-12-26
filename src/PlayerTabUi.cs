@@ -87,7 +87,7 @@ internal static class PlayerTabUi
         // Same public count as Combat Status; the role is the native CharacterTagType the preparation screen shows.
         var count = player.Get("cardContainer")?.Get<int>("CardCount") ?? -1;
         // RoomPlayer.characterConfig is a CharacterHandle (Id only); the role lives in the Character table.
-        var id = player.Field("player")?.Field("characterConfig")?.Field("Id")?.Value<int>() ?? 0;
+        var id = player.Field("player")?.Field("characterConfig")?.Field<int>("Id") ?? 0;
         var text = CharacterRole.Label(id > 0 ? PrepSkillInfoUi.Config(id)?.Get<int>("TagType") ?? 0 : 0, ModText.Korean);
         (int Left, int Total)? cooldown = null;
         // The turns have their own breaker: a failed lookup hides only the skill part.

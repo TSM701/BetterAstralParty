@@ -8,10 +8,12 @@ namespace BetterAstralParty;
 // Resolve its actual runtime metadata; never load a second copy of game code.
 internal sealed unsafe class RuntimeObject
 {
-    // One strong IL2CPP GC handle per wrapper, as Il2CppInterop's Il2CppObjectBase takes, without that second managed object.
-    // The IL2CPP heap never moves objects, so the pointer and class are read once instead of on every access. Hundreds of
-    // wrappers are made each frame; their finalizable objects set the CLR GC pauses the 2026-11-12 play logs showed.
-    private readonly IntPtr _handle;
+    // One strong IL2CPP GC handle per wrapper, as Il2CppInterop's Il2CppObjectBase takes. The IL2CPP heap never moves objects,
+    // so the pointer and class are read once instead of on every access. The wrapper has no finalizer: what a CLR collection
+    // takes is the finalizers it meets (2026-12-25: with those of 110,000 wrappers 6 to 8 ms every 15 s), so the handle is
+    // freed by its owner, a small object of its own or, for boxed values and strings, one for many (Handles). An owner goes
+    // once no wrapper refers to it, so a handle is never freed before its wrapper is gone.
+    private readonly object _owner;
     private IntPtr _class;
     internal IntPtr Pointer { get; }
     internal IntPtr Class => _class != IntPtr.Zero ? _class : _class = IL2CPP.il2cpp_object_get_class(Pointer);
@@ -310,7 +312,8 @@ internal sealed unsafe class RuntimeObject
     // the managed costs the call log cannot show (2026-11-17: the grouped hand stayed at 0.2-0.3 ms a frame after its native
     // calls fell by 60).
     private static readonly Dictionary<string, (long Total, long Max)> LapTicks = new();
-    private static long _wrappersMade;
+    // Boxed values and strings, shared ordinary objects, and those made by the public constructor.
+    private static long _boxedMade, _sharedMade, _directMade;
     internal static long LapStart() => _counting ? Stopwatch.GetTimestamp() : 0;
     internal static void Lap(string label, ref long start)
     {
@@ -343,7 +346,7 @@ internal sealed unsafe class RuntimeObject
     private static void FlushCalls()
     {
         _counting = CountCalls && Plugin.Diagnostics?.IsRecording == true;
-        if (!_counting) { CallCounts.Clear(); LapTicks.Clear(); SlowCalls.Clear(); _wrappersMade = 0; _countedFrames = 0; return; }
+        if (!_counting) { CallCounts.Clear(); LapTicks.Clear(); SlowCalls.Clear(); _boxedMade = _sharedMade = _directMade = 0; _countedFrames = 0; return; }
         _countedFrames++;
         if (_countedSince == 0) _countedSince = Stopwatch.GetTimestamp();
         if (Stopwatch.GetTimestamp() - _countedSince < 10 * Stopwatch.Frequency) return;
@@ -356,7 +359,9 @@ internal sealed unsafe class RuntimeObject
                 .Append((top[i].Value / (double)_countedFrames).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
         Plugin.Diagnostics?.Write(line.ToString());
         var laps = new StringBuilder("performance_laps frames=").Append(_countedFrames).Append("; wrappers_per_frame=")
-            .Append((_wrappersMade / (double)_countedFrames).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
+            .Append(((_boxedMade + _sharedMade + _directMade) / (double)_countedFrames).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
+        foreach (var (name, made) in new[] { ("boxed", _boxedMade), ("shared", _sharedMade), ("direct", _directMade) })
+            laps.Append("; ").Append(name).Append('=').Append((made / (double)_countedFrames).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
         foreach (var pair in LapTicks)
             laps.Append("; ").Append(pair.Key).Append("_us=")
                 .Append((pair.Value.Total * 1e6 / Stopwatch.Frequency / _countedFrames).ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
@@ -367,7 +372,7 @@ internal sealed unsafe class RuntimeObject
         if (SlowCalls.Count > 0)
             Plugin.Diagnostics?.Write("performance_slow_calls " + string.Join("; ", SlowCalls.OrderByDescending(pair => pair.Value.Max).Take(12)
                 .Select(pair => $"{MethodLabel(pair.Key)}={Longest(pair.Value.Max)}ms x{pair.Value.Count}")));
-        LapTicks.Clear(); SlowCalls.Clear(); _wrappersMade = 0;
+        LapTicks.Clear(); SlowCalls.Clear(); _boxedMade = _sharedMade = _directMade = 0;
         CallCounts.Clear(); _countedFrames = 0; _countedSince = Stopwatch.GetTimestamp();
     }
 
@@ -413,35 +418,60 @@ internal sealed unsafe class RuntimeObject
         CheckedFeatures.Add(feature);
     }
 
-    internal RuntimeObject(IntPtr pointer)
+    internal RuntimeObject(IntPtr pointer) : this(pointer, false) { if (_counting) _directMade++; }
+    internal RuntimeObject(Il2CppSystem.Object value) : this(value.Pointer) { }
+    private RuntimeObject(IntPtr pointer, bool boxed)
     {
         if (pointer == IntPtr.Zero) throw new NullReferenceException("Native object required");
         Pointer = pointer;
-        _handle = IL2CPP.il2cpp_gchandle_new(pointer, false);
-        if (_counting) _wrappersMade++;
+        _owner = boxed ? Handles.Hold(pointer) : new Handle(pointer);
     }
-    internal RuntimeObject(Il2CppSystem.Object value) : this(value.Pointer) { }
-    ~RuntimeObject() => IL2CPP.il2cpp_gchandle_free(_handle);
+    private sealed class Handle
+    {
+        private readonly IntPtr _handle;
+        internal Handle(IntPtr pointer) => _handle = IL2CPP.il2cpp_gchandle_new(pointer, false);
+        ~Handle() => IL2CPP.il2cpp_gchandle_free(_handle);
+    }
+    // The handles of 64 boxed values and strings wrapped one after another, freed together once the last of their wrappers is
+    // gone. One that a feature keeps holds the other 63 small boxes with it; an ordinary object, which can be a whole panel,
+    // never comes here. 256 were as fast (gcbench2), so the size that keeps less.
+    private sealed class Handles
+    {
+        [ThreadStatic] private static Handles? _filling;
+        private readonly IntPtr[] _held = new IntPtr[64];
+        private int _count;
+        internal static Handles Hold(IntPtr pointer)
+        {
+            var owner = _filling;
+            if (owner == null || owner._count == owner._held.Length) _filling = owner = new Handles();
+            owner._held[owner._count] = IL2CPP.il2cpp_gchandle_new(pointer, false);
+            owner._count++;
+            return owner;
+        }
+        ~Handles() { for (var i = 0; i < _count; i++) IL2CPP.il2cpp_gchandle_free(_held[i]); }
+    }
     private static RuntimeObject? Wrap(IntPtr pointer) => pointer == IntPtr.Zero ? null : Shared(pointer);
 
     // Wrappers are shared by pointer while one is alive (2026-11-17: about 185 were made each frame, mostly for the same
     // cards, parents and panels, and each 10-second window's slowest tick held a 10 ms CLR collection). The table keeps only
-    // short weak references, cleared before a wrapper's finalizer frees its handle, so a wrapper still goes with the last
-    // code holding it and the native object it holds is never handed out after its handle is freed. Boxed values and
-    // strings, new objects on almost every call, are wrapped fresh. One table per thread.
+    // short weak references, cleared in the collection that finds the wrapper gone, before its owner's finalizer frees the
+    // handle, so a wrapper still goes with the last code holding it and the native object it holds is never handed out after
+    // its handle is freed. Boxed values and strings, new objects on almost every call, are wrapped fresh. One table per thread.
     [ThreadStatic] private static Dictionary<IntPtr, WeakReference<RuntimeObject>>? _shared;
     [ThreadStatic] private static int _sweepAt;
     private static IntPtr _stringClass;
-    private static RuntimeObject Shared(IntPtr pointer)
+    internal static RuntimeObject Shared(IntPtr pointer)
     {
+        if (pointer == IntPtr.Zero) throw new NullReferenceException("Native object required");
         var klass = IL2CPP.il2cpp_object_get_class(pointer);
         if (_stringClass == IntPtr.Zero) _stringClass = IL2CPP.il2cpp_object_get_class(IL2CPP.ManagedStringToIl2Cpp(""));
-        if (klass == _stringClass || IL2CPP.il2cpp_class_is_valuetype(klass)) return new RuntimeObject(pointer);
+        if (klass == _stringClass || IL2CPP.il2cpp_class_is_valuetype(klass)) { if (_counting) _boxedMade++; return new RuntimeObject(pointer, true); }
         var table = _shared ??= new Dictionary<IntPtr, WeakReference<RuntimeObject>>();
         if (table.TryGetValue(pointer, out var weak))
         {
             if (weak.TryGetTarget(out var known)) return known;
-            var again = new RuntimeObject(pointer);
+            if (_counting) _sharedMade++;
+            var again = new RuntimeObject(pointer, false);
             weak.SetTarget(again);
             return again;
         }
@@ -453,7 +483,8 @@ internal sealed unsafe class RuntimeObject
             foreach (var key in dead) table.Remove(key);
             _sweepAt = table.Count * 2;
         }
-        var made = new RuntimeObject(pointer);
+        if (_counting) _sharedMade++;
+        var made = new RuntimeObject(pointer, false);
         table[pointer] = new WeakReference<RuntimeObject>(made);
         return made;
     }
@@ -510,11 +541,20 @@ internal sealed unsafe class RuntimeObject
         throw new MissingFieldException("Native field missing: " + target + hint);
     }
 
-    internal RuntimeObject? Field(string name) => Wrap(IL2CPP.il2cpp_field_get_value_object(FieldInfo(Class, name), Pointer));
+    internal RuntimeObject? Field(string name)
+    {
+        var value = Wrap(IL2CPP.il2cpp_field_get_value_object(FieldInfo(Class, name), Pointer));
+        GC.KeepAlive(this);
+        return value;
+    }
     internal T Field<T>(string name) where T : unmanaged
     {
         var field = FieldInfo(Class, name);
-        CheckValue<T>(IL2CPP.il2cpp_class_from_type(IL2CPP.il2cpp_field_get_type(field)));
+        if (!CheckedFields.Contains((field, typeof(T))))
+        {
+            CheckValue<T>(IL2CPP.il2cpp_class_from_type(IL2CPP.il2cpp_field_get_type(field)));
+            CheckedFields.Add((field, typeof(T)));
+        }
         // Copy the live value without a native box, managed wrapper or extra GC handle.
         T value = default;
         IL2CPP.il2cpp_field_get_value(Pointer, field, &value);
@@ -602,12 +642,16 @@ internal sealed unsafe class RuntimeObject
     internal T Value<T>() where T : unmanaged
     {
         CheckValue<T>(Class);
-        return *(T*)IL2CPP.il2cpp_object_unbox(Pointer);
+        var value = *(T*)IL2CPP.il2cpp_object_unbox(Pointer);
+        GC.KeepAlive(this);
+        return value;
     }
     internal string String()
     {
         if (TypeName != "String") throw new InvalidCastException("Expected System.String");
-        return IL2CPP.Il2CppStringToManaged(Pointer) ?? "";
+        var text = IL2CPP.Il2CppStringToManaged(Pointer) ?? "";
+        GC.KeepAlive(this);
+        return text;
     }
     private static string Accessor(Dictionary<string, string> names, string prefix, string property)
     {
@@ -622,15 +666,15 @@ internal sealed unsafe class RuntimeObject
         var link = ChainOffset(method, property, out var nextProperty);
         if (link >= 0 && *(IntPtr*)((byte*)Pointer + link) is var holder && holder != IntPtr.Zero)
         {
-            var reached = GetPointerOf(holder, nextProperty);
+            var reached = Wrap(GetPointerOf(holder, nextProperty));
             GC.KeepAlive(this);
-            return Wrap(reached);
+            return reached;
         }
         var plain = PlainOffset(method, property);
         if (plain < 0 || !PlainReferences.Contains(method)) return Call(name);
-        var pointer = *(IntPtr*)((byte*)Pointer + plain);
+        var value = Wrap(*(IntPtr*)((byte*)Pointer + plain));
         GC.KeepAlive(this);
-        return Wrap(pointer);
+        return value;
     }
     internal T Get<T>(string property) where T : unmanaged
     {
@@ -673,6 +717,7 @@ internal sealed unsafe class RuntimeObject
         var field = FieldInfo(Class, name);
         CheckValue<T>(IL2CPP.il2cpp_class_from_type(IL2CPP.il2cpp_field_get_type(field)));
         IL2CPP.il2cpp_field_set_value(Pointer, field, &value);
+        GC.KeepAlive(this);
     }
     internal void SetField(string name, RuntimeObject? value)
     {
@@ -684,12 +729,13 @@ internal sealed unsafe class RuntimeObject
     }
     internal void SetField(string name, string value)
     {
-        var str = new RuntimeObject(IL2CPP.ManagedStringToIl2Cpp(value));
         var field = FieldInfo(Class, name);
         CheckArgument(IL2CPP.il2cpp_field_get_type(field), value);
-        // Reference fields take the object pointer itself, unlike unmanaged value fields.
-        IL2CPP.il2cpp_field_set_value(Pointer, field, (void*)str.Pointer);
-        GC.KeepAlive(str);
+        // Reference fields take the object pointer itself, unlike unmanaged value fields. The field holds the string from then on.
+        var str = IL2CPP.ManagedStringToIl2Cpp(value);
+        var held = IL2CPP.il2cpp_gchandle_new(str, false);
+        try { IL2CPP.il2cpp_field_set_value(Pointer, field, (void*)str); }
+        finally { IL2CPP.il2cpp_gchandle_free(held); }
         GC.KeepAlive(this);
     }
 
@@ -719,8 +765,9 @@ internal sealed unsafe class RuntimeObject
         var info = MethodInfo(Class, method, 1); ValueParameter<A>(info, 0);
         if (typeof(A) == typeof(int) && ComputedKind(info, method) == ChildAt && ChildAtOf(Pointer, *(int*)&a) is var child && child != IntPtr.Zero)
         {
+            var made = Wrap(child);
             GC.KeepAlive(this);
-            return Wrap(child)!;
+            return made;
         }
         if (typeof(A) == typeof(bool) && GuardOffset(info, method) is { First: >= 0, Second: < 0 } guard
             && *(bool*)((byte*)Pointer + guard.First) == *(bool*)&a)
@@ -928,48 +975,54 @@ internal sealed unsafe class RuntimeObject
         var method = overload != IntPtr.Zero ? overload : MethodInfo(klass, name, args.Length);
         var values = stackalloc byte[args.Length * 32];
         var pointers = stackalloc void*[args.Length];
-        List<RuntimeObject>? strings = null;
-        for (var i = 0; i < args.Length; i++)
+        // The strings made for this call, held while it runs.
+        var held = stackalloc IntPtr[args.Length];
+        var holding = 0;
+        try
         {
-            CheckArgument(IL2CPP.il2cpp_method_get_param(method, (uint)i), args[i]);
-            var slot = values + i * 32;
-            pointers[i] = slot;
-            switch (args[i])
+            for (var i = 0; i < args.Length; i++)
             {
-                case null: pointers[i] = null; break;
-                case RuntimeObject obj: pointers[i] = (void*)obj.Pointer; break;
-                case string s:
-                    var str = new RuntimeObject(IL2CPP.ManagedStringToIl2Cpp(s));
-                    (strings ??= new()).Add(str);
-                    pointers[i] = (void*)str.Pointer;
-                    break;
-                case int n: *(int*)slot = n; break;
-                case long id: *(long*)slot = id; break;
-                case float f: *(float*)slot = f; break;
-                case double d: *(double*)slot = d; break;
-                case bool b: *slot = b ? (byte)1 : (byte)0; break;
-                case UnityEngine.Color color: *(UnityEngine.Color*)slot = color; break;
-                case UnityEngine.Vector2 point: *(UnityEngine.Vector2*)slot = point; break;
-                case UnityEngine.Vector3 point: *(UnityEngine.Vector3*)slot = point; break;
-                case UnityEngine.Quaternion rotation: *(UnityEngine.Quaternion*)slot = rotation; break;
-                case UnityEngine.Rect region: *(UnityEngine.Rect*)slot = region; break;
-                case NullableRect grid:
-                    // Where the runtime's own fields sit (CheckNullableRect read them for this parameter above).
-                    new Span<byte>(slot, _nullableRect.Size).Clear();
-                    slot[_nullableRect.Flag] = grid.HasValue ? (byte)1 : (byte)0;
-                    *(UnityEngine.Rect*)(slot + _nullableRect.Value) = grid.Value;
-                    break;
-                default: throw new ArgumentException("Unsupported runtime argument");
+                CheckArgument(IL2CPP.il2cpp_method_get_param(method, (uint)i), args[i]);
+                var slot = values + i * 32;
+                pointers[i] = slot;
+                switch (args[i])
+                {
+                    case null: pointers[i] = null; break;
+                    case RuntimeObject obj: pointers[i] = (void*)obj.Pointer; break;
+                    case string s:
+                        var text = IL2CPP.ManagedStringToIl2Cpp(s);
+                        held[holding] = IL2CPP.il2cpp_gchandle_new(text, false);
+                        holding++;
+                        pointers[i] = (void*)text;
+                        break;
+                    case int n: *(int*)slot = n; break;
+                    case long id: *(long*)slot = id; break;
+                    case float f: *(float*)slot = f; break;
+                    case double d: *(double*)slot = d; break;
+                    case bool b: *slot = b ? (byte)1 : (byte)0; break;
+                    case UnityEngine.Color color: *(UnityEngine.Color*)slot = color; break;
+                    case UnityEngine.Vector2 point: *(UnityEngine.Vector2*)slot = point; break;
+                    case UnityEngine.Vector3 point: *(UnityEngine.Vector3*)slot = point; break;
+                    case UnityEngine.Quaternion rotation: *(UnityEngine.Quaternion*)slot = rotation; break;
+                    case UnityEngine.Rect region: *(UnityEngine.Rect*)slot = region; break;
+                    case NullableRect grid:
+                        // Where the runtime's own fields sit (CheckNullableRect read them for this parameter above).
+                        new Span<byte>(slot, _nullableRect.Size).Clear();
+                        slot[_nullableRect.Flag] = grid.HasValue ? (byte)1 : (byte)0;
+                        *(UnityEngine.Rect*)(slot + _nullableRect.Value) = grid.Value;
+                        break;
+                    default: throw new ArgumentException("Unsupported runtime argument");
+                }
             }
+            IntPtr exception = IntPtr.Zero;
+            var began = Counted(method);
+            var result = IL2CPP.il2cpp_runtime_invoke(method, instance, pointers, ref exception);
+            Called(method, began);
+            GC.KeepAlive(args);
+            if (exception != IntPtr.Zero) throw new InvalidOperationException($"Game UI call failed: {name}");
+            return Wrap(result);
         }
-        IntPtr exception = IntPtr.Zero;
-        var began = Counted(method);
-        var result = IL2CPP.il2cpp_runtime_invoke(method, instance, pointers, ref exception);
-        Called(method, began);
-        GC.KeepAlive(strings);
-        GC.KeepAlive(args);
-        if (exception != IntPtr.Zero) throw new InvalidOperationException($"Game UI call failed: {name}");
-        return Wrap(result);
+        finally { while (holding > 0) IL2CPP.il2cpp_gchandle_free(held[--holding]); }
     }
 
     // Verify before unboxing/writing/invoking; never guess an overload after an update.

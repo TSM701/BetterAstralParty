@@ -276,6 +276,7 @@ internal sealed class RuntimeObject
     internal static RuntimeObject Button(float x) { var result = Node(("x", x)); result.Kind = "button"; return result; }
     internal string Snapshot() => string.Join("|", new[] { "x", "y", "alpha", "touchable", "grayed", "visible", "width", "height" }.Select(key => Members[key]));
     internal RuntimeObject? Get(string name) => Members.TryGetValue(name, out var value) ? value as RuntimeObject : null;
+    internal T Field<T>(string name) => Field(name)!.Value<T>();
     internal RuntimeObject? Field(string name) => Get(name);
     internal T Get<T>(string name) => Members.TryGetValue(name, out var value) && value is T typed ? typed : throw new Exception("Unexpected getter " + name);
     internal string String() => Get<string>("value");

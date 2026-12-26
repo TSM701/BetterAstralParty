@@ -54,6 +54,8 @@ internal static class GameUi
     private static int _hitFrame = -1;
     internal static bool HomeAvailable { get; private set; }
     internal static bool HomeSeen { get; private set; } // The home panel was found in this run.
+    // The game is past its login: a reconnect can lead into the room without the home (2026-12-25).
+    internal static bool PastLogin => HomeSeen || PvpSafety.InRoom;
     internal static RuntimeObject? Root => _root;
 
     // Read current native state at display time; HomeAvailable is a sampled discovery hint.
@@ -82,7 +84,7 @@ internal static class GameUi
         // Verified native NONE=0; a disposed team has TeamId=0 with stale MatchStatus. A room state without a localRoom is a
         // disposed room, as PvpSafety reads it: a replay played to its end leaves roomStateType at 5 (RoomController.Dispose
         // keeps it), which refused the home Esc question and the update toast until restart (user-reported 2026-11-18).
-        var state = room.Field("roomStateType")!.Value<int>();
+        var state = room.Field<int>("roomStateType");
         if (state != 0 && room.Get("localRoom") == null) state = 0;
         return new(true, Visible(_home), currentHome, controlsReady, blocked, match.Get<long>("TeamId"), state, logic.Get<long>("connectRoomId"));
     }
@@ -377,6 +379,7 @@ internal static class GameUi
         }
         // Read one known native menu label; never scan player names or translated mod labels.
         ModText.Select(Plugin.Language.Value, home.Field("btn_Activity")?.Call("GetChild", "n8")?.Get("text")?.String());
+        if (ModText.HomeKorean is { } korean && Plugin.AutoLanguageKorean.Value != korean) Plugin.AutoLanguageKorean.Value = korean;
         if (_home?.Pointer != home.Pointer || _menu == null || _menu.Get<bool>("isDisposed"))
         {
             Dispose(_menu);
@@ -679,6 +682,8 @@ internal static class GameUi
         HomeMenuPlacement.Clear();
         if (_menu == null) return;
         var menu = _menu;
+        // Gone with a home the game disposed while it showed (a kick to the login screen): touching it would throw.
+        if (menu.Get<bool>("isDisposed")) { _menu = null; return; }
         try { menu.Set("touchable", false); }
         finally
         {
@@ -942,9 +947,9 @@ internal static class GameUi
         if (!int.TryParse(defenderUi.Field("txt_Life")!.Get("text")!.String(), NumberStyles.Integer,
                 CultureInfo.InvariantCulture, out var hp)) return;
         if (Plugin.Diagnostics.IsRecording)
-            Plugin.Diagnostics.State("combat.inputs", $"hp={hp}; attackMin={atk.Field("minATK")!.Value<int>()}; "
-                + $"attackMax={atk.Field("maxATK")!.Value<int>()}; defenseMin={def!.Field("minDEF")!.Value<int>()}; "
-                + $"defenseMax={def.Field("maxDEF")!.Value<int>()}");
+            Plugin.Diagnostics.State("combat.inputs", $"hp={hp}; attackMin={atk.Field<int>("minATK")}; "
+                + $"attackMax={atk.Field<int>("maxATK")}; defenseMin={def!.Field<int>("minDEF")}; "
+                + $"defenseMax={def.Field<int>("maxDEF")}");
         RuntimeObject.Lap("fight.actors", ref lap);
         FinalDamageUi.Update(fight, ui, attackerUi, defenderUi, step, hp, step == 5 ? ServerFight.Decided(director) : null);
         RuntimeObject.Lap("fight.damage", ref lap);
@@ -961,7 +966,7 @@ internal static class GameUi
         var incomingBonus = PublicCombatEffects.Read(fight.Field("_DefenderData"), "defender", fight.Field("_AttackerData"));
         if (incomingBonus == null) { CardDiceUi.Clear(); return; }
         var defenderPlayer = fight.Field("_DefenderData")?.Get<int>("characterType") == 1;
-        var (defenseMin, defenseMax) = PublicCombatEffects.Defense(def!.Field("minDEF")!.Value<int>(), def.Field("maxDEF")!.Value<int>(),
+        var (defenseMin, defenseMax) = PublicCombatEffects.Defense(def!.Field<int>("minDEF"), def.Field<int>("maxDEF"),
             fight.Field("_DefenderData")?.Get("Property")?.Field("DEF")?.Get<int>("Value") ?? 0, incomingBonus.Value.IgnoreDefense);
         // Who may see the rolled card values and a played Powerful Attack is CardKoMinimum.SeesRolled / SeesBoost (self-tested).
         // Buttons that take a press again are the next choice, not yet made.
@@ -978,7 +983,7 @@ internal static class GameUi
             var counter = fight.Field("_DefenderData")?.Get("Property")?.Field("Counter");
             int.TryParse(attackerUi.Field("txt_Life")!.Get("text")!.String(), NumberStyles.Integer,
                 CultureInfo.InvariantCulture, out var attackerHp);
-            CardUi.Update(fight, ui, CardUi.WithPlayed(fight, CardKoMinimum.WithRolled(new(mapType, hp, atk.Field("minATK")!.Value<int>(), atk.Field("maxATK")!.Value<int>(),
+            CardUi.Update(fight, ui, CardUi.WithPlayed(fight, CardKoMinimum.WithRolled(new(mapType, hp, atk.Field<int>("minATK"), atk.Field<int>("maxATK"),
                 defenseMin, defenseMax)
                 { Modifiers = viewer == 1 ? incomingBonus.Value with { DodgeBonus = ServerFight.DodgeBonus(director) } : incomingBonus.Value, Boost = boost,
                     CounterAvailable = counter?.Get<bool>("Value") == true && !answering, AttackerHp = attackerHp, DefenderPlayer = defenderPlayer }, rolled), viewer),
@@ -987,7 +992,7 @@ internal static class GameUi
             return;
         }
         // The defender's evade cards (user-decided 2026-12-08): the local defender's own, or rolled values the viewer may see.
-        var resolved = CardUi.WithPlayed(fight, new(mapType, hp, atk.Field("minATK")!.Value<int>(), atk.Field("maxATK")!.Value<int>(), defenseMin, defenseMax)
+        var resolved = CardUi.WithPlayed(fight, new(mapType, hp, atk.Field<int>("minATK"), atk.Field<int>("maxATK"), defenseMin, defenseMax)
         {
             Modifiers = incomingBonus.Value with { DodgeBonus = viewer == 1 || seesRolled ? ServerFight.DodgeBonus(director) : 0 },
             Boost = boost, DefenderPlayer = defenderPlayer
@@ -1006,7 +1011,7 @@ internal static class GameUi
                 Visible(point), die, incomingBonus.Value.AttackDice.ZeroOnly)) return;
         // The rolled card values as the KO view beside it has them (a local defender still choosing has none).
         resolved = CardKoMinimum.WithRolled(resolved, rolled);
-        var input = new VisibleCombat(mapType, hp, resolved.AttackMin, resolved.AttackMax, die, resolved.DefenseMin, resolved.DefenseMax, !fight.Field("dodgeNoAvailable")!.Value<bool>())
+        var input = new VisibleCombat(mapType, hp, resolved.AttackMin, resolved.AttackMax, die, resolved.DefenseMin, resolved.DefenseMax, !fight.Field<bool>("dodgeNoAvailable"))
             { Modifiers = resolved.Modifiers, Boost = resolved.Boost };
         var rolls = CardUi.DefenseRolls(fight, viewer, input.DefenseMin, input.DefenseMax);
         // The same range can come from one card in one fight and from two in the next.
@@ -1144,7 +1149,7 @@ internal static class GameUi
                 for (var index = 0; index < values.Length; index++) values[index] = parameters.Call("get_Item", index)!.Value<int>();
                 // Null, an effect the model does not know: left out, so the chance shown is at most too low.
                 if (CardAdvisor.FromConfig(config.Get<int>("Id"), effect, config.Get<int>("CardType"), values, config.Get("BuffIds")!.Get<int>("Count"),
-                    config.Get("CardIds")!.Get<int>("Count"), fight.Call("GetCost", id, card.Field("CardId")!.Value<int>(), card)!.Value<int>()) is { } bonus) cards.Add(bonus);
+                    config.Get("CardIds")!.Get<int>("Count"), fight.Call("GetCost", id, card.Field<int>("CardId"), card)!.Value<int>()) is { } bonus) cards.Add(bonus);
             }
             return _encounterHand = (cards.ToArray(), 3 + self.Get("Property")!.Field("level")!.Get<int>("Value"));
         }

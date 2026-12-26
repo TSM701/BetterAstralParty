@@ -21,6 +21,7 @@ FightPipCheck.Run();
 ReplayKeeperCheck.Run();
 LoaderSwapCheck.Run();
 CustomFrameRateCheck.Run();
+BackgroundFrameLimitCheck.Run();
 GameWindowCheck.Run();
 BotMarkerCheck.Run();
 RoomMemoryCheck.Run();
@@ -30,6 +31,9 @@ ThanksRangeCheck.Run();
 ManualInstallCheck.Run();
 PickBuyAllCheck.Run();
 SkillCheckPlanCheck.Run();
+PlateRestPlanCheck.Run();
+SlowCoresCheck.Run();
+LevelMoveCheck.Run();
 CardPlanCheck.Run();
 AirbagPlanCheck.Run();
 DevMenuCheck.Run();
@@ -357,6 +361,20 @@ foreach (var pending in new[] { 0, 1, 3 })
         seen = InputAttentionState.Seen(seen, leaving, waiting);
         if ((waiting && !seen) != alert) throw new Exception("Input alert once a wait, not on every focus change");
     }
+}
+// The match end alert replaces a wait's, stays until the player is back (InputAttention.Stop shows None again) and gives way
+// to a new match that needs them. Each step is (waiting, ended, alert expected).
+{
+    // Match, room state, over: running then over, a replay of one, a room gone, the result screen left again (watched forgotten), and the next match.
+    var watched = false;
+    foreach (var (match, state, over) in new[] { (true, 5, false), (true, 4, false), (true, 5, true), (true, 5, true), (false, 5, false), (false, 0, false), (true, 4, false), (true, 5, true) })
+        if (InputAttentionState.Ended(ref watched, match, state) != over) throw new Exception("Match end seen while away");
+    watched = false;
+    foreach (var (match, state) in new[] { (true, 5), (false, 4), (false, 5), (true, 5), (true, 3) })
+        if (InputAttentionState.Ended(ref watched, match, state)) throw new Exception("Match end the player saw, or no own match");
+    var shown = InputAlert.None;
+    foreach (var (waiting, ended, alert) in new[] { (true, false, InputAlert.Wait), (false, true, InputAlert.End), (false, false, InputAlert.End), (true, false, InputAlert.Wait), (false, false, InputAlert.None) })
+        if ((shown = InputAttentionState.Alert(shown, waiting, ended)) != alert) throw new Exception("Match end alert order");
 }
 foreach (var name in new[] { "RelicWindow", "LoseCardWindow", "LandShopWindow", "AssistVoteWindow", "LandBuildShopWindow" })
     if (!InputAttentionState.InputWindow(name)) throw new Exception("Untimed input dialog missing");

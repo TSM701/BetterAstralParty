@@ -18,8 +18,10 @@ namespace BetterAstralParty
         internal static RuntimeObject List(params RuntimeObject[] values) => new() { Scalar = values };
         internal static readonly Dictionary<string, RuntimeObject> Tables = new();
         internal RuntimeObject? Get(string key) => Members.GetValueOrDefault(key);
+        internal T Field<T>(string name) => Field(name)!.Value<T>();
         internal RuntimeObject? Field(string key) => Get(key);
-        internal T Get<T>(string key) => key == "Count" ? (T)(object)((RuntimeObject[])Scalar!).Length : Get(key)!.Value<T>();
+        // Players here leave characterType out where a test does not turn on it.
+        internal T Get<T>(string key) => key == "Count" ? (T)(object)((RuntimeObject[])Scalar!).Length : key == "characterType" && Get(key) == null ? default! : Get(key)!.Value<T>();
         internal T Value<T>() => (T)Scalar!;
         internal RuntimeObject? Call(string key, params object[] args) => Scalar is Dictionary<int, RuntimeObject> table
             ? key == "ContainsKey" ? Number(table.ContainsKey((int)args[0])) : table[(int)args[0]]
@@ -159,6 +161,8 @@ internal static class PublicCombatEffectsCheck
             Gains(Fighter(new[] { 5001001 }, hp: 10, properties: cured), Monster(), 0, 0, "커터칼 below full HP");
             Gains(Fighter(new[] { 5001301 }, properties: new[] { (10005, 10) }), Monster(), 2, 0, "손전등: +1 per four Starlight");
             Gains(Fighter(new[] { 5004301 }, coins: 43), Monster(), 13, 0, "스타 코인 해머: 30 % of 43 coins");
+            foreach (var (coins, atk) in new[] { (28, 9), (30, 9), (32, 10) })
+                Gains(Fighter(new[] { 5004301 }, coins: coins), Monster(), atk, 0, "스타 코인 해머 rounds up at " + coins);
             Gains(Fighter(new[] { 5004301 }, coins: 20), Monster(), 0, 0, "스타 코인 해머 needs more than 20 coins");
             Gains(Fighter(new[] { 5005201 }), Monster(), 0, 1, "표준 조준경 marks an unmarked target");
             Gains(Fighter(new[] { 5005201 }), Monster(2), 0, 0, "a marked target takes no more from another mark");

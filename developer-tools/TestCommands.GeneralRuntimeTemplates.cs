@@ -126,7 +126,7 @@ namespace UnityEngine {
     public struct Vector2 { public float x, y; public Vector2(float x,float y){this.x=x;this.y=y;} public static Vector2 zero => new(); }
     public struct Color { public float r,g,b,a; public Color(float r,float g,float b,float a){this.r=r;this.g=g;this.b=b;this.a=a;} public static Color black => new(0,0,0,1); }
     public static class Input { public static bool Down, Up; public static bool GetMouseButtonDown(int b)=>Down; public static bool GetMouseButtonUp(int b)=>Up; }
-    public static class Time { public static float unscaledTime; }
+    public static class Time { public static float unscaledTime; public static float time => unscaledTime; }
     public static class Application { public static bool isFocused=true; }
 }
 sealed class RuntimeObject {
@@ -140,6 +140,7 @@ sealed class RuntimeObject {
     public static IntPtr NewPointer() => (IntPtr)(++next);
     public static Dictionary<string,object> DataAt(IntPtr p){if(!all.ContainsKey(p))all[p]=new();return all[p];}
     public RuntimeObject? Get(string key)=>Data.GetValueOrDefault(key) as RuntimeObject;
+    public T Field<T>(string name) where T : unmanaged => Field(name)!.Value<T>();
     public RuntimeObject? Field(string key)=>Get(key);
     public T Get<T>(string key) where T:unmanaged {
         if(key=="numChildren")return (T)(object)1;
@@ -604,6 +605,7 @@ sealed class RuntimeObject {
     internal IntPtr Pointer=(IntPtr)(++next);
     internal readonly Dictionary<string,object?> Data=new() { ["visible"]=true, ["isDisposed"]=false };
     internal RuntimeObject? Get(string name)=>Data[name] as RuntimeObject;
+    internal T Field<T>(string name) => Field(name)!.Value<T>();
     internal RuntimeObject? Field(string name)=>Get(name);
     internal T Get<T>(string name)=>(T)Data[name]!;
     internal T Value<T>()=>(T)Data["value"]!;
@@ -612,7 +614,7 @@ sealed class RuntimeObject {
         ? Get("transition:"+(string)args[0]) : name=="get_Item" ? ((List<RuntimeObject>)Data["items"]!)[(int)args[0]] : throw new Exception("Unexpected native call: "+name);
     internal static RuntimeObject Box(object value) { var result=new RuntimeObject(); result.Data["value"]=value; return result; }
 }
-static class Time { internal static float unscaledTime; }
+static class Time { internal static float time; }
 static class GameUi {
     internal static RuntimeObject? Root;
     internal static bool HomeAvailable;
@@ -748,9 +750,9 @@ __CLEAR__
         Check(_prediction==12 && CardDiceUi.Calls==1 && CardDiceUi.Damage==12 && Rendered==0 && Plugin.Diagnostics.Events==2,"KO view settles from the server while advice and damage art are OFF");
         Update(w.Fight,w.Parent,w.Attack,w.Defense,6,0,null);
         Check(Plugin.Diagnostics.LastResult==(10,12,0) && Plugin.Diagnostics.Results==1,"overkill stays in the frozen figure");
-        w=new World();w.Capture();w.Decide(5);Display();Time.unscaledTime=7;Update(w.Fight,w.Parent,w.Attack,w.Defense,5,10,null);
+        w=new World();w.Capture();w.Decide(5);Display();Time.time=7;Update(w.Fight,w.Parent,w.Attack,w.Defense,5,10,null);
         Check(_resultAt==-1,"the figure is held through the dice show");
-        Update(w.Fight,w.Parent,w.Attack,w.Defense,6,5,null);Time.unscaledTime=8;Update(w.Fight,w.Parent,w.Attack,w.Defense,6,5,null);
+        Update(w.Fight,w.Parent,w.Attack,w.Defense,6,5,null);Time.time=8;Update(w.Fight,w.Parent,w.Attack,w.Defense,6,5,null);
         Check(_resultAt==7 && Plugin.Diagnostics.Results==1,"the result step starts the figure's fade once");
         w=new World();w.Capture();w.Decide(0,dodge:true);
         Check(_prediction==0 && CardDiceUi.Calls==1 && CardDiceUi.Evade && Rendered==1,"an escaped evade shows no damage and settles the KO view as one");

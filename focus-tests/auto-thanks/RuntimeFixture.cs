@@ -6,7 +6,7 @@ using UnityEngine;
 namespace UnityEngine
 {
     public static class Application { public static bool isFocused = true; }
-    public static class Time { public static float unscaledTime; }
+    public static class Time { public static float time, unscaledTime, timeScale = 1f; }
     public static class Input
     {
         public static int touchCount;
@@ -78,7 +78,6 @@ namespace AutoThanksTest
                 "Window" => name is "_btn_QuickReply" or "quickReplyCts" or "_showQuickReply",
                 "Cts" => name == "cts",
                 "RoomLogic" => name == "roomController",
-                "RoomController" => name == "roomStateType",
                 "BattlePlayer" => name == "player",
                 "Listener" => name == "_bridge",
                 "Bridge" => name is "owner" or "_callback0" or "_callback1" or "_captureCallback",
@@ -94,6 +93,7 @@ namespace AutoThanksTest
             {
                 "Cts" => name is "_dispose" or "id",
                 "Battle" => name == "clientFinishReady",
+                "RoomController" => name == "roomStateType",
                 "Bridge" => name == "_isLocking",
                 "Closure" => name == "chatId",
                 _ => false
@@ -205,14 +205,14 @@ namespace AutoThanksTest
             Plugin.AutoThanks.Value = true;
             // The cases below were written for an immediate send; the Random Delay cases turn it on themselves.
             Plugin.AutoThanksDelay.Value = false;
-            Plugin.AutoThanksMinDelay.Value = 0.8f; Plugin.AutoThanksMaxDelay.Value = 3f;
+            Plugin.AutoThanksMinDelay.Value = 0.8f; Plugin.AutoThanksMaxDelay.Value = 3f; Time.timeScale = 1f;
             Window.Parent = Root; Button.Parent = Window;
             Ref(Window, "_btn_QuickReply", Button); Ref(Window, "quickReplyCts", Cts); Ref(Window, "_showQuickReply", new("Transition"));
             Val(Window, "isShowing", true); Val(Button, "touchable", true); Val(Button, "grayed", false); Ref(Button, "onClick", Listener);
             Val(Cts, "_dispose", false); Val(Cts, "id", 41); Val(Cts, "IsCancellationRequested", false); Ref(Cts, "cts", new("CancellationTokenSource"));
             Val(Root, "hasModalWindow", false); Val(Root, "modalWaiting", false); Val(Root, "hasAnyPopup", false);
             Ref(Logic, "room", RoomLogic); Ref(Logic, "watch", Watch); Ref(Logic, "replay", Replay); Ref(Logic, "battle", Battle); Ref(Logic, "account", Account);
-            Ref(RoomLogic, "curRoomInfo", Room); Ref(RoomLogic, "roomController", Controller); Ref(Controller, "roomStateType", RuntimeObject.Box(4));
+            Ref(RoomLogic, "curRoomInfo", Room); Ref(RoomLogic, "roomController", Controller); Val(Controller, "roomStateType", 4);
             Ref(Room, "IsPVE", RuntimeObject.Box(true)); Ref(Room, "GetSelfInfo", new("Player")); Ref(Watch, "PlayerIsWatcher", RuntimeObject.Box(false));
             Ref(Replay, "Session", Session); Val(Session, "CanSendC2S", true); Val(Battle, "clientFinishReady", true);
             Ref(Battle, "GetSelfPlayerData", BattlePlayer); Ref(BattlePlayer, "player", Player); Val(Player, "Id", 1234567890123L); Ref(Account, "GetPlayerID", RuntimeObject.Box(1234567890123L));
@@ -250,8 +250,8 @@ namespace AutoThanksTest
             Gate(name, (w, blocked) => { var n = node(w); if (blocked) { saved = n.References.GetValueOrDefault(member); World.Ref(n, member, null); } else World.Ref(n, member, saved); });
         }
         private static void BoolGate(string name, Func<World, RuntimeObject> node, string member, bool blockedValue) => Gate(name, (w, blocked) => World.Val(node(w), member, blocked ? blockedValue : !blockedValue));
-        // Frames at 60 fps on the unscaled clock the delay reads.
-        private static void Seconds(float seconds) { for (var t = 0f; t < seconds; t += 1f / 60f) { Time.unscaledTime += 1f / 60f; AutoThanksUi.Tick(); } }
+        // Real seconds at 60 fps; the game's clock runs timeScale times as fast.
+        private static void Seconds(float seconds) { for (var t = 0f; t < seconds; t += 1f / 60f) { Time.unscaledTime += 1f / 60f; Time.time += Time.timeScale / 60f; AutoThanksUi.Tick(); } }
         private static World Delayed() { var w = new World(); Plugin.AutoThanksDelay.Value = true; return w; }
         private static void RandomDelay()
         {
@@ -273,6 +273,10 @@ namespace AutoThanksTest
             Assert(w.Listener.Attempts == 0, "No send before the shortest wait");
             Seconds(Plugin.AutoThanksMaxDelay.Value); Assert(w.Listener.Attempts == 1 && w.NativeHandlerCalls == 1, "One send by the longest wait");
             Seconds(3f); Assert(w.Listener.Attempts == 1 && Compatibility.Blocks == 0, "The delayed episode stays consumed");
+            Case("a speed mod shortens the wait as it does the recommendation"); w = Delayed();
+            Plugin.AutoThanksMinDelay.Value = Plugin.AutoThanksMaxDelay.Value = 3f; Time.timeScale = 2f; Seconds(1.4f);
+            Assert(w.Listener.Attempts == 0, "At 2x a wait of 3 s is not over after 1.4 real seconds");
+            Seconds(0.2f); Assert(w.Listener.Attempts == 1, "At 2x it is sent by 1.6 real seconds, inside the recommendation's 2.5");
             Case("manual press during the wait wins"); w = Delayed(); Seconds(0.2f); World.Val(w.Cts, "IsCancellationRequested", true); Seconds(3f);
             Assert(w.Listener.Attempts == 0, "A recommendation the player answered is not sent after the wait");
             Case("recommendation gone during the wait"); w = Delayed(); Seconds(0.2f); w.Button.Visible = false; Seconds(3f);
@@ -314,12 +318,12 @@ namespace AutoThanksTest
             Case("new window identity"); w = new World(); AutoThanksUi.Tick(); w.Window.Pointer += 10000; Frames(); Assert(w.Listener.Attempts == 2, "Window pointer belongs to episode identity");
             Case("native handler manual cancellation"); w = new World(); World.Val(w.Cts, "IsCancellationRequested", true); Frames(); Assert(w.Listener.Attempts == 0, "Already manually accepted/cancelled CTS must not dispatch");
             Case("native handler cancellation after dispatch"); w = new World(); w.Listener.Callback = () => { w.NativeHandlerCalls++; World.Val(w.Cts, "IsCancellationRequested", true); }; Frames(); Assert(w.Listener.Attempts == 1 && w.NativeHandlerCalls == 1, "Respect native cancel side effect");
-            Case("known nonrunning clears even hidden cancelled episode"); w = new World(); AutoThanksUi.Tick(); w.Button.Visible = false; World.Val(w.Cts, "IsCancellationRequested", true); World.Ref(w.Controller, "roomStateType", RuntimeObject.Box(3)); AutoThanksUi.Tick();
-            World.Ref(w.Controller, "roomStateType", RuntimeObject.Box(4)); w.Button.Visible = true; World.Val(w.Cts, "IsCancellationRequested", false); Frames(); Assert(w.Listener.Attempts == 2, "Known scene exit must clear before hidden/cancelled early return");
+            Case("known nonrunning clears even hidden cancelled episode"); w = new World(); AutoThanksUi.Tick(); w.Button.Visible = false; World.Val(w.Cts, "IsCancellationRequested", true); World.Val(w.Controller, "roomStateType", 3); AutoThanksUi.Tick();
+            World.Val(w.Controller, "roomStateType", 4); w.Button.Visible = true; World.Val(w.Cts, "IsCancellationRequested", false); Frames(); Assert(w.Listener.Attempts == 2, "Known scene exit must clear before hidden/cancelled early return");
             Case("all known nonrunning states clear consumed episode");
             foreach (var state in new[] { 0, 1, 2, 3, 5, 6 })
             {
-                w = new World(); AutoThanksUi.Tick(); World.Ref(w.Controller, "roomStateType", RuntimeObject.Box(state)); AutoThanksUi.Tick(); World.Ref(w.Controller, "roomStateType", RuntimeObject.Box(4)); Frames();
+                w = new World(); AutoThanksUi.Tick(); World.Val(w.Controller, "roomStateType", state); AutoThanksUi.Tick(); World.Val(w.Controller, "roomStateType", 4); Frames();
                 Assert(w.Listener.Attempts == 2, "Known nonrunning boundary must clean episode: " + state);
             }
             foreach (var id in new[] { 50000, 50001, 50002 })
@@ -415,8 +419,7 @@ namespace AutoThanksTest
             RefGate("missing room logic", _ => World.Logic, "room");
             RefGate("missing current room", x => x.RoomLogic, "curRoomInfo");
             RefGate("missing room controller", x => x.RoomLogic, "roomController");
-            RefGate("missing room state", x => x.Controller, "roomStateType");
-            Gate("known nonrunning room cleanup boundary", (x, b) => World.Ref(x.Controller, "roomStateType", RuntimeObject.Box(b ? 3 : 4)), true);
+            Gate("known nonrunning room cleanup boundary", (x, b) => World.Val(x.Controller, "roomStateType", b ? 3 : 4), true);
             Gate("PvP room", (x, b) => World.Ref(x.Room, "IsPVE", RuntimeObject.Box(!b)));
             RefGate("unverified PvE result", x => x.Room, "IsPVE");
             RefGate("missing room self", x => x.Room, "GetSelfInfo");
@@ -476,7 +479,7 @@ namespace AutoThanksTest
                     case "non-gratitude": World.Val(w.Closure, "chatId", 50003); break;
                     case "waiting": World.Val(w.Root, "modalWaiting", true); break;
                     case "settings": ModUi.IsOpen = true; break;
-                    case "nonrunning": World.Ref(w.Controller, "roomStateType", RuntimeObject.Box(3)); break;
+                    case "nonrunning": World.Val(w.Controller, "roomStateType", 3); break;
                     case "hidden": w.Button.Visible = false; break;
                 }
                 Frames(); Assert(w.Listener.Attempts == 0 && Compatibility.Blocks == 0, "Background mode cannot bypass eligibility: " + unavailable);

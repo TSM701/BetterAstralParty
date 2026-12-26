@@ -8,6 +8,7 @@
 - Taskbar mode flashes only this process's Unity window, never its console, another process or the foreground window.
 - Windows mode uses the native notification-area balloon API with a temporary application icon and generic localized input-wait message; no identities or game content. It does not register shortcuts, change the registry, steal focus or play sound. OS notification settings can suppress the banner. This is a Shell notification, not a separately registered WinRT toast app; clicking it does not activate the game.
 - Remove the temporary notification on focus return, wait end, OFF, mode change or normal process exit. A Shell failure is diagnosed and disables the feature rather than silently switching modes. Notification history/appearance is controlled by Windows, not by the mod.
+- The end of a match (since 2026.12.9, no switch of its own): one alert in the same mode when the player's own PvE match, seen running since they left, reaches `RoomStateType.SETTLEMENT` (5). It replaces a wait's alert and stays until the game has the focus or a new wait begins. Off whenever Input Alert is Off.
 - Start once per continuous wait, not on every frame. Stop on focus return, wait completion/cancellation/expiry, room exit, setting OFF or compatibility failure.
 - Windows controls the appearance of flashing; OS taskbar settings may affect visibility.
 

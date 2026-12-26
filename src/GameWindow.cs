@@ -42,8 +42,8 @@ internal static class GameWindow
                 if (_ratio && !GameWindowPlan.Is16By9(client)) client = Refit(client);
                 if (client != _last) Save(client);
             }
-            // The game sets its own size at login, so the saved one returns once the home has been reached.
-            else if (!_restored) { if (!GameUi.HomeSeen) return; _restored = true; Restore(); client = Client(_window); }
+            // The game sets its own size at login, so the saved one returns once that is past.
+            else if (!_restored) { if (!GameUi.PastLogin) return; _restored = true; Restore(); client = Client(_window); }
             // A size that changed without a drag while the game's settings window is open is the game's resolution: it wins and
             // clears ours. Other changes, such as the two seen on 2026-12-05 while EZ2ON ran full screen, keep the saved size.
             else if (client != _last && Plugin.WindowSizeSaved.Value != "" && GameUi.Root is { } root

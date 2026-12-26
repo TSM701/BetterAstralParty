@@ -18,6 +18,7 @@ namespace BetterAstralParty
         internal RuntimeObject(string type) => TypeName = type;
         private void Read(string kind, string member, int index = -1)
         { if (Native && Check.Capture) Check.Reads.Add(new(Pointer, kind, member, index)); }
+        internal T Field<T>(string name) => Field(name)!.Value<T>();
         internal RuntimeObject? Field(string name) { Read("field", name); return References.GetValueOrDefault(name); }
         internal RuntimeObject? Get(string name) { Read("get", name); return References.GetValueOrDefault(name); }
         internal T Get<T>(string name)

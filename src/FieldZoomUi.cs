@@ -53,6 +53,13 @@ internal static class FieldZoomUi
         catch (Exception ex) { Compatibility.Block("FieldZoom", ex, Clear); }
     }
 
+    // The camera alone, without the plates and their opacity: the frame test's step without BAP's tick.
+    internal static void TickCamera()
+    {
+        try { if (Compatibility.Allowed("FieldZoom")) Update(); else Clear(); }
+        catch (Exception ex) { Compatibility.Block("FieldZoom", ex, Clear); }
+    }
+
     private static void Update()
     {
         _fieldVisible = false; _viewDelta = default; DiceViewSource = "hidden";

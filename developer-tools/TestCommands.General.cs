@@ -84,8 +84,10 @@ internal static partial class TestCommands
         var source = ReadSource(context, "src/RuntimeObject.cs");
         var check = Derive(source, @"(?s)    private static void CheckArgument\(.*?\r?\n    \}", "Production argument checker boundary");
         var invoke = Derive(source, @"(?s)    private static RuntimeObject\? Invoke\(.*?\r?\n    \}", "Production native invocation boundary");
+        var write = Derive(source, @"(?s)    internal void SetField\(string name, string value\).*?\r?\n    \}", "Production string field write");
         string Code(string argument, string invocation) => GeneralRuntimeArguments0.Replace("__NAMESPACE__", "BapArgumentFixture", StringComparison.Ordinal)
-            .Replace("__CHECK_ARGUMENT__", argument, StringComparison.Ordinal).Replace("__INVOKE__", invocation, StringComparison.Ordinal);
+            .Replace("__CHECK_ARGUMENT__", argument, StringComparison.Ordinal).Replace("__INVOKE__", invocation, StringComparison.Ordinal)
+            .Replace("__SET_STRING__", write, StringComparison.Ordinal);
         RunGeneralFixture(context, Path.Combine(stage, "current"), Code(check, invoke), "BapArgumentFixture.RuntimeObject.Run()", pin, allowUnsafe: true);
         var old = Regex.Replace(check, "case string when.*?: return;", "case string when IL2CPP.il2cpp_type_get_name_(type) == \"System.String\": return;", RegexOptions.Singleline);
         Check(old != check, "Object-string regression anchor exists");
@@ -157,16 +159,27 @@ internal static partial class TestCommands
             .Replace("__FIELD_GETTER__", Derive(source, @"(?s)    internal T Field<T>\(.*?\r?\n    \}", "Production typed field getter boundary"), StringComparison.Ordinal);
         RunGeneralFixture(context, stage, code, "GetterProbe.Run()", pin, allowUnsafe: true);
         PlainGetterBodies(context, source);
+        RunGeneralFixture(context, Path.Combine(stage, "owners"), GeneralRuntimeOwners0
+            .Replace("__OWNERS__", Derive(source, @"(?s)    internal RuntimeObject\(IntPtr pointer\) : this\(pointer, false\).*?(?=    // Wrappers are shared by pointer)", "Production handle owners"), StringComparison.Ordinal)
+            .Replace("__SHARED__", Derive(source, @"(?s)    \[ThreadStatic\] private static Dictionary<IntPtr, WeakReference<RuntimeObject>>\? _shared;.*?    internal static RuntimeObject Shared\(.*?\r?\n    \}", "Production shared wrappers"), StringComparison.Ordinal),
+            "BapOwnersFixture.RuntimeObject.Run()", pin, allowUnsafe: true);
         // Shared wrappers (2026-11-17): only short weak references, one table per thread, boxed values and strings fresh, and
         // a dead entry refilled with a new wrapper rather than handing out one whose handle may be freed.
         Contains(source, new[] {
             "private static RuntimeObject? Wrap(IntPtr pointer) => pointer == IntPtr.Zero ? null : Shared(pointer);",
             "[ThreadStatic] private static Dictionary<IntPtr, WeakReference<RuntimeObject>>? _shared;",
-            "if (klass == _stringClass || IL2CPP.il2cpp_class_is_valuetype(klass)) return new RuntimeObject(pointer);",
+            "if (klass == _stringClass || IL2CPP.il2cpp_class_is_valuetype(klass)) { if (_counting) _boxedMade++; return new RuntimeObject(pointer, true); }",
             "if (weak.TryGetTarget(out var known)) return known;",
             "table[pointer] = new WeakReference<RuntimeObject>(made);",
-            "~RuntimeObject() => IL2CPP.il2cpp_gchandle_free(_handle);",
         }, "Shared wrappers hold weak references only");
+        // A wrapper has no finalizer of its own (2026-12-25: what a collection costs is the finalizers it meets); its owner frees
+        // the handle, one owner for each object and one for 64 boxed values and strings.
+        Contains(source, new[] {
+            "_owner = boxed ? Handles.Hold(pointer) : new Handle(pointer);",
+            "~Handle() => IL2CPP.il2cpp_gchandle_free(_handle);",
+            "~Handles() { for (var i = 0; i < _count; i++) IL2CPP.il2cpp_gchandle_free(_held[i]); }",
+        }, "Handles are freed by their owners");
+        Check(!source.Contains("~RuntimeObject()", StringComparison.Ordinal), "Wrappers have no finalizer");
         Check(!Regex.IsMatch(source, @"WeakReference<RuntimeObject>\([^)]*true\)"), "Shared wrappers never track resurrection");
     }
 

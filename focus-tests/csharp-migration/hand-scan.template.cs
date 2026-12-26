@@ -21,6 +21,7 @@ sealed class RuntimeObject {
     public static RuntimeObject StaticField(IntPtr type,string name){Scans++;return Shared;}
     public RuntimeObject Get(string name)=>this;
     public T Get<T>(string name)=>(T)(name=="MapType"?(object)Map:name=="selectedIndex"?(object)Step:0f);
+    public T Field<T>(string name) => Field(name)!.Value<T>();
     public RuntimeObject Field(string name)=>this;
     public RuntimeObject Call(string name)=>this;
     public T Value<T>()=>(T)(object)Watcher;

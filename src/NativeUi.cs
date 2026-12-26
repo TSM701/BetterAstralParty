@@ -41,8 +41,8 @@ internal static class NativeUi
     internal static void CopyTextFormat(RuntimeObject label, RuntimeObject source)
     {
         var format = label.Get("textFormat")!;
-        var size = format.Field("size")!.Value<int>();
-        var align = format.Field("align")!.Value<int>();
+        var size = format.Field<int>("size");
+        var align = format.Field<int>("align");
         CopyFormat(format, source.Get("textFormat")!);
         format.SetField("size", size);
         format.SetField("align", align);
@@ -129,7 +129,7 @@ internal static class NativeUi
             // GButton.ConstructExtension centres scale-down effects. Do not overwrite that
             // with a top-left pivot; Position converts our top-left layout to this anchor.
             var button = obj?.Get("asButton");
-            var pivot = button?.Field("_downEffect")?.Value<int>() == 2 ? 0.5f : 0f;
+            var pivot = button?.Field<int>("_downEffect") == 2 ? 0.5f : 0f;
             obj?.Call("SetPivot", pivot, pivot, true);
             return obj;
         }
@@ -230,7 +230,7 @@ internal static class NativeUi
             for (var i = 0; i < items.Length; i++)
             {
                 var item = new RuntimeObject(items[i].Pointer);
-                if (item.Field("type")!.Value<int>() == soundType)
+                if (item.Field<int>("type") == soundType)
                 {
                     // The current native player reads sound, not TValue_Sound.volume.
                     if (!Plugin.CounterSound.Value) item.Field("value")!.SetField("sound", 0);
@@ -293,9 +293,9 @@ internal static class NativeUi
         for (var i = 0; i < items.Length; i++)
         {
             var item = new RuntimeObject(items[i].Pointer);
-            if (item.Field("type")!.Value<int>() != soundType) continue;
+            if (item.Field<int>("type") != soundType) continue;
             var value = item.Field("value")!;
-            sounds.Add((value, value.Field("sound")!.Value<int>()));
+            sounds.Add((value, value.Field<int>("sound")));
         }
         return sounds.ToArray();
     }

@@ -182,11 +182,17 @@ public unsafe class RuntimeObject {
         internal static bool il2cpp_class_is_assignable_from(IntPtr target, IntPtr value) => Types[target].IsAssignableFrom(Types[value]);
         internal static string il2cpp_type_get_name_(IntPtr type) => Types[type].FullName!;
         internal static IntPtr ManagedStringToIl2Cpp(string text) => Id(typeof(string));
+        internal static int Held, HeldInCall;
+        internal static IntPtr il2cpp_field_get_type(IntPtr field) => Id(ParamType);
+        internal static void il2cpp_field_set_value(IntPtr instance, IntPtr field, void* value) => HeldInCall = Held;
+        internal static IntPtr il2cpp_gchandle_new(IntPtr value, bool pinned) { Held++; return value; }
+        internal static void il2cpp_gchandle_free(IntPtr handle) => Held--;
         internal static IntPtr il2cpp_method_get_param(IntPtr method, uint index) => Id(ParamType);
         internal static IntPtr il2cpp_runtime_invoke(IntPtr method, IntPtr instance, void** args, ref IntPtr exception) {
             if (ParamType == typeof(double)) CapturedDouble = *(double*)args[0];
             else if (ParamType == typeof(long)) CapturedLong = *(long*)args[0];
             else if (ParamType == typeof(UnityEngine.Rect)) CapturedRect = *(UnityEngine.Rect*)args[0];
+            else if (ParamType == typeof(string)) HeldInCall = Held;
             else if (ParamType == typeof(NullableRect)) {
                 var raw = (byte*)args[0];
                 CapturedFlag = raw[GridLayout.Flag] == 1;
@@ -198,6 +204,8 @@ public unsafe class RuntimeObject {
     }
 __CHECK_ARGUMENT__
 __INVOKE__
+__SET_STRING__
+    private static IntPtr FieldInfo(IntPtr klass, string name) => klass;
     private static bool Accepts(Type target, object? value) {
         try { CheckArgument(Id(target), value); return true; }
         catch (InvalidCastException) { return false; }
@@ -279,6 +287,17 @@ __INVOKE__
         if (!AcceptsNullableRect() || !InvokesNullableRect()) throw new Exception("Nullable<Rect> check/marshaling failed");
         if (!AcceptsRect() || !InvokesRect()) throw new Exception("Rect check/marshaling failed");
         if (Accepts(typeof(NullableRect), new UnityEngine.Rect()) || Accepts(typeof(UnityEngine.Quaternion), new UnityEngine.Rect()) || Accepts(typeof(UnityEngine.Rect), null)) throw new Exception("Rect guard is not exact");
+        // Strings made for a call are held while it runs and let go after it, also when a later argument is refused.
+        ParamType = typeof(string);
+        Invoke((IntPtr)1, IntPtr.Zero, "StringProbe", new object?[] { "a", "b" });
+        if (IL2CPP.HeldInCall != 2 || IL2CPP.Held != 0) throw new Exception("Call strings are not held exactly while the call runs");
+        try { Invoke((IntPtr)1, IntPtr.Zero, "StringProbe", new object?[] { "a", 3 }); throw new Exception("Invalid second argument accepted"); }
+        catch (InvalidCastException) { }
+        if (IL2CPP.Held != 0) throw new Exception("A refused call keeps its strings held");
+        IL2CPP.HeldInCall = 0;
+        new RuntimeObject((IntPtr)1).SetField("StringProbe", "a");
+        if (IL2CPP.HeldInCall != 1 || IL2CPP.Held != 0) throw new Exception("A field's string is not held exactly while it is written");
+        ParamType = typeof(UnityEngine.Quaternion);
         if (Accepts(typeof(UnityEngine.Rect), new NullableRect()) || Accepts(typeof(object), new NullableRect()) || Accepts(typeof(NullableRect), null)) throw new Exception("Nullable<Rect> guard is not exact");
     }
 }
@@ -490,12 +509,82 @@ __CHECK__
 }
 """"""";
 
+    // RuntimeObject's handles and their owners (2026-12-25) against a handle table: each is freed once, and only after its wrapper is gone.
+    private const string GeneralRuntimeOwners0 = """""""
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+namespace BapOwnersFixture {
+namespace Il2CppSystem { internal sealed class Object { internal IntPtr Pointer = IntPtr.Zero; } }
+internal sealed unsafe class RuntimeObject {
+    private static bool _counting = true;
+    private static long _boxedMade, _sharedMade, _directMade;
+    private readonly object _owner;
+    internal IntPtr Pointer { get; }
+    private static class IL2CPP {
+        internal static readonly Dictionary<IntPtr, IntPtr> Live = new();
+        internal static int Wrong;
+        private static int _next;
+        internal static IntPtr il2cpp_gchandle_new(IntPtr value, bool pinned) { lock (Live) { var handle = (IntPtr)(++_next); Live[handle] = value; return handle; } }
+        internal static void il2cpp_gchandle_free(IntPtr handle) { lock (Live) if (!Live.Remove(handle)) Wrong++; }
+        // Pointers under 1000 are ordinary objects, those over it boxed values; 1 is the empty string.
+        internal static IntPtr il2cpp_object_get_class(IntPtr pointer) => pointer == (IntPtr)1 ? (IntPtr)1 : (long)pointer < 1000 ? (IntPtr)2 : (IntPtr)3;
+        internal static bool il2cpp_class_is_valuetype(IntPtr klass) => klass == (IntPtr)3;
+        internal static IntPtr ManagedStringToIl2Cpp(string text) => (IntPtr)1;
+    }
+__OWNERS__
+__SHARED__
+    private static int Held(Func<long, bool> which) { lock (IL2CPP.Live) return IL2CPP.Live.Values.Count(value => which((long)value)); }
+    private static void Collect() { for (var i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); } }
+    [MethodImpl(MethodImplOptions.NoInlining)] private static RuntimeObject Boxes(int count, int keep) {
+        RuntimeObject? kept = null;
+        for (var i = 0; i < count; i++) { var made = Shared((IntPtr)(1000 + i)); if (i == keep) kept = made; }
+        return kept!;
+    }
+    [MethodImpl(MethodImplOptions.NoInlining)] private static RuntimeObject Objects() {
+        var first = Shared((IntPtr)10);
+        for (var i = 0; i < 20; i++) { Shared((IntPtr)(11 + i)); _ = new RuntimeObject((IntPtr)10); }
+        if (!ReferenceEquals(first, Shared((IntPtr)10))) throw new Exception("A living object's wrapper is not shared");
+        return first;
+    }
+    [MethodImpl(MethodImplOptions.NoInlining)] private static void Phase() {
+        var box = Boxes(3 * 64 + 5, 70);
+        var item = Objects();
+        Collect();
+        // The batch of the kept one (64 to 127) and the one being filled stay; of the objects only the kept one's handle.
+        if (Held(value => value >= 1000) != 64 + 5 || Held(value => value == (long)box.Pointer) != 1) throw new Exception("Boxed values are freed at the wrong time: " + Held(value => value >= 1000));
+        if (Held(value => value < 1000) != 1 || Held(value => value == (long)item.Pointer) != 1) throw new Exception("Objects are freed at the wrong time: " + Held(value => value < 1000));
+        GC.KeepAlive(box); GC.KeepAlive(item);
+    }
+    public static void Run() {
+        Phase();
+        Collect();
+        if (Held(_ => true) != 5) throw new Exception("Handles outlive their wrappers: " + Held(_ => true));
+        Again();
+        if (IL2CPP.Wrong != 0) throw new Exception("A handle was freed twice");
+        if (_boxedMade != 3 * 64 + 5 || _sharedMade != 22 || _directMade != 20) throw new Exception($"Wrappers miscounted: {_boxedMade} {_sharedMade} {_directMade}");
+        foreach (var make in new Func<RuntimeObject>[] { () => new RuntimeObject(IntPtr.Zero), () => Shared(IntPtr.Zero) })
+            try { make(); throw new Exception("Null pointer accepted"); } catch (NullReferenceException) { }
+    }
+    // A dead entry gives a new wrapper with a handle of its own.
+    [MethodImpl(MethodImplOptions.NoInlining)] private static void Again() {
+        var again = Shared((IntPtr)10);
+        if (Held(value => value == 10) != 1) throw new Exception("A wrapper made anew holds no handle");
+        GC.KeepAlive(again);
+    }
+}
+}
+""""""";
+
     private const string GeneralRuntimeGetters0 = """""""
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 public unsafe class GetterProbe {
     static readonly Dictionary<string,string> Getters = new();
+    static readonly HashSet<(IntPtr, Type)> CheckedFields = new();
     static readonly IntPtr Storage = Marshal.AllocHGlobal(32);
     static Type ReturnType;
     static bool Fail, Missing;
@@ -590,7 +679,7 @@ __STATIC_FIELDS__
             Statics();
             RoundTrip(123); RoundTrip(-7.5f); RoundTrip(true); RoundTrip(false);
             RoundTrip(long.MaxValue); RoundTrip(new Point { X = 3, Y = -5 });
-            ReturnType = typeof(string);
+            ReturnType = typeof(string); CheckedFields.Clear();
             int before = Calls;
             try { new GetterProbe().Get<int>("Value"); throw new Exception("Mismatch accepted"); }
             catch (InvalidCastException) { }
@@ -649,6 +738,7 @@ __STATIC_FIELDS__
     private const string GeneralPvpSafety0 = """""""
 using System;
 using System.Collections.Generic;
+namespace UnityEngine { static class Time { public static float realtimeSinceStartup=5f; } }
 namespace __NS__ {
 __SOURCE__
 static class VisibleCombatAdvisor { public static bool IsPve(int m)=>m is 4 or 6 or 9 or 10 or 12; }
@@ -660,6 +750,7 @@ sealed class RuntimeObject {
     public static IntPtr FindClass(string ns,string name)=>(IntPtr)1;
     public static RuntimeObject StaticField(IntPtr type,string name)=>Manager;
     public RuntimeObject Get(string key)=>Data[key] as RuntimeObject ?? Box(Data[key]);
+    public T Field<T>(string name) => Field(name)!.Value<T>();
     public RuntimeObject Field(string key)=>Get(key);
     public T Get<T>(string key)=>(T)Data[key];
     public T Value<T>()=>(T)Data["value"];
@@ -715,6 +806,8 @@ public static class Check {
         manager.Data["match"]=null;
         room.Data["roomStateType"]=4; room.Data["localRoom"]=Node("info",Node("MapType",1));
         Expect(true,"known PvP room blocks without match reader");
+        if(!PvpSafety.InRoom || PvpSafety.InRoomAt!=5f) throw new Exception("a PvP room is a room, and its time is kept");
+        room.Data["roomStateType"]=0; PvpSafety.Poll(); if(PvpSafety.InRoom || PvpSafety.InRoomAt!=5f) throw new Exception("a room that is over keeps its time");
         Console.WriteLine("PASS: PvP queue/room/transitions, unknown fail-closed, stale-state cancellation and PvE recovery; production poll with native substitute.");
     }
 }

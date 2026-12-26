@@ -50,8 +50,10 @@ internal static class NativeBootstrapFixture
     private static void NewText(string path, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-        var bytes = new UTF8Encoding(false).GetBytes(text); stream.Write(bytes, 0, bytes.Length); stream.Flush(true);
+        // Under its name only once it is whole and closed: a reader that waits for the name met it still open (2026-12-25).
+        using (var stream = new FileStream(path + ".new", FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+        { var bytes = new UTF8Encoding(false).GetBytes(text); stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
+        File.Move(path + ".new", path);
     }
     private static bool Until(Func<bool> condition, int milliseconds)
     {

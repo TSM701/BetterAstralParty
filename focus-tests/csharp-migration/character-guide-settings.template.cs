@@ -23,7 +23,7 @@ internal sealed class RuntimeObject {
     internal readonly Dictionary<string,object?> Values=new();internal object? Scalar;internal int ResultReads;internal string? FailCall;
     internal RuntimeObject(string type="Fixture"){TypeName=type;Values["isDisposed"]=false;Values["visible"]=true;Values["width"]=100f;Values["height"]=100f;Values["x"]=0f;}
     internal RuntimeObject? Field(string name)=>Get(name);
-    internal T Field<T>(string name)where T:unmanaged=>Get<T>(name);
+    internal T Field<T>(string name)where T:unmanaged=>Values.GetValueOrDefault(name) is RuntimeObject box?box.Value<T>():Get<T>(name);
     internal RuntimeObject? Get(string name)=>Values.TryGetValue(name,out var value)?value as RuntimeObject:null;
     internal T Get<T>(string name)where T:unmanaged=>Values.TryGetValue(name,out var value)&&value is T typed?typed:throw new InvalidOperationException("Unexpected typed read: "+TypeName+"."+name);
     internal T Value<T>()where T:unmanaged=>Scalar is T value?value:throw new InvalidOperationException("Unexpected scalar");

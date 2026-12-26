@@ -2,10 +2,11 @@ namespace BetterAstralParty;
 
 internal static class BattleStatusLayout
 {
-    // Below the hand's window in the card step (3), so that a card pointed at or dragged lies over the row (user-settled 2026-12-23).
+    // 0: below the hand's window in the card step (3), so that a card pointed at or dragged lies over the row (user-settled 2026-12-23).
+    // 1: over the window's parts from the dice on, but for the played cards (BattleStatusUi.Row.UpdateInputOrder).
     internal static int RowInputOrder(int step) => step is >= 4 and <= 6 ? 1 : 0;
 
-    // Short, unscaled delay after DEFENSE appears, shared by local and spectator views.
+    // Short delay in game time after DEFENSE appears, shared by local and spectator views.
     internal static bool CounterReady(bool visible, float now, ref float visibleSince)
     {
         if (!visible) { visibleSince = -1; return false; }

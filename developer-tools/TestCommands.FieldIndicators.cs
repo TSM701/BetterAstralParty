@@ -8,6 +8,37 @@ internal static partial class TestCommands
     private static void FieldInput(DevContext context, string stage, Action<string> pin)
     {
         using var native = Native(context); ExactField(native, "FairyGUI.UIConfig", "clickDragSensitivity", "System.Int32", true, true);
+        // PlateRest: a cached container whose flag is 2 is not walked, one without a picture draws none, and a batching ancestor, which every
+        // panel is, goes on numbering its parts; a dynamic font counts its rebuilds.
+        Pattern(Body(NativeMethod(native, "FairyGUI.Container", "Update")), @"DisplayObject::Update\(FairyGUI\.UpdateContext\)\n[^\n]*ldarg\.0\n[^\n]*::_paintingMode\n[^\n]*brfalse[^\n]*\n[\s\S]{0,120}::_flags\n[^\n]*ldc\.i4 131072\n[\s\S]{0,260}PaintingInfo::flag\n[^\n]*ldc\.i4\.2\n[^\n]*bne\.un[\s\S]{0,320}: ret", "A cached container's parts are not walked");
+        Pattern(Body(NativeMethod(native, "FairyGUI.DisplayObject", "UpdatePainting")), @"PaintingInfo::flag\n[^\n]*ldc\.i4\.1\n[^\n]*bne\.un", "Only flag 1 makes a picture");
+        Pattern(Body(NativeMethod(native, "FairyGUI.DisplayObject", "UpdatePainting")), @"PaintingInfo::scale\n[^\n]*mul\n[^\n]*RoundToInt[\s\S]*ldloc\.2\n[^\n]*ldc\.i4\.0\n[^\n]*ble\.s[^\n]*\n[^\n]*ldloc\.3\n[^\n]*ldc\.i4\.0\n[^\n]*ble\.s", "And none of no size");
+        Pattern(Body(NativeMethod(native, "FairyGUI.DisplayObject", "Capture")), @"^[^\n]*ldarg\.0\n[^\n]*get_paintingGraphics\(\)\n[^\n]*get_texture\(\)\n[^\n]*brtrue[^\n]*\n[^\n]*: ret", "No picture, no drawing");
+        Pattern(Body(NativeMethod(native, "FairyGUI.Container", "SetRenderingOrder")), @"set_renderingOrder[\s\S]*ldc\.i4 32768\n[\s\S]*Container::SetRenderingOrder\(", "Batching numbers a nested root's parts");
+        Pattern(Body(NativeMethod(native, "UI.BasePanel`1", "Show")), @"ldc\.i4\.1\n[^\n]*GComponent::set_fairyBatching\(System\.Boolean\)", "Panels batch");
+        ExactField(native, "FairyGUI.DisplayObject", "_paintingInfo", "FairyGUI.DisplayObject/PaintingInfo", false); ExactField(native, "FairyGUI.DisplayObject/PaintingInfo", "flag", "System.Int32");
+        ExactMethod(native, "FairyGUI.DisplayObject", "set_cacheAsBitmap", "System.Void", "System.Boolean"); NativeMethod(native, "FairyGUI.Container", "SetChildrenLayer", 1);
+        // A held plate that moves: only the line's length waits for the walk, as a dirty mesh, which UpdateMesh builds at once.
+        ExactMethod(native, "FairyGUI.NGraphics", "UpdateMesh", "System.Boolean"); ExactField(native, "FairyGUI.NGraphics", "_meshDirty", "System.Boolean", false);
+        Pattern(Body(NativeMethod(native, "FairyGUI.NGraphics", "UpdateMesh")), @"::_meshDirty\n[^\n]*brfalse[^\n]*\n[^\n]*ldarg\.0\n[^\n]*NGraphics::UpdateMeshNow\(\)", "A dirty mesh is built at once");
+        Pattern(Body(NativeMethod(native, "FairyGUI.NGraphics", "UpdateMeshNow")), @"Color32::a\n[^\n]*conv\.r4\n[^\n]*ldarg\.0\n[^\n]*NGraphics::_alpha\n[^\n]*mul\n", "With the alpha of the last walk");
+        // The game lays out its own plates after the walk, so what it changes there is the next frame's either way.
+        Pattern(Body(NativeMethod(native, "FairyGUI.Container", "Update")), @"Container::onUpdate\n[^\n]*Action::Invoke\(\)\n[^\n]*: ret\s*$", "A panel's OnUpdate comes after its walk");
+        Pattern(Body(NativeMethod(native, "UI.UIBattleInfoPanel", "OnUpdate")), @"UIBattleInfoPanel::UpdateAttrInfoPosition\(\)", "Where the game lays out its plates");
+        Pattern(Body(NativeMethod(native, "FairyGUI.DynamicFont", "textureRebuildCallback")), @"BaseFont::version\n[^\n]*ldc\.i4\.1\n[^\n]*add\n[^\n]*stfld System\.Int32 FairyGUI\.BaseFont::version", "A rebuilt font has a new version");
+        // PanelSort: a playing transition asks its nearest batching root for a sort in every frame while a field says so, which only Play sets.
+        ExactField(native, "FairyGUI.Transition", "invalidateBatchingEveryFrame", "System.Boolean"); ExactField(native, "FairyGUI.Transition", "_owner", "FairyGUI.GComponent", false);
+        ExactField(native, "FairyGUI.GTweener", "_listener", "FairyGUI.ITweenListener", false); ExactField(native, "FairyGUI.GTweener", "_started", "System.Boolean", false); ExactField(native, "FairyGUI.TransitionItem", "type", "FairyGUI.TransitionActionType");
+        ExactField(native, "FairyGUI.GTweener", "_target", "System.Object", false); ExactField(native, "FairyGUI.Transition", "<name>k__BackingField", "System.String", false);
+        ExactField(native, "FairyGUI.GTweener", "_killed", "System.Boolean", false); ExactField(native, "FairyGUI.GComponent", "<container>k__BackingField", "FairyGUI.Container", false); ExactField(native, "FairyGUI.DisplayObject", "<parent>k__BackingField", "FairyGUI.Container", false);
+        ExactField(native, "FairyGUI.TweenManager", "_activeTweens", "FairyGUI.GTweener[]", false, true); ExactField(native, "FairyGUI.TweenManager", "_totalActiveTweens", "System.Int32", false, true);
+        Check(native.MainModule.GetType("FairyGUI.DisplayObject").Fields.Any(field => field.Name == "_flags" && field.FieldType.Resolve().Fields.Single(row => row.Name == "value__").FieldType.FullName == "System.Int32"), "A display object's flags are an int");
+        Pattern(Body(NativeMethod(native, "FairyGUI.Transition", "_Play")), @"ldc\.i4\.1\n[^\n]*stfld System\.Boolean FairyGUI\.Transition::invalidateBatchingEveryFrame", "Playing a transition has it ask");
+        Pattern(Body(NativeMethod(native, "FairyGUI.Transition", "ApplyValue")), @"::invalidateBatchingEveryFrame\n[^\n]*brfalse[^\n]*\n[^\n]*ldarg\.0\n[^\n]*Transition::_owner\n[^\n]*ldc\.i4\.1\n[^\n]*GComponent::InvalidateBatchingState\(System\.Boolean\)", "And each step of it asks then");
+        Check(native.MainModule.GetTypes().SelectMany(type => type.Methods).Where(method => method.HasBody && method.Body.Instructions.Any(row => row.Operand is FieldReference { Name: "invalidateBatchingEveryFrame" })).Select(method => method.Name).OrderBy(name => name, StringComparer.Ordinal).SequenceEqual(new[] { "ApplyValue", "_Play" }), "Nothing else uses that field, so what is off is the mod's");
+        Pattern(Body(NativeMethod(native, "FairyGUI.Transition", "PlayItem")), @"GTweener::SetRepeat[\s\S]*GTweener::SetListener\(FairyGUI\.ITweenListener\)", "Its tweens report to it");
+        Pattern(Body(NativeMethod(native, "FairyGUI.Container", "InvalidateBatchingState", 1)), @"ldc\.i4 32768\n[^\n]*and\n[\s\S]*ldc\.i4 16384\n[^\n]*or\n", "The nearest batching root is asked, the one called included");
+        Pattern(Body(NativeMethod(native, "FairyGUI.Container", "SetRenderingOrder")), @"ldc\.i4 16384\n[^\n]*and\n[^\n]*brfalse[^\n]*\n[^\n]*ldarg\.0\n[^\n]*Container::DoFairyBatching\(\)", "And sorts at the end of its walk");
         var production = WithoutNamespace(ReadSource(context, "src/PlayerIndicatorUi.cs")).Replace("using UnityEngine;", "", StringComparison.Ordinal);
         RunEmbedded(context, stage, "field-indicator-input", Template(context, "focus-tests/field-indicator/RuntimeFixture.cs", pin).Replace("__PRODUCTION__", production, StringComparison.Ordinal), "FieldIndicatorInputTest.Check.Run()", pin, true);
     }
@@ -61,7 +92,9 @@ internal static partial class TestCommands
         var fragment = source[start..end]; Contains(fragment, new[] { "Field(\"Counter\")?.Get<bool>(\"Value\")", "NativeUi.Icon(ui, \"Com_Icon_Counter\"" }, "Static private counter art and synced getter");
         NoPattern(fragment, "CounterIndicator|Play\\(|RefreshBuff|SetField|OnCanCounterChanged|Request|Subscribe|AddListener|ShowAttrInfo|GetPlayerDataById\"", "Counter has no animation/callback/RPC/buff-ID guess");
         Contains(source, new[] { "RefreshCounters(battleUi!);", "foreach (var badge in Counters.Values) GameUi.Dispose(badge.Icon);" }, "Counter scan/cleanup lifecycle");
-        var production = WithoutNamespace(source).Replace("using UnityEngine;", "", StringComparison.Ordinal);
+        var production = WithoutNamespace(source).Replace("using UnityEngine;", "", StringComparison.Ordinal)
+            + WithoutNamespace(ReadSource(context, "src/LevelMovePlan.cs")).Replace("using System.Text.RegularExpressions;", "", StringComparison.Ordinal) + WithoutNamespace(ReadSource(context, "src/LevelMove.cs"))
+            + WithoutNamespace(ReadSource(context, "src/MoveRestore.cs")).Replace("using UnityEngine;", "", StringComparison.Ordinal);
         RunEmbedded(context, stage, "field-counter", Template(context, "focus-tests/field-indicator/CounterFixture.cs", pin).Replace("__PRODUCTION__", production, StringComparison.Ordinal), "FieldCounterTest.Check.Run()", pin, true);
     }
 }

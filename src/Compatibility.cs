@@ -16,7 +16,7 @@ internal static class Compatibility
     internal static string? Reason(string feature)
     {
         if (Blocked.TryGetValue(feature, out var reason)) return ModText.Text(reason);
-        if (Previewed.Contains(feature)) return ModText.Text("사용 불가 미리보기 · 개발 메뉴에서 다시 눌러 복구");
+        if (Previewed.Contains(feature)) return ModText.Text("사용 불가 미리보기 · 디버깅 모드에서 다시 눌러 복구");
         // A part switch is unavailable whenever the breaker of the feature that draws it has tripped.
         if (feature is "KoCardHover" or "KoSpectator" or "KoShownTarget") return Reason("KoDiceTarget");
         if (feature is "KoDiceTarget" or "EncounterAdvice" or "DefenseAdvice" or "CardAdvice") return Reason("ActionAdvice");

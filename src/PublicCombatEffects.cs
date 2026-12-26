@@ -30,7 +30,7 @@ internal static class PublicCombatEffects
         for (var i = 0; i < propertyCount; i++)
         {
             var property = properties.Call("get_Item", i)!;
-            var id = property.Field("buffId")!.Value<int>();
+            var id = property.Field<int>("buffId");
             if (!CombatBuffAudit.Counted(id)) unknown.Add(id);
             // Every property's public stacks go to the evidence so combat-audit can tell when one (e.g. 10009) fires.
             if (id != 10006) { evidence?.Add($"property:{id}:{property.Field("property")!.Get<int>("Value")}"); continue; }
@@ -131,14 +131,14 @@ internal static class PublicCombatEffects
                     if (gain is null or < 0) return null;
                     onHitBonus = gain.Value;
                 }
-                if (id != 100312 || player?.Get("characterType")?.Value<int>() != 1) continue;
+                if (id != 100312 || player?.Get<int>("characterType") != 1) continue;
                 var floor = Parameter("Skill", id, 0, 1, 10031201);
                 if (floor is null or < 0) return null;
                 minimumHp = floor.Value;
             }
             if (Plugin.Diagnostics.IsRecording)
                 Plugin.Diagnostics.State("combatEffects.source." + role,
-                    $"passives={string.Join(",", ids!)}; targetType={player?.Get("characterType")?.Value<int>()}; minimumHP={minimumHp}; onHitBonus={onHitBonus}");
+                    $"passives={string.Join(",", ids!)}; targetType={player?.Get<int>("characterType")}; minimumHP={minimumHp}; onHitBonus={onHitBonus}");
         }
         // LockHP is public: UICom_AttrInfo.ShowAttrInfo shows it on the target's plate (isLockHp, 不受伤害).
         var locked = player!.Get("Property")?.Field("LockHP")?.Field("property")?.Get<int>("Value") == 1;
@@ -242,7 +242,7 @@ internal static class PublicCombatEffects
             var zeroed = false;
             if (marked)
             {
-                var opponent = (side == 0 ? source : target)?.Field("player")?.Field("characterConfig")?.Field("Id")?.Value<int>();
+                var opponent = (side == 0 ? source : target)?.Field("player")?.Field("characterConfig")?.Field<int>("Id");
                 if (opponent is null or <= 0) unsupported = true;
                 else zeroed = opponent == 125;
             }
@@ -289,7 +289,7 @@ internal static class PublicCombatEffects
                 result = result with { DodgeDice = DiceFaces.Range(Math.Min(6, 1 + precision * step.Value), 6) };
             }
             var even = false;
-            if (actor.Get("characterType")?.Value<int>() == 1)
+            if (actor.Get<int>("characterType") == 1)
             {
                 if (ChipDice(actor, attacking: side == 1) is not { } chip) return side == 0 ? result with { DiceUnsupported = true } : result with { AttackUnsupported = true };
                 if (chip.Faces.Mask != 0)
@@ -340,7 +340,7 @@ internal static class PublicCombatEffects
         if (!attacking || !Holds(Adrenaline)) return (faces, false);
         if (Parameter("Relic", 50024, 0, 3, Adrenaline) is not { } percent) return null;
         var property = player.Get("Property")!;
-        return (faces, property.Field("HP")!.Get<int>("Value") * 100L <= property.Field("maxHP")!.Value<int>() * (long)percent);
+        return (faces, property.Field("HP")!.Get<int>("Value") * 100L <= property.Field<int>("maxHP") * (long)percent);
     }
 
     // Blooming Cactus (STRBuild 300051): "your next attack ignores the defender's DEF stat (dice rolls still take effect
@@ -368,7 +368,7 @@ internal static class PublicCombatEffects
             {
                 var item = items!.Call("get_Item", i)!;
                 if (list == 0 && item.Get<int>("DelayRound") > 0) continue;
-                var id = list == 0 ? item.Get<int>("BuffId") : item.Field("buffId")!.Value<int>();
+                var id = list == 0 ? item.Get<int>("BuffId") : item.Field<int>("buffId");
                 var stacks = list == 0 ? item.Get<int>("Progress") : item.Field("property")!.Get<int>("Value");
                 if (stacks is < 0 or > 10000) return false;
                 seen?.TryAdd(id, stacks);
@@ -388,7 +388,7 @@ internal static class PublicCombatEffects
     // What an actor gains only as it attacks, so that neither its shown ATK nor the target's marks have it before (user-requested 2026-12-24).
     // For forecasts only, the encounter's own attack and a monster's counterattack: once the fight is open, the native ATK and marks have it.
     // Attack: the fight's opening ATK over the shown one. Damage: +1 where the attack marks an unmarked target. Every effect here was
-    // seen in replays or logs (research.md, ATK gained by attacking), 은신 with one mark and the 해머 with one count of coins only; effects known by
+    // seen in replays or logs (research.md, ATK gained by attacking), 은신 with one mark only; effects known by
     // their text alone are left out. The target is a monster in both.
     private const int Cure = 10004, Starlight = 10005, Mark = 10006, Evidence = 10013, Incorrect = 3071402, Hidden = 1270202;
     internal const int BasicKnife = 5001001, SharpKnife = 5001101, Flashlight = 5001301, Hammer = 5004301, EagleEye = 5004401, Scope = 5005201;
@@ -406,7 +406,7 @@ internal static class PublicCombatEffects
         bool Holds(int buff) => attacker.Get("buffContainer")?.CallOverload("Contain", IntType, buff)?.Value<bool>() == true;
 
         int gain = 0, marks = 0;
-        var hero = attacker.Get("characterType")?.Value<int>() == 1;
+        var hero = attacker.Get<int>("characterType") == 1;
         if (hero)
         {
             // 이글 아이 조준경 and 표준 조준경 mark the target first, and what reads its marks counts the new ones.
@@ -417,11 +417,11 @@ internal static class PublicCombatEffects
             // 커터칼: at full HP, each of the two adds the holder's 치유. Its flat ATK is in the native total.
             var knives = (Holds(BasicKnife) ? 1 : 0) + (Holds(SharpKnife) ? 1 : 0);
             var property = attacker.Get("Property")!;
-            if (knives > 0 && property.Field("HP")!.Get<int>("Value") >= property.Field("maxHP")!.Value<int>()) gain += knives * Own(Cure);
+            if (knives > 0 && property.Field("HP")!.Get<int>("Value") >= property.Field<int>("maxHP")) gain += knives * Own(Cure);
             if (Holds(Flashlight) && Parameter("Relic", 50013, 1, 3, Flashlight) is { } step and > 0) gain += Own(Starlight) / step * (Parameter("Relic", 50013, 0, 3, Flashlight) ?? 0);
-            // 스타 코인 해머: more than 20 coins, 30 % of them, before it takes its 6. 43 coins gave 13; a half up, as the server rounds elsewhere.
+            // 스타 코인 해머: more than 20 coins, 30 % of them, before it takes its 6. Rounded up, unlike a card's percent: 28 coins gave 9, 32 gave 10.
             if (Holds(Hammer) && Parameter("Relic", 50043, 1, 4, Hammer) is { } over && Parameter("Relic", 50043, 3, 4, Hammer) is { } percent
-                && property.Field("gold")!.Get<int>("Value") is var coins && coins > over) gain += (int)((coins * (long)percent + 50) / 100);
+                && property.Field("gold")!.Get<int>("Value") is var coins && coins > over) gain += (int)((coins * (long)percent + 99) / 100);
             if (Holds(Hidden)) gain += Foe(Mark) + marks; // 은신, on any hero (셰리 had it too): per mark, gone after this attack.
         }
         var passives = attacker.Field("player")?.Call("GetBattlePassiveSkillId");
@@ -444,7 +444,7 @@ internal static class PublicCombatEffects
     // null: a land or the distance cannot be read.
     private static bool? FarMonster(RuntimeObject? target, RuntimeObject? source)
     {
-        var type = source?.Get("characterType")?.Value<int>();
+        var type = source?.Get<int>("characterType");
         if (type == null) return null;
         return type == 2 ? !Within(Land(target), Land(source), 2) : false;
     }
@@ -462,7 +462,7 @@ internal static class PublicCombatEffects
     // count, and an unreadable land does not either; the evidence line names both. null: the skill's table changed.
     private static int? SherryGuard(RuntimeObject? target, List<string>? evidence)
     {
-        if (target?.Field("player")?.Field("characterConfig")?.Field("Id")?.Value<int>() != 305) return 0;
+        if (target?.Field("player")?.Field("characterConfig")?.Field<int>("Id") != 305) return 0;
         // One of each character a match (15 of 15 replays), so the first 306 is the only one.
         var sherry = RuntimeObject.StaticField(RuntimeObject.FindClass("GameLogic", "GameLogicManager"), "_inst")?.Get("battle")?.Call("GetPlayerDataByHeroId", 306);
         var passives = sherry?.Field("player")?.Call("GetBattlePassiveSkillId");
@@ -496,7 +496,7 @@ internal static class PublicCombatEffects
         // Character 129 is Sykes; CharacterHandle.Id is independent of cosmetic skins.
         // Tentacles are land-summon damage, not actors in this dice-combat pipeline.
         // The +1 is specified by STRBuff, not Skill12912.Params[4] (stack application).
-        var id = source?.Field("player")?.Field("characterConfig")?.Field("Id")?.Value<int>();
+        var id = source?.Field("player")?.Field("characterConfig")?.Field<int>("Id");
         if (id == null || id <= 0) return null;
         return id == 129 ? stacks : 0;
     }

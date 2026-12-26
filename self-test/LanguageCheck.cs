@@ -8,7 +8,12 @@ internal static class LanguageCheck
         {
             if (!valid) throw new Exception(message);
         }
-        ModText.Select("Auto", "Event");
+        // Auto before the home title is read: the last run's answer, which this run's title then overrules (2026-12-25).
+        Check(ModText.HomeKorean == null, "No home title read yet");
+        ModText.Remember(true); ModText.Select("Auto"); Check(ModText.Korean && ModText.BoxLanguage == null, "Auto keeps the last run's Korean");
+        ModText.Remember(false); ModText.Select("Auto"); Check(!ModText.Korean, "Auto keeps the last run's English");
+        ModText.Select("Auto", "이벤트"); ModText.Remember(false); ModText.Select("Auto"); Check(ModText.Korean && ModText.HomeKorean == true, "This run's title overrules the last run's");
+        ModText.Select("Auto", "Event"); Check(ModText.HomeKorean == false, "An English title is remembered as English");
         Check(ModText.Text(MenuLayout.Help("MuteUnfocused").Title + ": ON") == "Mute in Background: ON", "Mute label and separator in English");
         var ys = MenuLayout.TickYs(new[] { 0f, 100f, 200f, 210f, 215f }, 215f, 400f);
         Check(ys[0] == 6 && ys[^1] <= 394 && ys.Zip(ys.Skip(1)).All(pair => pair.Second - pair.First >= 16 - 0.001f), "Category dots stay apart and inside the track");
@@ -102,7 +107,7 @@ internal static class LanguageCheck
             && ModText.Text("KO 불가") == "KO 불가", "Condition status in Korean");
         ModText.Select("English");
         foreach (var action in new[] { "", "ActionAdvice", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "PlayerIndicators",
-            "NameStyle", "Diagnostics", "MuteUnfocused", "InputAttentionSound", "WindowRatio", "WindowSize", "FieldZoom", "MatchFocus", "Scale", "Opacity", "IndicatorFadeStrength", "IndicatorFadeDistance", "FoldedHandOpacity", "FightPipOpacity", "MiniSlimeOpacity", "FreeCameraSpeed", "Close", "Language", "General", "Features",
+            "NameStyle", "Diagnostics", "MuteUnfocused", "InputAttentionSound", "WindowRatio", "WindowSize", "BackgroundFrameLimit", "PlateRest", "PanelSort", "FieldZoom", "MatchFocus", "Scale", "Opacity", "IndicatorFadeStrength", "IndicatorFadeDistance", "FoldedHandOpacity", "FightPipOpacity", "MiniSlimeOpacity", "FreeCameraSpeed", "Close", "Language", "General", "Features",
             "UpdateChannel", "UpdateCheck", "UpdateDownload", "FightPip", "FightPipStart", "FightPipOwnStart", "ShushuDefendLock" })
         {
             var (title, body) = MenuLayout.Help(action);
@@ -148,7 +153,7 @@ internal static class LanguageCheck
         ModText.Select("한국어"); // Existing calculation/presentation regression tests retain their baseline.
         var booleanActions = new[] { "ActionAdvice", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "ShushuDefendLock",
             "PlayerIndicators", "FieldZoom", "MatchFocus", "Diagnostics", "MuteUnfocused", "AutoThanks", "AutoThanksDelay", "SendAllLikes", "ReceivedLikes", "PickBuyAll", "CharacterRoles", "PrepSkillInfo",
-            "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagStand", "AirbagShow", "SuppressNotices", "UpdateNotifications", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "FreeCameraRotation", "FightPip", "ReplaySaveLimit", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom", "BlacklistLimit", "SkillCheck" };
+            "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagStand", "AirbagShow", "SuppressNotices", "UpdateNotifications", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "FreeCameraRotation", "FightPip", "ReplaySaveLimit", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BackgroundFrameLimit", "BotMarker", "RoomCopy", "RememberRoom", "BlacklistLimit", "SkillCheck" };
         var padding = new[] { "이 기능을 끕니다", "다른 설정", "별도", "independent", "other settings" };
         foreach (var action in booleanActions)
         {

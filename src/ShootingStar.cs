@@ -80,7 +80,7 @@ internal static class ShootingStar
         for (var i = 0; i < count; i++)
         {
             var property = properties!.Call("get_Item", i)!;
-            if (property.Field("buffId")!.Value<int>() == Starlight) return property.Field("property")!.Get<int>("Value");
+            if (property.Field<int>("buffId") == Starlight) return property.Field("property")!.Get<int>("Value");
         }
         return 0;
     }

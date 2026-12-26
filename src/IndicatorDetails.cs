@@ -70,7 +70,9 @@ internal static class IndicatorDetails
         {
             var child = parent.Call("GetChildAt", i);
             if (child == null || child.Pointer == _sentinel?.Pointer || child.TypeName != "UICom_AttrInfo") continue;
-            if (ShowInfo(child) != (shown ? 1 : 0)) child.Call("SwitchInfo", shown);
+            if (ShowInfo(child) == (shown ? 1 : 0)) continue;
+            child.Call("SwitchInfo", shown);
+            PlateRest.Switched(child);
         }
     }
 

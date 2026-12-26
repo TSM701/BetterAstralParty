@@ -10,7 +10,10 @@ namespace BetterAstralParty;
 // home-entry hitch was 66.6 of 70.8 ms JIT and the first field tick 21.4 of 30.4 ms. Once the home screen shows, this
 // compiles the mod's own methods ahead of their first call, at most 1.5 ms a frame (one method at least), so matches start
 // without those hitches. It is quiet: no bar or text, since nothing waits on it and a method it has not reached yet simply
-// compiles on its first call as before. It pauses away from home, in PvP and on a frame over 100 ms, and stops once done.
+// compiles on its first call as before. A game restarted into a match shows the home for a third of the second this takes, and
+// the first fight then stopped for 50 to 60 ms (2026-12-24), so what the home left undone goes on after it, on the loading
+// screen and in the match, also when the restart skipped the home altogether (2026-12-25). It pauses in PvP and on a frame
+// over 100 ms, and stops once done.
 // Left out: types with an explicit static constructor (preparing one of their methods would run it early), generic,
 // abstract and external methods, and the update and diagnostics code outside this namespace, which runs at start-up or
 // rarely. A method that cannot be prepared is counted and skipped.
@@ -28,7 +31,7 @@ internal static class JitWarmup
 
     internal static void Tick()
     {
-        if (_done || !GameUi.HomeAvailable || PvpSafety.Suspended || !Compatibility.Allowed(Feature)) return;
+        if (_done || !GameUi.PastLogin || PvpSafety.Suspended || !Compatibility.Allowed(Feature)) return;
         if (Time.unscaledDeltaTime > .1f) return;
         try { Slice(); }
         catch (Exception ex) { _done = true; Compatibility.Block(Feature, ex); }

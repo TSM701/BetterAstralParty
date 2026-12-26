@@ -44,6 +44,8 @@ internal static class PlayerIndicatorUi
         private string _diagnosticState = "";
         private float _diagnoseAt;
         internal bool NameFontApplied;
+        // The dot's place in the plate as last laid out; null once anything else changed its look (PlateRest).
+        internal Vector2? Point;
         internal int EffectCount => _effects.Count;
 
         internal void Diagnose(RuntimeObject player, RuntimeObject parent, int slot)
@@ -96,11 +98,12 @@ internal static class PlayerIndicatorUi
         internal void Refresh(RuntimeObject player, RuntimeObject buffs, RuntimeObject properties)
         {
             var attr = player.Get("Property")!;
-            var stats = (attr.Field("HP")!.Get<int>("Value"), attr.Field("maxHP")!.Value<int>(),
-                attr.Field("ATK")!.Get<int>("Value"), attr.Field("DEF")!.Get<int>("Value"), attr.Get<int>("ExtraMovePoint"));
+            var stats = (attr.Field("HP")!.Get<int>("Value"), attr.Field<int>("maxHP"),
+                attr.Field("ATK")!.Get<int>("Value"), attr.Field("DEF")!.Get<int>("Value"),
+                attr.Get<int>("ExtraMovePoint") + LevelMove.Of(player, attr));
             if (_stats != stats)
             {
-                _stats = stats;
+                _stats = stats; Point = null;
                 Ui.Call("UpdateHP", (object)stats.Item1, (object)stats.Item2);
                 Ui.Call("UpdateATK", (object)stats.Item3);
                 Ui.Call("UpdateDEF", (object)stats.Item4);
@@ -119,7 +122,7 @@ internal static class PlayerIndicatorUi
             {
                 var property = i < propertyCount;
                 var data = property ? properties.Call("get_Item", (object)i)! : buffs.Call("get_Item", (object)(i - propertyCount))!;
-                var id = property ? data.Field("buffId")!.Value<int>() : data.Get<int>("BuffId");
+                var id = property ? data.Field<int>("buffId") : data.Get<int>("BuffId");
                 var progress = property ? data.Field("property")!.Get<int>("Value") : data.Get<int>("Progress");
                 var rounds = property ? 0 : data.Get<int>("KeepRound");
                 var state = (property, id, progress, rounds);
@@ -131,13 +134,14 @@ internal static class PlayerIndicatorUi
                 _effects[i] = state;
                 changed = true;
             }
-            if (changed) List.Call("ResizeToFit");
+            if (changed) { List.Call("ResizeToFit"); Point = null; }
         }
     }
 
     internal static void Tick()
     {
         if (!Compatibility.Allowed("PlayerIndicators")) return;
+        MoveRestore.Tick();
         try
         {
             if (!Plugin.PlayerIndicators.Value) { Clear("setting-off"); return; }
@@ -234,8 +238,8 @@ internal static class PlayerIndicatorUi
                 Plugin.Diagnostics.Write($"field.slot{i} created");
             }
             Seen.Add(plate.Ui.Pointer);
-            if (!plate.NameFontApplied)
-                plate.NameFontApplied = FieldNameFont.Apply(plate.Ui.Field("txt_Name")!, battleUi);
+            if (!plate.NameFontApplied && (plate.NameFontApplied = FieldNameFont.Apply(plate.Ui.Field("txt_Name")!, battleUi)))
+                plate.Point = null;
             plate.Refresh(player, buffs, properties);
             EffectCount += plate.EffectCount;
             plate.Diagnose(player, _layer!, i);
@@ -292,7 +296,7 @@ internal static class PlayerIndicatorUi
             if (!shown) continue;
             // ATK and DEF as the monster plates show them: always with Always Show Indicator Details, else while the field is held
             // down (2026-11-20; the hero clones, outside the native long press's reach, kept them off before).
-            if (IndicatorDetails.ShowInfo(ui) == 1 != IndicatorDetails.Shown) ui.Call("SwitchInfo", IndicatorDetails.Shown);
+            if (IndicatorDetails.ShowInfo(ui) == 1 != IndicatorDetails.Shown) { ui.Call("SwitchInfo", IndicatorDetails.Shown); plate.Point = null; }
             Before.Add(ui.Get<float>("y"));
             ui.Call("UpdateOffset", target);
             Placed.Add((plate, local)); Wanted.Add(target.y);
@@ -304,6 +308,9 @@ internal static class PlayerIndicatorUi
         {
             var point = layer.Result<Vector2, Vector2>("TransformPoint", UnityMath.V2(owner.x, owner.y - marker), plate.Ui);
             plate.Ui.Call("UpdateGuideLine", point);
+            PlateRest.Shown(plate.Ui, changed: plate.Point == null);
+            if (plate.Point is not { } last || last.x != point.x || last.y != point.y) PlateRest.GuideMoved(plate.Ui);
+            plate.Point = point;
             var buffs = plate.Ui.Field("graph_ShowBuff")!;
             if (buffs.Get<bool>("visible") == stepping) buffs.Set("visible", !stepping);
             // Native fades plates over movement arrows; hero plates instead yield all input while moving.

@@ -8,7 +8,7 @@ internal static partial class TestCommands
     private static void RemainingHpProjection(DevContext context, string stage, Action<string> pin)
     {
         var view = ReadSource(context, "src/FinalDamageUi.cs"); var game = ReadSource(context, "src/GameUi.cs"); var dice = ReadSource(context, "src/CardDiceUi.cs");
-        Contains(view, new[] { "GameUi.Visible(parent.Field(\"txt_Failure\"))", "fight.Field(\"_AttackerData\")?.Get(\"characterType\")?.Value<int>() == 2", "if (step == 6 && !_resultLogged && _prediction >= 0" }, "Monster defeat result gates");
+        Contains(view, new[] { "GameUi.Visible(parent.Field(\"txt_Failure\"))", "fight.Field(\"_AttackerData\")?.Get<int>(\"characterType\") == 2", "if (step == 6 && !_resultLogged && _prediction >= 0" }, "Monster defeat result gates");
         using var native = Native(context);
         var result = Il(NativeAsyncMoveNext(native, "BattleShowDirector", "PlayDefenderDead"));
         Check(Regex.IsMatch(result, "get_characterType\\(\\)") && result.Contains("ldc.i4.2", StringComparison.Ordinal) && Regex.IsMatch(result, @"ldc.i4.1\r?\n[^\n]*Mathf::Max") && result.Contains("UIFight_PlayerInfo::RefreshLife", StringComparison.Ordinal), "Native monster defeat HP display clamp");
@@ -49,8 +49,8 @@ internal static partial class TestCommands
         Contains(ReadSource(context, "src/PublicCombatEffects.cs"), new[] { "player!.Get(\"Property\")?.Field(\"LockHP\")?.Field(\"property\")?.Get<int>(\"Value\") == 1" }, "Locked HP is read from the plate's own source");
         Contains(dice, new[] { "var locked = !survival && input.Modifiers.HpLocked;", "Plugin.KoBestCase.Value || locked) : default;", "locked && status == \"확정 KO\" ? \"\" : status, best || locked, survival" },
             "A locked defender gets the best-case pair and no guaranteed KO before the server decides");
-        Contains(ReadSource(context, "src/ServerFight.cs"), new[] { "if (Shown(director) is not { } fight || !fight.Data.Field(\"isEnd\")!.Value<bool>()) return null;", "boost.Count == 0 || point == 0 ? atk - point : boost.Before(atk) - point,",
-            "attacker.Get<long>(\"PlayerId\") != director.Field(\"attackerId\")!.Value<long>()", "defender.Get<long>(\"PlayerId\") != director.Field(\"defendeId\")!.Value<long>()",
+        Contains(ReadSource(context, "src/ServerFight.cs"), new[] { "if (Shown(director) is not { } fight || !fight.Data.Field<bool>(\"isEnd\")) return null;", "boost.Count == 0 || point == 0 ? atk - point : boost.Before(atk) - point,",
+            "attacker.Get<long>(\"PlayerId\") != director.Field<long>(\"attackerId\")", "defender.Get<long>(\"PlayerId\") != director.Field<long>(\"defendeId\")",
             "_failed = true;" }, "Server fight data is read only after both choices, only for the shown fight, behind its own breaker");
         // The dodge cards (user-decided 2026-12-08, counted): the native dodge show's EffectType test and CardBonus sum, in the defend/dodge advice
         // for the local defender's own cards and for viewers who see rolled values; a dodge face counts as min(face + bonus, 6).
@@ -97,8 +97,9 @@ internal static partial class TestCommands
         Contains(ReadSource(context, "src/ReleaseWatch.cs"), new[] { "Find(logic?.Get(\"battle\")?.Field(\"PlayerDatas\"))", "player.Pointer == _monster", "hits={string.Join(\",\", Hits)}" },
             "Release diagnostics follow the same monster through every hit");
         Check(!view.Contains(".Get(\"name\")", StringComparison.Ordinal) && view.Contains("child.Field(\"name\")", StringComparison.Ordinal), "Final artwork reads actual native name field");
+        Check(!view.Contains("unscaledTime", StringComparison.Ordinal) && Regex.Matches(dice, "unscaledTime").Count == 1 && dice.Contains("MathF.Cos(Time.unscaledTime * 7)", StringComparison.Ordinal), "KO view and final damage run in the fight's own time, which a speed mod shortens; only the ring's blink does not");
         Check(!Regex.IsMatch(view, "PKMainCamera|ProjectBattlePoint|LocalToGlobal|GlobalToLocal"), "Final damage artwork is screen-fixed");
-        Contains(view, new[] { "Ensure(root)", "AdviceText.DamageEnd(_resultAt < 0 ? -1 : _resultAt - _shownAt)", "AdviceText.DamageAlpha(elapsed, end, _lethal)", "if (step == 6 && _showing && _resultAt < 0) _resultAt = Time.unscaledTime;", "_shownAt = Time.unscaledTime; _resultAt = -1;", "AdviceText.RecommendationScale", "damage.layout", 
+        Contains(view, new[] { "Ensure(root)", "AdviceText.DamageEnd(_resultAt < 0 ? -1 : _resultAt - _shownAt)", "AdviceText.DamageAlpha(elapsed, end, _lethal)", "if (step == 6 && _showing && _resultAt < 0) _resultAt = Time.time;", "_shownAt = Time.time; _resultAt = -1;", "AdviceText.RecommendationScale", "damage.layout", 
             "step == 6 && !_resultLogged && _prediction >= 0", "Plugin.Diagnostics.CombatResult(_hp, _prediction, hp, _modifiers, monsterDefeat, changeHp)", "_resultLogged = false;",
             "PublicCombatEffects.Read(defender, \"remainingHP\", fight.Field(\"_AttackerData\"))", "RefreshArtwork(a)", "_pointContext == _parent?.Pointer",
             "_point.Get(\"parent\")?.Pointer == parent.Pointer", "image.Set(\"texture\", texture)", "damage.artwork", "if (_layout != layout)", "if (_alpha != alpha)",

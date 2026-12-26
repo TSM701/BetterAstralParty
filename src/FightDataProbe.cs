@@ -38,11 +38,11 @@ internal static class FightDataProbe
         var attacker = data?.Field("attackerInfo");
         var defender = data?.Field("defenderInfo");
         if (attacker == null || defender == null) return;
-        var line = $"fightData end={data!.Field("isEnd")!.Value<bool>()}; back={data.Field("fightBack")!.Value<bool>()}; attacker {Role(attacker)}; defender {Role(defender)}";
+        var line = $"fightData end={data!.Field<bool>("isEnd")}; back={data.Field<bool>("fightBack")}; attacker {Role(attacker)}; defender {Role(defender)}";
         if (line == _last) return;
         _last = line;
         Plugin.Diagnostics.Write(++_lines == MaxLines ? line + "; cap reached" : line);
-        if (data.Field("isEnd")!.Value<bool>() && _lines < MaxLines) WriteHidden(attacker, defender);
+        if (data.Field<bool>("isEnd") && _lines < MaxLines) WriteHidden(attacker, defender);
     }
 
     private static void WriteHidden(RuntimeObject attackerInfo, RuntimeObject defenderInfo)
@@ -50,9 +50,9 @@ internal static class FightDataProbe
         if (_sceneClass == IntPtr.Zero) _sceneClass = RuntimeObject.FindClass("Core.Scene", "BattleSceneController");
         var director = RuntimeObject.StaticField(_sceneClass, "inst")?.Field("directorManager");
         // Only the shown fight's players, as ServerFight checks.
-        if (director == null || attackerInfo.Get<long>("PlayerId") != director.Field("attackerId")!.Value<long>()
-            || defenderInfo.Get<long>("PlayerId") != director.Field("defendeId")!.Value<long>()) return;
-        var line = $"fightData.hidden attacker={Hidden(director.Field("_attackerData"))}; defender={Hidden(director.Field("_defenderData"))}; dodgeValue={director.Field("defendDiceResult")!.Value<int>()}";
+        if (director == null || attackerInfo.Get<long>("PlayerId") != director.Field<long>("attackerId")
+            || defenderInfo.Get<long>("PlayerId") != director.Field<long>("defendeId")) return;
+        var line = $"fightData.hidden attacker={Hidden(director.Field("_attackerData"))}; defender={Hidden(director.Field("_defenderData"))}; dodgeValue={director.Field<int>("defendDiceResult")}";
         Plugin.Diagnostics.Write(++_lines == MaxLines ? line + "; cap reached" : line);
     }
 

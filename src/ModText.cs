@@ -136,6 +136,10 @@ internal static class ModText
     }
     // A Windows box's language: the mod language once it is known, null (both) while Auto has no home title yet.
     internal static bool? BoxLanguage => Mode == "Auto" && !_titleRead ? null : Korean;
+    // Auto's answer from this run's home title, null until it is read. The last run's stands until then (Remember): a reconnect
+    // can lead into a match past the home, which left Auto in English (user-reported 2026-12-25).
+    internal static bool? HomeKorean => _titleRead ? _automaticKorean : null;
+    internal static void Remember(bool korean) { if (!_titleRead) _automaticKorean = korean; }
     internal static string LanguageState => Mode == "Auto" ? Text("자동") + (Korean ? " (한국어)" : " (EN)") : Mode;
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
@@ -231,8 +235,8 @@ internal static class ModText
         ["멀면 숨기기"] = "Hide When Far",
         ["인디케이터 표시 방식"] = "Indicator Display",
         ["인디케이터 상세 정보 항상 표시"] = "Always Show Indicator Details",
-        ["몬스터·플레이어 인디케이터에\n공격력·방어력을 항상 보여줍니다."] = "Monster and player indicators always show ATK and DEF.",
-        ["필드를 길게 누를 때만\n공격력·방어력을 보여줍니다."] = "Shows ATK and DEF only while you press and hold the field.",
+        ["몬스터·플레이어의 공격력·방어력·\n추가 이동 거리를 항상 보여줍니다."] = "Monster and player indicators always show ATK, DEF and bonus movement.",
+        ["필드를 길게 누를 때만\n공격력·방어력·추가 이동 거리를 보여줍니다."] = "Shows ATK, DEF and bonus movement only while you press and hold the field.",
         ["필드 플레이어·몬스터 인디케이터를\n보여주는 방식입니다."] = "How player and monster indicators appear on the field.",
         ["거리와 상관없이\n게임 인디케이터를 보여줍니다."] = "Shows the game's indicators at any distance.",
         ["주사위 화면 고정"] = "Pin Dice to Screen",
@@ -316,11 +320,12 @@ internal static class ModText
         ["인디케이터를 보여주지 않습니다."] = "Does not show indicators.",
         ["기록하지 않습니다."] = "Does not record logs.",
         ["소리를 그대로 둡니다."] = "Leaves the game sound on.",
+        ["프레임을 그대로 둡니다."] = "Leaves the frame rate unchanged.",
         ["창 테두리를 끄는 대로\n모양이 바뀝니다."] = "Lets you resize the window to any shape.",
         ["게임이 정한 크기로 시작합니다."] = "Starts at the size the game sets.",
         ["알리지 않습니다."] = "Does not alert you.",
-        ["내 입력을 기다리면\nWindows 알림을 보냅니다."] = "Sends a Windows notification when your input is needed.",
-        ["내 입력을 기다리면\n작업 표시줄 아이콘을 깜빡입니다."] = "Flashes the taskbar icon when your input is needed.",
+        ["내 입력을 기다리거나 경기가 끝나면\nWindows 알림을 보냅니다."] = "Sends a Windows notification when your input is needed or the match ends.",
+        ["내 입력을 기다리거나 경기가 끝나면\n작업 표시줄 아이콘을 깜빡입니다."] = "Flashes the taskbar icon when your input is needed or the match ends.",
         ["모드 설정"] = "Mod Settings",
         ["WorseAstralParty 설정"] = "WorseAstralParty Settings",
         ["만우절!"] = "April Fools!",
@@ -414,7 +419,7 @@ internal static class ModText
         ["로그인 직후"] = "Right after login",
         ["모드 업데이트"] = "Mod updates",
         ["홈 화면"] = "Home screen",
-        ["사용 불가 미리보기 · 개발 메뉴에서 다시 눌러 복구"] = "Unavailable preview · press it again in the dev menu",
+        ["사용 불가 미리보기 · 디버깅 모드에서 다시 눌러 복구"] = "Unavailable preview · press it again in Debug Mode",
         ["내 PC"] = "This PC",
         ["캐릭터"] = "Characters",
         ["편의 기능"] = "Quality of Life",
@@ -498,15 +503,16 @@ internal static class ModText
         ["백그라운드 음소거"] = "Mute in Background",
         ["입력 대기 알림"] = "Input Alert",
         ["알림음"] = "Alert Sound",
-        ["입력 대기를 알릴 때\nWindows 알림음을 한 번 냅니다."] = "Plays the Windows notification sound once with the alert.",
+        ["알림을 보낼 때\nWindows 알림음을 한 번 냅니다."] = "Plays the Windows notification sound once with the alert.",
         ["창 비율 16:9 고정"] = "Lock Window to 16:9",
         ["창 테두리를 끌어도\n16:9 비율을 유지합니다."] = "Keeps the window at 16:9 when you drag its edges.",
         ["창 크기 기억"] = "Remember Window Size",
         ["끌어서 바꾼 창 크기를\n다음 실행 때 되살립니다.\n게임 설정에서 해상도를 바꾸면\n그 크기를 따릅니다."] = "Restores your resized window on the next launch.\nChoosing a resolution in the game's settings replaces it.",
         ["작업 표시줄"] = "Taskbar",
         ["Windows 알림"] = "Windows",
+        ["경기가 끝났습니다."] = "Your match has ended.",
         ["게임에서 입력을 기다리고 있습니다."] = "The game is waiting for your input.",
-        ["게임 창이 비활성 상태일 때\n내 입력 대기를 알립니다."] = "Alerts you when the game needs your input in the background.",
+        ["게임 창이 비활성 상태일 때\n입력 대기와 경기 종료를 알립니다."] = "Alerts you when your input is needed or the match ends while the game is in the background.",
         ["기능 안내"] = "Help",
         ["공격·놓아주기, 방어·회피와\n카드 조합을 추천합니다."] = "Recommends Attack or Let Go, Defend or Evade, and card combinations.",
         ["카드·칩 핑 말풍선을 클릭하면\n원본 이미지와 설명이 열립니다."] = "Clicking a card or chip ping opens its image and description.",
@@ -618,6 +624,15 @@ internal static class ModText
         ["추천"] = "Recommended",
         ["놓아주기"] = "Let Go",
         ["사용 불가"] = "Unavailable",
+        ["성능"] = "Performance",
+        ["적용됨"] = "Active",
+        ["PvE 경기"] = "PvE matches",
+        ["인디케이터 갱신 최적화"] = "Indicator Optimization",
+        ["백그라운드 프레임 제한"] = "Limit FPS in Background",
+        ["게임 프레임을 30fps로 제한하고\n돌아오면 원래대로 되돌립니다."] = "Limits the game to 30 FPS until you return.",
+        ["인디케이터마다 초당 약 7회,\n하나씩 번갈아 갱신합니다."] = "Updates each indicator in turn, about 7 times a second.",
+        ["UI 렌더링 순서 최적화"] = "UI Draw Order Optimization",
+        ["UI 애니메이션 재생 중에도\n초당 20회만 계산합니다."] = "Only 20 updates a second, even during animations.",
         ["회피 불가"] = "Cannot evade",
         ["방어"] = "Defend",
         ["회피"] = "Evade",
@@ -645,8 +660,8 @@ internal static class ModText
     internal static string FrameTestStatus(int step, int steps, string name, int seconds, string? paused)
     {
         var stepName = Korean
-            ? name switch { "base" => "기준", "scale50" => "렌더 크기 50%", "noShadows" => "그림자 끔", "noPost" => "후처리 끔", "msaa1" => "MSAA 1x", "modPaused" => "BAP 멈춤", "base2" => "기준 다시", _ => name }
-            : name switch { "base" => "Base", "scale50" => "Render Scale 50%", "noShadows" => "Shadows Off", "noPost" => "Post-processing Off", "msaa1" => "MSAA 1x", "modPaused" => "BAP Paused", "base2" => "Base Again", _ => name };
+            ? name switch { "base" => "기준", "sortsNative" => "그리기 순서 원래대로", "platesNative" => "이름표 원래대로", "scale50" => "렌더 크기 50%", "noShadows" => "그림자 끔", "noPost" => "후처리 끔", "msaa1" => "MSAA 1x", "modPaused" => "BAP 멈춤", "base2" => "기준 다시", _ => name }
+            : name switch { "base" => "Base", "sortsNative" => "Game Draw Order", "platesNative" => "Game-drawn Plates", "scale50" => "Render Scale 50%", "noShadows" => "Shadows Off", "noPost" => "Post-processing Off", "msaa1" => "MSAA 1x", "modPaused" => "BAP Paused", "base2" => "Base Again", _ => name };
         if (paused != null) return Korean ? $"프레임 측정 {step}/{steps} · {stepName} · 일시정지: {FrameTestReason(paused)}" : $"Frame test {step}/{steps} · {stepName} · paused: {FrameTestReason(paused)}";
         return Korean ? $"프레임 측정 {step}/{steps} · {stepName} · {seconds}초" : $"Frame test {step}/{steps} · {stepName} · {seconds} s";
     }
@@ -659,7 +674,7 @@ internal static class ModText
     };
     // The development menu (DevMenu, Ctrl+`): its title and its items, by DevMenuPlan's ids.
     // The development menu and its capsules are Korean only (user-decided 2026-12-15): only the developer sees them.
-    internal static string DevMenuTitle => "개발 메뉴 · 숫자 키로 실행 · Ctrl+`로 닫기";
+    internal static string DevMenuTitle => "디버깅 모드 · 숫자 키로 실행 · Ctrl+`로 닫기";
     internal static string DevMenuItem(string id) => id switch
     {
         "updatePreview" => "업데이트 알림 미리보기",
@@ -718,6 +733,15 @@ internal static class ModText
     internal static string KoDieGroup(int group) => group switch { 0 => Korean ? "KO 안 됨" : "No KO", 1 => Korean ? "보너스 따라" : "Depends on bonus", _ => Korean ? "항상 KO" : "Always KO" };
     // Under the groups of cards in Card Advice's picture: the cards to play, those in a solid outline, with those in a dashed one, the one left.
     internal static string CardGroup(int group) => group switch { 0 => Korean ? "추천 조합" : "Play these", 1 => Korean ? "실선만 내면" : "Solid only", 2 => Korean ? "점선도 내면" : "Plus dashed", _ => Korean ? "아낀 카드" : "Card saved" };
+    // A failed setting's word; a chip has no room for the whole English one beside its name and switch.
+    internal static string Closed(bool chip) => chip && !Korean ? "Broken" : Text("사용 불가");
+    // The pictures of the performance rows.
+    internal static string OptimizationTag(bool after) => after ? Korean ? "적용 후" : "After" : Korean ? "적용 전" : "Before";
+    // The rows of 성능 in ModUi.OptimizationPicture's order: the indicators, the drawing order, the game behind another window.
+    internal static string OptimizationRate(int kind, bool after) => kind == 2 ? Korean ? after ? "30fps" : "120fps" : after ? "30 FPS" : "120 FPS"
+        : !after ? Korean ? "매 프레임" : "Every frame" : kind == 1 ? Korean ? "초당 20회" : "20/s" : Korean ? "초당 약 7회" : "~7/s";
+    internal static string Milliseconds(int time) => Korean ? $"{time}ms" : $"{time} ms";
+    internal static string Times(int count) => Korean ? "회" : count == 1 ? "time" : "times";
     internal static string KoKindNote(bool best) => best ? Korean ? "보너스 +3이면 KO" : "KO with +3" : Korean ? "보너스 +1이어도 KO" : "KO even with +1";
     internal static string ThanksRangeSecond(int second) => second is 0 or 5 ? Korean ? $"{second}초" : $"{second} s" : second.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private static string Tenths(int tenths) => (tenths / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);

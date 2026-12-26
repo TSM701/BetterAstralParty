@@ -1,6 +1,7 @@
 using BetterAstralParty.Updating;
 namespace BetterAstralParty;
-internal sealed record AutomaticUpdateSnapshot(int Generation, int SourceGeneration, string RequestIdentity, string FeedIdentity, string Repository,
+// A struct: read several times a frame, and nobody keeps one.
+internal readonly record struct AutomaticUpdateSnapshot(int Generation, int SourceGeneration, string RequestIdentity, string FeedIdentity, string Repository,
     long RepositoryId, string Channel, string TargetVersion, long ReleaseId, long ZipAssetId, long DescriptorAssetId, long SignatureAssetId,
     AutomaticUpdateStatus Status, bool CanDownload, bool CanCancel, bool IsTransition, string InstalledChannel, string InstalledVersion, bool RequiresTransition)
 {

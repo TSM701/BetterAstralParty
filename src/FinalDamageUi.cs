@@ -35,11 +35,11 @@ internal static class FinalDamageUi
             if (defender == null) { ResetCapture(); return; }
             if (_parent?.Pointer != parent.Pointer || _defender != defender.Pointer || step < _step)
             {
-                if (_showing && _resultAt < 0) _resultAt = Time.unscaledTime; // The next exchange: the last figure leaves its place.
+                if (_showing && _resultAt < 0) _resultAt = Time.time; // The next exchange: the last figure leaves its place.
                 ResetCapture();
             }
             _parent = parent; _defender = defender.Pointer; _step = step;
-            if (step == 6 && _showing && _resultAt < 0) _resultAt = Time.unscaledTime;
+            if (step == 6 && _showing && _resultAt < 0) _resultAt = Time.time;
             if (_resultAt >= 0) _shownAt = Math.Min(_shownAt, _resultAt); // It was still waiting for the KO view's faces.
             if (step == 6 && !_resultLogged && _prediction >= 0
                 && GameUi.Visible(defense.Field("txt_Life")) && hp is >= 0 and <= 10000)
@@ -50,7 +50,7 @@ internal static class FinalDamageUi
                 // PlayDefenderDead displays max(1, HP) for monster attackers, even on KO.
                 // Use the visible defeat caption only after results.
                 var monsterDefeat = GameUi.Visible(parent.Field("txt_Failure"))
-                    && fight.Field("_AttackerData")?.Get("characterType")?.Value<int>() == 2;
+                    && fight.Field("_AttackerData")?.Get<int>("characterType") == 2;
                 // The native applied HP change: on a KO it may keep the overkill the HP label cannot show. It is read
                 // for diagnostics only, so a failed read never hides the damage view.
                 int? changeHp = null;
@@ -100,7 +100,7 @@ internal static class FinalDamageUi
                 format.SetField("outlineColor", color);
                 text.Set("textFormat", format);
             }
-            _shownAt = Time.unscaledTime; _resultAt = -1;
+            _shownAt = Time.time; _resultAt = -1; // Game time, as CardDiceUi.DamageAt and the fight itself.
             _shownAt = Math.Max(_shownAt, CardDiceUi.DamageAt); // Under the KO view's word, once its faces have left.
             _layout = null; _alpha = -1; _drifted = false;
             _point.Set("visible", true);
@@ -151,7 +151,7 @@ internal static class FinalDamageUi
         _point = NativeUi.Create("Fight", "Fight_Com_Point")!;
         _pointWidth = _point.Get<float>("width"); _pointHeight = _point.Get<float>("height");
         _point.Set("touchable", false);
-        _point.Set("sortingOrder", BattleStatusLayout.RowInputOrder(5));
+        _point.Set("sortingOrder", 1);
         foreach (var name in new[] { "PointChange", "MaxPoint", "ShowDiceEffect" })
         {
             var transition = _point.Call("GetTransition", name)!;
@@ -207,7 +207,7 @@ internal static class FinalDamageUi
             if (!Plugin.FinalDamage.Value) { ClearDisplay(); return; }
             if (GameUi.HomeAvailable || root == null
                 || _point?.Get<bool>("isDisposed") != false) { Clear(); return; }
-            var elapsed = Time.unscaledTime - _shownAt;
+            var elapsed = Time.time - _shownAt;
             var end = AdviceText.DamageEnd(_resultAt < 0 ? -1 : _resultAt - _shownAt);
             if (elapsed >= end)
             {

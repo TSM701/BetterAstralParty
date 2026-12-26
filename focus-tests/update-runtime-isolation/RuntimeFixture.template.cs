@@ -123,6 +123,7 @@ static class ShushuShieldUi {
     internal static void ClearDisplay() { Probe.Visit("shield.clear", true); }
 }
 static class MatchFocus { internal static void Tick() { Probe.Visit("native.matchFocus"); } }
+static class BackgroundFrameLimit { internal static void Apply() { Probe.Visit("backgroundFrames.apply"); } }
 static class CustomFrameRate { internal static void Apply() { Probe.Visit("customFrame.apply"); } internal static void TickUi() { Probe.Visit("customFrame.ui", true); } }
 static class GameWindow { internal static void Tick() { Probe.Visit("window.tick"); } }
 static class BlacklistKeeper { internal static void Tick() { Probe.Visit("blacklist.tick", true); } }
@@ -156,7 +157,9 @@ static class FieldZoomUi {
         Probe.OwnedCleanupAttempts++; Probe.Visit("owned.cameraClear");
         if (Probe.ThrowOwnedCleanup) throw new Exception("inert owned camera cleanup failure");
     }
+    internal static void TickCamera() { }
 }
+static class FightPip { internal static void Tick() { } }
 static class ModUi {
     static int _lastFrame = -1;
     static bool _pvpCleaned;
@@ -183,6 +186,7 @@ public static class Runner {
         Probe.Require(Probe.Count("native.matchFocus") == 1 && Probe.Count("native.pvp") == 1 && Probe.Count("native.audio") == 1
             && Probe.Calls.IndexOf("native.audio") < Probe.Calls.IndexOf("owned.cameraClear"), "Shared UI failure must not suppress independent focus restoration or audio"); cases++;
         Probe.Require(Probe.Count("customFrame.apply") == 1 && Probe.Count("customFrame.ui") == 0, "Custom frame rate is reached before the shared UI gate (its own breaker decides) and builds no settings parts"); cases++;
+        Probe.Require(Probe.Count("backgroundFrames.apply") == 1, "Background frame limit is reached before the shared UI gate, which puts the frame rate back when it closes");
         Probe.Require(Probe.Count("window.tick") == 1, "Window settings are reached before the shared UI gate (the window hook decides with its own breaker)"); cases++;
         Probe.Reset(); Probe.Core = false; Probe.Pause = Probe.Suspended = true; ModUi.Tick(); Time.frameCount++; ModUi.Tick();
         Probe.Require(Probe.Count("native.matchFocus") == 2 && Probe.Count("native.pvp") == 2 && Probe.Count("native.audioRestore") == 2
@@ -231,6 +235,7 @@ public static class Runner {
         Probe.Require(Probe.Count("automatic.tick") == 2 && Probe.Count("native.cleanup") == 1 && Probe.Count("native.audioRestore") == 2 && Probe.Count("native.ping") == 0 && Probe.Count("native.homeEsc") == 0 && Probe.Count("healthy.tail") == 0, "PvP still suspends gameplay, restores audio and cleans once while backend remains independent"); cases++;
         Probe.Require(Probe.Count("customFrame.apply") == 2 && Probe.Count("customFrame.ui") == 2, "Custom frame rate, a display setting, keeps working in PvP"); cases++;
         Probe.Require(Probe.Count("blacklist.tick") == 2, "Blacklisted players stay blacklisted in PvP"); cases++;
+        Probe.Require(Probe.Count("backgroundFrames.apply") == 2, "Background frame limit, a display setting, keeps working in PvP"); cases++;
         Probe.Require(Probe.Count("window.tick") == 2, "Window ratio and size, display settings, keep working in PvP"); cases++;
         Probe.Require(Probe.Count("shapes.tick") == 2 && Probe.Count("settings.backup") == 2, "Shape materials stay guarded and changed settings are copied in PvP"); cases++;
         Probe.Reset(); Probe.Pause = Probe.Suspended = true; ModUi.Tick();

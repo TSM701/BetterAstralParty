@@ -88,7 +88,7 @@ internal static class CardUi
         for (var i = 0; i < count; i++)
         {
             var card = cards!.Call("get_Item", i)!;
-            if (!GameUi.Visible(card) || card.Field("IsRelease")!.Value<bool>()) continue;
+            if (!GameUi.Visible(card) || card.Field<bool>("IsRelease")) continue;
             var face = card.Field("com_Card");
             if (!GameUi.Visible(face) || face!.TypeName != "UICom_Card" || !face.Get<bool>("opened")) continue;
             var cost = face.Field("com_CardIcon")!.Field("Cost")!.Get<int>("selectedIndex");
@@ -103,8 +103,8 @@ internal static class CardUi
                 config.Get<int>("CardType"), values, config.Get("BuffIds")!.Get<int>("Count"),
                 config.Get("CardIds")!.Get<int>("Count"), cost);
             if (bonus is { } parsed && parsed.Attack != (role == 0)) bonus = null;
-            var usable = card.Field("_EnableUse")!.Value<bool>(); var blocked = ShushuShieldUi.BlocksCard(card.Pointer);
-            var guid = card.Get("CardData")!.Field("Guid")!.Value<int>();
+            var usable = card.Field<bool>("_EnableUse"); var blocked = ShushuShieldUi.BlocksCard(card.Pointer);
+            var guid = card.Get("CardData")!.Field<int>("Guid");
             Seen[guid] = bonus;
             candidates.Add(new(card, face, guid, bonus, cost, usable && !blocked, blocked));
         }

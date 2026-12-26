@@ -7,6 +7,7 @@ namespace UnityEngine {static class Application{internal static bool isFocused=t
 sealed class RuntimeObject {
     static int next;public readonly IntPtr Pointer=(IntPtr)(++next);public readonly Dictionary<string,object> Data=new();
     public RuntimeObject? Get(string name)=>Data.TryGetValue(name,out var value)?value as RuntimeObject:null;
+    public T Field<T>(string name) where T : unmanaged => Field(name)!.Value<T>();
     public RuntimeObject? Field(string name)=>Get(name);
     public T Get<T>(string name) where T:unmanaged=>(T)Data[name];
     public T Value<T>() where T:unmanaged=>(T)Data["value"];

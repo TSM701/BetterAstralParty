@@ -41,7 +41,7 @@ internal static class AirbagStand
         }
         // It comes with the header, as the counter icon does; the dice take the header away for the rest of the fight.
         var header = panel.Call("GetChild", "n24");
-        if (!BattleStatusLayout.CounterReady(GameUi.Visible(header) && header!.Get<float>("alpha") > 0, Time.unscaledTime, ref _headerSince) || !ready) return;
+        if (!BattleStatusLayout.CounterReady(GameUi.Visible(header) && header!.Get<float>("alpha") > 0, Time.time, ref _headerSince) || !ready) return;
         _prop = new(panel);
         Plugin.Diagnostics.Write($"airbag stand energy={energy}; preview={preview}");
     }
@@ -97,13 +97,13 @@ internal static class AirbagStand
         if (_logicClass == IntPtr.Zero || _battleClass == IntPtr.Zero) return;
         var preview = AirbagShow.Preview;
         var logic = Plugin.AirbagStand.Value || preview ? RuntimeObject.StaticField(_logicClass, "_inst") : null;
-        var director = logic?.Get("fight")?.Field("fightStatus")?.Value<bool>() == true
+        var director = logic?.Get("fight")?.Field<bool>("fightStatus") == true
             && VisibleCombatAdvisor.IsPve(logic.Get("room")?.Get("curRoomInfo")?.Field("info")?.Get<int>("MapType") ?? 0)
             ? RuntimeObject.StaticField(_battleClass, "inst")?.Field("directorManager") : null;
         if (director == null) { Clear(); return; }
         Watch(director.Get("victim"), director.Field("_defenderData"), preview);
         // The KO show takes the airbag away: damage for exactly the HP left, or Air Bag Effect is OFF.
-        var process = director.Field("_pkShowProcess")!.Value<int>();
+        var process = director.Field<int>("_pkShowProcess");
         if (process == ShowDice) _rolled = true;
         else if (_rolled && process == DefenderDead) Leave("ko");
     }

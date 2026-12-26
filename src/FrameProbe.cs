@@ -7,13 +7,21 @@ namespace BetterAstralParty;
 // 4.3 ms frame), while diagnostics record.
 // Always on: every 10 s `performance_frame` gives the frame time spread (p50, p95, p99, max), the CPU main thread, render
 // thread and GPU medians when the build has frame timing stats on (FrameTimingManager.IsFeatureEnabled), and what was on
-// screen: the map, the zoom scale range, the most monster plates, and the share of frames in a fight and with the PiP small.
+// screen: the map, the zoom scale range, the most monster plates, the share of frames in a fight and with the PiP small, and the
+// share of the shown name plates that the game's UI walk skipped (`plates_resting`, PlateRest). `e_core` is the share of the frames whose tick
+// ran on an efficiency core and `e_core_p50` and `e_core_p95` their times (SlowCores): the main thread at that one moment of a frame, not the render
+// thread. Under a frame rate limit a slower frame can still fit, so read their p95 beside frame_p95.
 // Frame times go into fixed 0.05 ms bins, so no list grows or is sorted.
-// On demand: the development menu's frameProbe on the field runs a bottleneck test of seven steps, each changing one thing against the same still
-// view and putting it back afterwards: base, render scale 50 %, shadows off (URP shadowDistance 0), post-processing off on
-// the field camera, MSAA 1x, BAP's tick paused (ModUi.Tick skipped), base again. Each step settles 2 s and logs
-// `frameProbe.step` from 10 sampled seconds. A fight, the mod settings or the game losing focus pauses the step (its change
-// goes back, its samples wait) and it goes on 2 s after that ends (user-requested 2026-11-19, as fights ended the test); a
+// On demand: the development menu's frameProbe on the field runs a bottleneck test, each step changing one thing against the same still
+// view, or one kept moving, and putting it back afterwards: base and the name plates walked by the game in every frame in turn (PlateRest off;
+// `ui_objects` counts what FairyGUI updated in the last frame, and `frameProbe.ui` after the first step says in which parts of the UI,
+// UiCensus), render scale 50 %, shadows off (URP shadowDistance 0), post-processing off on the field camera, MSAA 1x, BAP's tick paused (ModUi.Tick
+// runs the small Fight PiP and the field camera only, whose time is that step's mod_ms), base again. sortsNative has the battle info panel's
+// parts sorted in every frame again, as the game has them without PanelSort (2026-12-25). Each step settles 2 s and logs
+// `frameProbe.step` from 10 sampled seconds. A full-screen fight, the mod settings or the game losing focus pauses the step (its
+// change goes back, its samples wait) and it goes on 2 s after that ends (user-requested 2026-11-19, as fights ended the test). A
+// fight in the small Fight PiP is measured too (user, 2026-12-25), its frames apart as `pip_`, since that window costs time itself; an own
+// fight of a live match still pauses the step without BAP's tick, whose cards and counters it needs. A
 // second press, a scene change or PvP stops it. Every changed value goes back on each step change, pause and at the end.
 // While a step measures, V-Sync and the frame rate limit are off (user-requested 2026-11-20: under a 320 custom cap every step
 // read 3.12 ms, so no change could show); the game's values come back on a pause and at the end, and Custom Frame Rate leaves
@@ -23,17 +31,29 @@ internal static class FrameProbe
 {
     private static readonly bool DevelopmentBuild = Plugin.Version.Contains("-dev.", StringComparison.Ordinal);
     private const float SettleSeconds = 2f, WindowSeconds = 10f;
-    private static readonly string[] Steps = { "base", "scale50", "noShadows", "noPost", "msaa1", "modPaused", "base2" };
-    private static readonly Times Frames = new(), Main = new(), Render = new(), Gpu = new();
-    private static readonly Times WindowFrames = new(), WindowMain = new(), WindowRender = new(), WindowGpu = new();
+    private static readonly string[] Steps = { "base", "sortsNative", "base", "sortsNative", "base", "modPaused", "platesNative", "scale50", "noShadows", "noPost", "msaa1", "base2" };
+    private static readonly Times Frames = new(), Pip = new(), Main = new(), Render = new(), Gpu = new();
+    private static readonly Times WindowFrames = new(), WindowSlow = new(), WindowMain = new(), WindowRender = new(), WindowGpu = new();
     private static int _step = -1, _modTicks, _windowFight, _windowPip, _monstersMax, _frameIndex, _pauses;
     private static long _modTimestamps;
+    // Plates shown and skipped by the walk (PlateRest.Frame), over the window and over the step.
+    private static (int Shown, int Skipped) _windowPlates, _plates;
+    // The UI's batching roots, one a panel, and how often each sorted its objects anew over the step (Container.DoFairyBatching compares them
+    // pairwise). It refills this list every time, so the list's version tells.
+    private sealed class Batch { internal string Name = ""; internal RuntimeObject Root = null!, List = null!; internal int Version, Times; }
+    private static readonly List<Batch> Batches = new();
+    private static int _batchFrames;
+    // The frames in which someone had the battle info panel sorted, by who; apart with the small fight window. "other" is no transition.
+    private static readonly Dictionary<string, int> Asks = new(), PipAsks = new();
+    private static readonly HashSet<string> Askers = new();
     private static float _settleUntil, _sampled, _windowAt = -1f, _zoomMin = float.MaxValue, _zoomMax;
     // Why the running step waits, or null while it measures.
     private static string? _paused;
     // This frame counts toward the step (not paused, settled), so BAP's tick time joins it.
     private static bool _sampling;
     private static bool _inFight;
+    // Whether the last tick ran on an efficiency core; its frame's time comes with the next one.
+    private static bool _slowCore;
     private static IntPtr _scene, _sceneClass, _logicClass;
     private static RuntimeObject? _asset, _cameraData;
     private static (float Scale, float Shadows, int Msaa, bool Post) _kept;
@@ -101,11 +121,14 @@ internal static class FrameProbe
     // The always-on window.
     private static void Observe()
     {
-        if (!Plugin.Diagnostics.IsRecording) { _windowAt = -1f; return; }
+        if (!Plugin.Diagnostics.IsRecording) { _windowAt = -1f; _slowCore = false; return; }
         var now = Time.unscaledTime;
         if (_windowAt < 0) { ResetWindow(now); return; }
         var ms = Time.unscaledDeltaTime * 1000f;
         WindowFrames.Add(ms);
+        if (_slowCore) WindowSlow.Add(ms);
+        _slowCore = SlowCores.Here;
+        _windowPlates = Plus(_windowPlates, PlateRest.Frame);
         var timing = _lastTiming = ReadTiming();
         if (timing is { } t) { WindowMain.Add(t.Main); WindowRender.Add(t.Render); WindowGpu.Add(t.Gpu); }
         var zoom = FieldZoomUi.IndicatorScale;
@@ -122,10 +145,13 @@ internal static class FrameProbe
         {
             var line = FormattableString.Invariant(
                 $"frames={frames}; fps={frames / (WindowFrames.Sum / 1000):F0}; frame_p50={WindowFrames.Percentile(.5f):F2}; frame_p95={WindowFrames.Percentile(.95f):F2}; frame_p99={WindowFrames.Percentile(.99f):F2}; frame_max={WindowFrames.Max:F1}");
+            line += SlowCores.Mask switch { null => "; e_core=unknown", 0 => "; e_core=none", _ => FormattableString.Invariant($"; e_core={(float)WindowSlow.Count / frames:F3}") };
+            if (WindowSlow.Count > 0) line += FormattableString.Invariant($"; e_core_p50={WindowSlow.Percentile(.5f):F2}; e_core_p95={WindowSlow.Percentile(.95f):F2}");
             if (WindowMain.Count > 0)
                 line += FormattableString.Invariant($"; main_p50={WindowMain.Percentile(.5f):F2}; render_p50={WindowRender.Percentile(.5f):F2}; gpu_p50={WindowGpu.Percentile(.5f):F2}");
             line += FormattableString.Invariant(
                 $"; timing={(_timingOn == true ? "on" : "off")}; map={MapId()}; zoom={_zoomMin:F2}-{_zoomMax:F2}; monsters_max={_monstersMax}; fight_share={(float)_windowFight / frames:F2}; pip_share={(float)_windowPip / frames:F2}");
+            if (_windowPlates.Shown > 0) line += FormattableString.Invariant($"; plates_resting={(float)_windowPlates.Skipped / _windowPlates.Shown:F2}");
             Plugin.Diagnostics.Write("performance_frame " + line);
         }
         ResetWindow(now);
@@ -134,8 +160,9 @@ internal static class FrameProbe
     private static void ResetWindow(float now)
     {
         _windowAt = now;
-        WindowFrames.Reset(); WindowMain.Reset(); WindowRender.Reset(); WindowGpu.Reset();
+        WindowFrames.Reset(); WindowSlow.Reset(); WindowMain.Reset(); WindowRender.Reset(); WindowGpu.Reset();
         _windowFight = _windowPip = _monstersMax = 0;
+        _windowPlates = default;
         _zoomMin = float.MaxValue; _zoomMax = 0;
     }
 
@@ -183,6 +210,8 @@ internal static class FrameProbe
         }
         Uncap(true);
         _sampling = now >= _settleUntil;
+        // Shortly before the samples, whose first frame it would lengthen.
+        if (!_sampling && Batches.Count == 0 && now >= _settleUntil - 0.5f) FindBatches(GameUi.Root, RuntimeObject.FindClass("FairyGUI", "GComponent"), 0);
         if (_sampling)
         {
             Sample();
@@ -197,6 +226,7 @@ internal static class FrameProbe
     {
         if (on)
         {
+            BackgroundFrameLimit.Restore(); // Else its 30 would be kept as the game's.
             _cap ??= (QualitySettings.vSyncCount, Application.targetFrameRate);
             if (QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0;
             if (Application.targetFrameRate != -1) Application.targetFrameRate = -1;
@@ -268,15 +298,57 @@ internal static class FrameProbe
         if (ModUi.IsOpen) return "settings";
         // The game's settings window can change the frame rate, which the measuring step holds off.
         if (GameUi.Root is { } root && GameUi.Find(root, "SettingWindow", maxDepth: 1) != null) return "game settings";
-        if (FightActive()) return "fight";
+        if (FightActive() && !FightPip.ShowsField) return "fight";
+        // A replay has nothing to choose.
+        if (_step >= 0 && Steps[_step] == "modPaused" && FightPip.OwnFight && Logic()?.Get("replay")?.Get("Session")?.Get<bool>("IsReplay") != true) return "fight";
         return null;
+    }
+
+    private static (int Shown, int Skipped) Plus((int Shown, int Skipped) a, (int Shown, int Skipped) b) => (a.Shown + b.Shown, a.Skipped + b.Skipped);
+
+    private static void CountBatches()
+    {
+        _batchFrames++;
+        foreach (var batch in Batches)
+        {
+            var version = batch.List.Field<int>("_version");
+            if (version == batch.Version) continue;
+            batch.Version = version;
+            batch.Times++;
+            if (batch.Name == "UIBattleInfoPanel") CountAskers(batch.Root);
+        }
+    }
+
+    private static void CountAskers(RuntimeObject root)
+    {
+        PanelSort.FindAskers(root.Pointer, Askers);
+        if (Askers.Count == 0) Askers.Add("other");
+        var asks = FightPip.Picture != null ? PipAsks : Asks;
+        foreach (var name in Askers) asks[name] = asks.GetValueOrDefault(name) + 1;
+    }
+
+    private static void FindBatches(RuntimeObject? node, IntPtr component, int depth)
+    {
+        if (node == null || !RuntimeObject.Is(node.Pointer, component) || !node.Get<bool>("visible")) return;
+        if (node.Get<bool>("fairyBatching") && node.Get("rootContainer") is { } root && root.Field("_descendants") is { } list)
+            Batches.Add(new Batch { Name = node.TypeName, Root = root, List = list, Version = list.Field<int>("_version") });
+        if (depth < 4)
+            for (int i = 0, count = node.Get<int>("numChildren"); i < count; i++) FindBatches(node.Call("GetChildAt", i), component, depth + 1);
     }
 
     private static void Sample()
     {
-        Frames.Add(Time.unscaledDeltaTime * 1000f);
+        _plates = Plus(_plates, PlateRest.Frame);
+        CountBatches();
+        (FightPip.Picture != null ? Pip : Frames).Add(Time.unscaledDeltaTime * 1000f);
         if ((Plugin.Diagnostics.IsRecording ? _lastTiming : ReadTiming()) is { } t) { Main.Add(t.Main); Render.Add(t.Render); Gpu.Add(t.Gpu); }
     }
+
+    // The share of the frames in which a panel's objects were sorted, and how many it has.
+    private static string Share(Batch batch) => FormattableString.Invariant($"{batch.Name}:{(float)batch.Times / Math.Max(1, _batchFrames):F2}*{batch.List.Get<int>("Count")}");
+
+    private static string Shares(Dictionary<string, int> asks, int frames) => string.Join(",", asks.OrderByDescending(entry => entry.Value).Take(12)
+        .Select(entry => FormattableString.Invariant($"{entry.Key}:{(float)entry.Value / Math.Max(1, frames):F2}")));
 
     private static void Next(float now)
     {
@@ -289,8 +361,9 @@ internal static class FrameProbe
     private static void Begin(int step, float now)
     {
         _step = step; _settleUntil = now + SettleSeconds; _sampled = 0; _pauses = 0; _sampling = false;
-        Frames.Reset(); Main.Reset(); Render.Reset(); Gpu.Reset();
-        _modTimestamps = 0; _modTicks = 0;
+        Frames.Reset(); Pip.Reset(); Main.Reset(); Render.Reset(); Gpu.Reset();
+        _modTimestamps = 0; _modTicks = 0; _plates = default;
+        Asks.Clear(); PipAsks.Clear(); PanelSort.Names.Clear();
         if (_paused == null) Change();
     }
 
@@ -299,6 +372,9 @@ internal static class FrameProbe
     {
         switch (Steps[_step])
         {
+            case "platesNative": PlateRest.Off = true; break;
+            case "sortsNative": PanelSort.Off = true; break;
+            case "modPaused": PlateRest.Clear(); PanelSort.Clear(); break; // No tick would give the plates or the sorts back.
             case "scale50": _asset!.Set("renderScale", _kept.Scale * 0.5f); break;
             case "noShadows": _asset!.Set("shadowDistance", 0f); break;
             case "noPost": _cameraData!.Set("renderPostProcessing", false); break;
@@ -308,13 +384,22 @@ internal static class FrameProbe
 
     private static void Report()
     {
-        if (Frames.Count == 0) return;
+        if (Frames.Count + Pip.Count == 0) return;
         var mod = _modTicks == 0 ? 0 : _modTimestamps * 1000.0 / System.Diagnostics.Stopwatch.Frequency / _modTicks;
         Plugin.Diagnostics.State("frameProbe.step", FormattableString.Invariant(
-            $"{Steps[_step]}: fps={Frames.Count / (Frames.Sum / 1000):F0}; frame_p50={Frames.Percentile(.5f):F2}; frame_p95={Frames.Percentile(.95f):F2}; mod_ms={mod:F3}; paused={_pauses}")
+            $"{Steps[_step]}: {Spread("", Frames)}{Spread("pip_", Pip)}mod_ms={mod:F3}; paused={_pauses}; plates_resting={(_plates.Shown == 0 ? 0 : (float)_plates.Skipped / _plates.Shown):F2}; asks={Shares(Asks, Frames.Count)}; pip_asks={Shares(PipAsks, Pip.Count)}; batches={string.Join(",", Batches.Select(Share))}; ui_objects={RuntimeObject.StaticField<int>(RuntimeObject.FindClass("FairyGUI", "Stats"), "ObjectCount")}")
             + (Main.Count == 0 ? "" : FormattableString.Invariant(
                 $"; main_p50={Main.Percentile(.5f):F2}; render_p50={Render.Percentile(.5f):F2}; gpu_p50={Gpu.Percentile(.5f):F2}")));
+        if (_step == 0) Log("frameProbe.ui ", UiCensus.Read());
     }
+
+    private static void Log(string head, string text)
+    {
+        foreach (var part in text.Chunk(3500)) Plugin.Diagnostics.Write(head + new string(part)); // A longer line is cut.
+    }
+
+    private static string Spread(string name, Times times) => times.Count == 0 ? "" : FormattableString.Invariant(
+        $"{name}frames={times.Count}; {name}fps={times.Count / (times.Sum / 1000):F0}; {name}frame_p50={times.Percentile(.5f):F2}; {name}frame_p95={times.Percentile(.95f):F2}; ");
 
     private static void Stop(string reason)
     {
@@ -392,10 +477,13 @@ internal static class FrameProbe
     private static void Restore()
     {
         if (_step < 0) return;
+        Batches.Clear(); _batchFrames = 0; // Looked up anew for the next step, or after a pause.
         try
         {
             switch (Steps[_step])
             {
+                case "platesNative": PlateRest.Off = false; break;
+                case "sortsNative": PanelSort.Off = false; break;
                 case "scale50": _asset?.Set("renderScale", _kept.Scale); break;
                 case "noShadows": _asset?.Set("shadowDistance", _kept.Shadows); break;
                 case "noPost": _cameraData?.Set("renderPostProcessing", _kept.Post); break;

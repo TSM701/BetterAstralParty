@@ -143,6 +143,9 @@ public static class Runner {
                 Probe.Check(Probe.Count("language." + cleanup) == (cleanup == feature ? 2 : 1), "Other language cleanups still run after a failed one");
             cases++;
         }
+        // The game disposed the home while the menu showed (a kick to the login screen), then the menu has to go.
+        Probe.Reset(); GameUi._menu!.Disposed = true; Probe.ThrowTouch = Probe.ThrowVisible = true; GameUi._menuLanguageRevision = -1; GameUi.RefreshLanguage(); GameUi._menuLanguageRevision = 0;
+        Probe.Check(Compatibility.Allowed("HomeMenu") && GameUi._menu == null && Probe.Count("modal.touchable") + Probe.Count("modal.visible") == 0, "A home menu the game disposed is forgotten untouched"); cases++;
         Probe.Reset(); Compatibility.Block(UpdateNotificationUi.Feature, new Exception("Previously unavailable notice")); Probe.ThrowNoticeClear = true; UpdateNotificationUi.Tick(); Frames(2); Continuing(2);
         Probe.Check(!Compatibility.Allowed(UpdateNotificationUi.Feature) && Probe.Count("notice.clear") == 1 && Probe.Count("notice.tick") == 0,
             "A cleanup failure on an already-disabled notice must not escape into the shared UI driver"); cases++;

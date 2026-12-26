@@ -38,7 +38,7 @@ internal static class NancyProbe
         var battle = logic?.Get("battle");
         var self = room == null || battle == null || !VisibleCombatAdvisor.IsPve(room.Field("info")?.Get<int>("MapType") ?? 0)
             || logic!.Get("replay")?.Get("Session")?.Get<bool>("IsReplay") == true ? null : battle.Call("GetSelfPlayerData");
-        if (self == null || self.Field("player")?.Field("characterConfig")?.Field("Id")?.Value<int>() != Nancy) { Reset(); return; }
+        if (self == null || self.Field("player")?.Field("characterConfig")?.Field<int>("Id") != Nancy) { Reset(); return; }
         var round = room!.Get<int>("Round");
         if (Hand(self) is { } hand && hand != _hand) { _hand = hand; Write($"nancy.hand {hand}; round={round}"); }
         // The countdown (0 = ready) rises when the skill is used; a new round lowers it.
@@ -55,7 +55,7 @@ internal static class NancyProbe
             if (role != null)
             {
                 var opponent = battle!.Call("GetPlayerDataById", role == "attacker" ? defender ?? 0 : attacker ?? 0);
-                Write($"nancy.fight role={role}; opponentType={opponent?.Get("characterType")?.Value<int>()}; {Distance(self, opponent)}; {_hand}; round={round}");
+                Write($"nancy.fight role={role}; opponentType={opponent?.Get<int>("characterType")}; {Distance(self, opponent)}; {_hand}; round={round}");
             }
         }
         _fighting = fighting;

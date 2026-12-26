@@ -44,6 +44,8 @@ internal static class MenuLayout
         ("실험 기능", false, new[] { "OldReplays", "FreeCameraRotation" }),
         ("언어", true, new[] { "Language" }),
         ("화면", true, new[] { "Scale", "Opacity", "WindowRatio", "WindowSize" }),
+        // The last two only say what the mod has made lighter, for players to see (user-decided 2026-12-25). Actions named as their breakers.
+        ("성능", true, new[] { "BackgroundFrameLimit", "PlateRest", "PanelSort" }),
         ("알림·소리", true, new[] { "MuteUnfocused", "InputAttention", "InputAttentionSound", "MatchFocus", "SuppressNotices" }),
         ("진단", true, new[] { "Diagnostics", "DiagnosticsCollect", "IssueReport" }),
         ("설정 보관", true, new[] { "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset" }),
@@ -195,6 +197,8 @@ internal static class MenuLayout
     // A child switch whose own options sit on lines inside its row.
     internal static bool Head(string action) => Heads.Contains(action);
     private static bool Chip(string action) => SubParent(action) != null && !IsSlider(action);
+    internal static bool IsChip(string action) => Chip(action) && !IsDropdown(action);
+    internal static bool IsStatus(string action) => action is "PlateRest" or "PanelSort";
     private static bool WideChip(string action) => Chip(action) && IsDropdown(action);
     // A chip's column: switches under one head fill two columns left to right; a slider line restarts at column 0.
     internal static int ChipColumn(string action)
@@ -330,9 +334,10 @@ internal static class MenuLayout
         "ZoomSensitivity" or "ZoomOutLimit" or "FreeCameraSpeed" or "MiniSlimeOpacity" => "필드",
         "FoldedHandOpacity" => "내 필드 손패",
         "Opacity" => "모드 전투 패널",
-        "MuteUnfocused" => "다른 창을 쓰는 동안",
+        "MuteUnfocused" or "BackgroundFrameLimit" => "다른 창을 쓰는 동안",
         "InputAttention" or "InputAttentionSound" => "게임 창이 뒤에 있을 때",
         "WindowRatio" or "WindowSize" => "창모드 게임 창",
+        "PlateRest" or "PanelSort" => "PvE 경기",
         "MatchFocus" => "PvE 매칭·방 시작",
         "SuppressNotices" => "로그인 직후",
         "UpdateChannel" => "모드 업데이트",
@@ -440,7 +445,7 @@ internal static class MenuLayout
     internal static string OptionHelp(string action, string value) =>
         StateHelp(action, value is not ("Native" or "Off"), value);
     internal static bool GeneralControl(string action) => action is "Language" or "Diagnostics" or "DiagnosticsOpen" or "DiagnosticsCollect" or "IssueReport" or "MuteUnfocused" or "InputAttention" or "InputAttentionSound" or "MatchFocus"
-        or "WindowRatio" or "WindowSize"
+        or "WindowRatio" or "WindowSize" or "BackgroundFrameLimit" or "PlateRest" or "PanelSort"
         or "UpdateAuth" or "UpdateSignOut"
         or "Update" or "AutoUpdate" or "UpdateChannel" or "UpdateSwitch" or "UpdateCheck" or "UpdateDownload" or "UpdateGet" or "UpdateCancel"
         or "SuppressNotices" or "UpdateNotifications" or "SettingsAutoKeep" or "SettingsSave" or "SettingsLoad" or "SettingsFolder" or "SettingsReset"
@@ -486,7 +491,7 @@ internal static class MenuLayout
         "BotMarker" when !enabled => "게임 기본 오프라인 아이콘만\n보여줍니다.",
         "IndicatorFade" when !enabled => "줌 아웃해도 그대로 보여줍니다.",
         "DicePin" when !enabled => "게임 기본처럼 필드 위에 두어\n줌에 따라 크기가 바뀝니다.",
-        "IndicatorDetails" when !enabled => "필드를 길게 누를 때만\n공격력·방어력을 보여줍니다.",
+        "IndicatorDetails" when !enabled => "필드를 길게 누를 때만\n공격력·방어력·추가 이동 거리를 보여줍니다.",
         "CounterSound" when !enabled => "알림음을 내지 않습니다.",
         "CounterAnimation" when !enabled => "반격 아이콘을 멈춘 채 보여줍니다.",
         "PingFocus" when !enabled => "핑 선택 모드를 그대로 둡니다.",
@@ -501,7 +506,7 @@ internal static class MenuLayout
         "FinalDamage" when !enabled => "피해 숫자를 보여주지 않습니다.",
         "SuppressNotices" when !enabled => "공지가 자동으로 열립니다.",
         "UpdateNotifications" when !enabled => "새 버전 알림을 띄우지 않고\n모드 설정 버튼에 표시합니다.\n자동 설치가 안 되는 버전은 경고창으로 한 번 알립니다.",
-        "InputAttention" => mode switch { "Off" => "알리지 않습니다.", "Windows" => "내 입력을 기다리면\nWindows 알림을 보냅니다.", _ => "내 입력을 기다리면\n작업 표시줄 아이콘을 깜빡입니다." },
+        "InputAttention" => mode switch { "Off" => "알리지 않습니다.", "Windows" => "내 입력을 기다리거나 경기가 끝나면\nWindows 알림을 보냅니다.", _ => "내 입력을 기다리거나 경기가 끝나면\n작업 표시줄 아이콘을 깜빡입니다." },
         "AutoUpdate" => mode switch
         {
             "Off" => "새 버전을 자동으로\n확인하지 않습니다.",
@@ -531,6 +536,7 @@ internal static class MenuLayout
         "Diagnostics" when !enabled => "기록하지 않습니다.",
         "SettingsAutoKeep" when !enabled => "설정을 자동으로 보관하지 않습니다.",
         "MuteUnfocused" when !enabled => "소리를 그대로 둡니다.",
+        "BackgroundFrameLimit" when !enabled => "프레임을 그대로 둡니다.",
         "InputAttentionSound" when !enabled => "알림음을 내지 않습니다.",
         "WindowRatio" when !enabled => "창 테두리를 끄는 대로\n모양이 바뀝니다.",
         "WindowSize" when !enabled => "게임이 정한 크기로 시작합니다.",
@@ -567,7 +573,7 @@ internal static class MenuLayout
         "PrepSkillInfo" => ("준비 화면 스킬 설명", "준비 화면 초상화에 마우스를 올리면\n스킬·쿨타임·잠재 능력이 나옵니다."),
         "IndicatorFade" => ("줌 아웃 시 불투명도", "줌 아웃할수록 플레이어·몬스터\n인디케이터의 불투명도를 낮춥니다."),
         "IndicatorDisplay" => ("인디케이터 표시 방식", "필드 플레이어·몬스터 인디케이터를\n보여주는 방식입니다."),
-        "IndicatorDetails" => ("인디케이터 상세 정보 항상 표시", "몬스터·플레이어 인디케이터에\n공격력·방어력을 항상 보여줍니다."),
+        "IndicatorDetails" => ("인디케이터 상세 정보 항상 표시", "몬스터·플레이어의 공격력·방어력·\n추가 이동 거리를 항상 보여줍니다."),
         "DicePin" => ("주사위 화면 고정", "줌·자유 시점에서도 굴린 주사위를\n기본 시점과 같은 위치·크기로 보여줍니다."),
         "CounterSound" => ("소리", "반격 아이콘이 나타날 때\n알림음을 냅니다."),
         "CounterAnimation" => ("애니메이션", "인카운트·전투 반격 아이콘을\n움직여 보여줍니다."),
@@ -607,10 +613,13 @@ internal static class MenuLayout
         "DiagnosticsCollect" => ("진단 ZIP 만들기", "진단 로그를 ZIP으로 모읍니다."),
         "IssueReport" or "IssueButton" => ("버그 제보 및 기능 요청", "버그 제보와 기능 요청을 받는\nGitHub 이슈 페이지를 엽니다."),
         "MuteUnfocused" => ("백그라운드 음소거", "게임 소리를 끄고\n돌아오면 다시 켭니다."),
-        "InputAttentionSound" => ("알림음", "입력 대기를 알릴 때\nWindows 알림음을 한 번 냅니다."),
+        "InputAttentionSound" => ("알림음", "알림을 보낼 때\nWindows 알림음을 한 번 냅니다."),
+        "BackgroundFrameLimit" => ("백그라운드 프레임 제한", "게임 프레임을 30fps로 제한하고\n돌아오면 원래대로 되돌립니다."),
+        "PlateRest" => ("인디케이터 갱신 최적화", "인디케이터마다 초당 약 7회,\n하나씩 번갈아 갱신합니다."),
+        "PanelSort" => ("UI 렌더링 순서 최적화", "UI 애니메이션 재생 중에도\n초당 20회만 계산합니다."),
         "WindowRatio" => ("창 비율 16:9 고정", "창 테두리를 끌어도\n16:9 비율을 유지합니다."),
         "WindowSize" => ("창 크기 기억", "끌어서 바꾼 창 크기를\n다음 실행 때 되살립니다.\n게임 설정에서 해상도를 바꾸면\n그 크기를 따릅니다."),
-        "InputAttention" => ("입력 대기 알림", "게임 창이 비활성 상태일 때\n내 입력 대기를 알립니다."),
+        "InputAttention" => ("입력 대기 알림", "게임 창이 비활성 상태일 때\n입력 대기와 경기 종료를 알립니다."),
         "UpdateChannel" => ("업데이트 채널", "선택한 채널의 최신 버전을 확인합니다.\n설치된 채널과 다르면 채널 전환에서 승인합니다."),
         "UpdateSwitch" => ("채널 전환", "선택한 채널의 대상 버전을 확인하고\n설치된 채널을 전환합니다."),
         "Update" => ("업데이트", "지금 할 수 있는 업데이트 작업을 실행합니다."),

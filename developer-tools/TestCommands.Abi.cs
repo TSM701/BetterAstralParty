@@ -163,7 +163,7 @@ internal static partial class TestCommands
             Check(getter.Contains("_pivotAsAnchor", StringComparison.Ordinal) && getter.Contains("brtrue", StringComparison.Ordinal) && !getter.Contains("_scale", StringComparison.Ordinal), "Native left/top pivot meaning " + axis);
         }
         foreach (var name in new[] { "get_asButton", "get_pivotX", "get_pivotY" }) Check(obj.Methods.Count(method => method.Name == name) == 1, "Native pivot accessor " + name);
-        Contains(ReadSource(context, "src/NativeUi.cs"), new[] { "button?.Field(\"_downEffect\")?.Value<int>() == 2 ? 0.5f : 0f", "obj?.Call(\"SetPivot\", pivot, pivot, true)",
+        Contains(ReadSource(context, "src/NativeUi.cs"), new[] { "button?.Field<int>(\"_downEffect\") == 2 ? 0.5f : 0f", "obj?.Call(\"SetPivot\", pivot, pivot, true)",
             "x + obj.Get<float>(\"width\") * obj.Get<float>(\"pivotX\") * restingScale", "y + obj.Get<float>(\"height\") * obj.Get<float>(\"pivotY\") * restingScale", "Position(icon, x, y, scale)" }, "Common pivot placement");
         foreach (var (file, call) in new[] { ("GameUi", "NativeUi.Position(nativeButton"), ("ModUi", "NativeUi.Position(button"), ("BattleStatusUi", "NativeUi.Position(Icon"), ("PingDetailsUi", "NativeUi.Position(_card") })
             Check(ReadSource(context, "src/" + file + ".cs").Contains(call, StringComparison.Ordinal), "Common pivot caller " + file);
@@ -186,6 +186,7 @@ internal static partial class TestCommands
             && imageType.Methods.Any(method => method.Name == "set_textureScale" && method.Parameters.Count == 1 && method.Parameters[0].ParameterType.FullName == "UnityEngine.Vector2"), "Native nine-slice image API");
         Check(Il(imageType.Methods.Single(method => method.Name == "UpdateTexture")).Contains("Image::_textureScale", StringComparison.Ordinal)
             && Il(imageType.Methods.Single(method => method.Name == "SliceFill")).Contains("Image::_textureScale", StringComparison.Ordinal), "A texture change resets textureScale, and nine-slice honours it");
+        Check(Regex.Matches(Il(imageType.Methods.Single(method => method.Name == "TileFill")), "Image::_textureScale").Count == 4, "A tiled image's tiles are divided by textureScale again (the count squares of the performance pictures)");
         // Atlas sprites (2026-11-02): one root texture wrapper per page, sprites as its regions, outlined shapes as a fill and a ring sized by a relation.
         var ntexture = native.MainModule.GetType("FairyGUI.NTexture");
         var wrappers = ntexture.Methods.Where(method => method.Name == ".ctor" && method.Parameters.Count == 4).ToArray();
@@ -252,6 +253,7 @@ internal static partial class TestCommands
         Check(cards.Contains("CardPlanUi.Read(fight, ui, input, role, candidates);", StringComparison.Ordinal) && Regex.IsMatch(cards, "Math\\.Min\\(11,\\s*cards\\.Get<int>\\(\"Count\"\\)\\)") && !Regex.IsMatch(cards, "AddRoundedRect|Plugin.Opacity.Value"), "Bounded hand scan for Card Advice");
         if (!options.TryGetValue("plugin-path", out var image)) throw new ArgumentException("Surfaces requires explicit --plugin-path metadata input.");
         image = Path.GetFullPath(image); pin(image); using var plugin = AssemblyDefinition.ReadAssembly(image);
+        TypedCalls(plugin, native);
         var cardCalls = plugin.MainModule.GetType("BetterAstralParty.PlanCapsule").Methods.Single(method => method.Name == ".ctor").Body.Instructions.Count(instruction => instruction.Operand is MethodReference method && method.Name == ".ctor" && method.DeclaringType.FullName == "BetterAstralParty.NativeUi/Surface");
         var surfaceCalls = plugin.MainModule.GetType("BetterAstralParty.AdviceBadge").Methods.Single(method => method.Name == ".ctor").Body.Instructions.Count(instruction => instruction.Operand is MethodReference method && method.Name == ".ctor" && method.DeclaringType.FullName == "BetterAstralParty.NativeUi/Surface");
         Check(cardCalls == 1 && surfaceCalls == 1, "Compiled advice badge and Card Advice capsule -> owned Surface");
@@ -272,7 +274,7 @@ internal static partial class TestCommands
             Check(types[type].Methods.Any(method => method.Name == name && method.Parameters.Count == 0), "Native input alert API " + type + "." + name);
         var timer = types["GameLogic.OperationTimer"].Fields.Single(field => field.Name == "timerDict");
         Check(timer.IsStatic && timer.FieldType.FullName == "System.Collections.Generic.Dictionary`2<System.Int64,UnityTimer.Timer>", "Native local input timer registry");
-        Check((int)types["GameLogic.RoomStateType"].Fields.Single(field => field.Name == "RUNNING").Constant == 4 && (int)types["UI.FightWindow"].Fields.Single(field => field.Name == "AUDIENCE").Constant == 2, "Native room and audience state constants");
+        Check((int)types["GameLogic.RoomStateType"].Fields.Single(field => field.Name == "RUNNING").Constant == 4 && (int)types["GameLogic.RoomStateType"].Fields.Single(field => field.Name == "SETTLEMENT").Constant == 5 && (int)types["UI.FightWindow"].Fields.Single(field => field.Name == "AUDIENCE").Constant == 2, "Native room and audience state constants");
         Contains(Il(types["GameLogic.OperationTimer"].Methods.Single(method => method.Name == "ActionDownTime")), new[] { "curPlayerOperate", "IsCampaign", "ldc.i4.s 10", "IsHeroTrial" }, "Native shared input timer semantics");
         // Hero trial rooms (2026-12-08) get no timer either; they are PvE by their GameMode group, so the alert watches their controls.
         Check(Il(types["GameLogic.BattleConfig"].Methods.Single(method => method.Name == "IsHeroTrial")).Contains("ldc.i4.s 13", StringComparison.Ordinal)
@@ -282,7 +284,7 @@ internal static partial class TestCommands
             Check(callers.Any(caller => caller.Contains(name, StringComparison.Ordinal)), "Native input route " + name);
         foreach (var name in new[] { "CancelOperatTimer", "Dispose" }) { var body = Il(types["GameLogic.OperationTimer"].Methods.Single(method => method.Name == name)); Check(body.Contains("timerDict", StringComparison.Ordinal) && Regex.IsMatch(body, "Remove|stsfld"), "Native timer cleanup " + name); }
         var source = ReadSource(context, "src/InputAttention.cs");
-        Contains(source, new[] { "Application.isFocused", "InputAttention.Value", "timerDict", "PlayerIsWatcher", "IsReplay", "GetWindowThreadProcessId", "Environment.ProcessId", "UnityWndClass", "GetForegroundWindow()", "if (_flashing) return;", "0x00000002 | 0x0000000C", "Flash(_window, 0)", "Time.unscaledTime + 0.2f", "if (_mode != mode) { Stop();", "WindowsInputNotification.Show", "WindowsInputNotification.Hide()", "if (mode == \"Windows\")" }, "Input notification gating and cleanup");
+        Contains(source, new[] { "Application.isFocused", "InputAttention.Value", "timerDict", "PlayerIsWatcher", "IsReplay", "GetWindowThreadProcessId", "Environment.ProcessId", "UnityWndClass", "GetForegroundWindow()", "if (_shown == alert) return;", "0x00000002 | 0x0000000C", "Flash(_window, 0)", "Time.unscaledTime + 0.2f", "if (_mode != mode) { Stop();", "WindowsInputNotification.Show", "WindowsInputNotification.Hide()", "if (mode == \"Windows\")" }, "Input notification gating and cleanup");
         Check(!Regex.IsMatch(source, "SetForegroundWindow|ShowWindow\\(|Request\\w+C2S|Call\\(\"(Cancel|Pause|ActionDownTime)\"|GetPlayerID|GetNick|GetCharacterHeadUrl"), "Input alerts neither steal focus nor automate gameplay or read private identity");
         var notification = ReadSource(context, "src/WindowsInputNotification.cs");
         Contains(notification, new[] { "Shell_NotifyIcon(0,", "Shell_NotifyIcon(1,", "Shell_NotifyIcon(2,", "0x20 | 0x10 | 0x40", "0x1 | 0x10 | 0x80", "ProcessExit", "if (!_added) return;" }, "Bounded Windows notification lifecycle");
@@ -292,7 +294,7 @@ internal static partial class TestCommands
         // One Windows sender per game path (2026-12-05), and a failed add removes a stale icon before falling back to this run's GUID.
         Contains(notification, new[] { "IdentityFor(Environment.ProcessPath", "Shell_NotifyIcon(2, ref _data);\n            if (!Shell_NotifyIcon(0, ref _data))", "_data.Identity = _identity = Guid.NewGuid();" }, "Stable notification sender with a fallback");
         Contains(ReadSource(context, "src/WindowsAlert.cs"), new[] { "PlaySoundW(\"Notification.Default\"", "0x00010000 | 0x0001 | 0x0002 | 0x00200000", "SHQueryUserNotificationState(out var state) == 0 && state is 2 or 3 or 4" }, "Input alert sound is the Windows notification sound, played asynchronously");
-        Contains(source, new[] { "if (Plugin.InputAttentionSound.Value)", "WindowsAlert.Chime()", "if (!fullScreen) WindowsInputNotification.Show", "_seen = InputAttentionState.Seen(_seen, leaving, waiting);", "if (!waiting || _seen) { Stop(); return; }" }, "Input alert sounds once a wait begun while away, without a balloon over a full-screen app");
+        Contains(source, new[] { "if (Plugin.InputAttentionSound.Value)", "WindowsAlert.Chime()", "if (!fullScreen) WindowsInputNotification.Show", "_seen = InputAttentionState.Seen(_seen, leaving, waiting);", "InputAttentionState.Alert(_shown, waiting && !_seen,", "if (alert == InputAlert.None) { Stop(); return; }" }, "Input alert sounds once a wait begun while away, without a balloon over a full-screen app");
         Check(source.IndexOf("WindowsAlert.Chime()", StringComparison.Ordinal) < source.IndexOf("WindowsInputNotification.Show", StringComparison.Ordinal), "The alert sound plays before the balloon, whose failure trips the feature");
         MethodDefinition Method(string type, string name) => types[type].Methods.Single(method => method.Name == name);
         // HomeEscQuit (2026-11-12): Esc on the idle home asks the game's own quit question.

@@ -77,6 +77,7 @@ internal static class FightPip
     // The small window shows the fight with the field in view (2026-11-20, user-reported: player indicators and Move Direction
     // Highlight vanished during a PIP fight): the field overlays that clear for a fight keep showing while this holds.
     internal static bool ShowsField => _session is { Waiting: false, Expanded: false, Closing: false };
+    internal static bool OwnFight => _session is { Role: 1 };
 
     // FieldZoomUi lets the field have input while the PIP shows the fight: the keys (WASD) and the wheel wherever the pointer
     // rests, a press only outside the PIP (user-reported: WASD stopped over the PIP 2026-11-17, the wheel 2026-11-19).
@@ -465,8 +466,8 @@ internal static class FightPip
     private sealed class Lift
     {
         internal RuntimeObject Item = null!;
-        internal RuntimeObject? Home, Paper;
-        internal int Order, Index;
+        internal RuntimeObject? Home, Above, Paper; // Above: what lay over it in Home, whose places shift while another part is out.
+        internal int Order;
         internal float X, Y;
         internal bool Wanted;
     }
@@ -533,12 +534,13 @@ internal static class FightPip
             var list = entry.Field("list_Task")!;
             var paper = list.Get("group") ?? list;
             if (!GameUi.Visible(part) || !FightPipLayout.Overlaps(PaperRect(paper), GlobalRect(hit))) return;
+            var next = panel.Call("GetChildIndex", part)!.Value<int>() + 1;
             Lifted.Add(lift = new()
             {
                 Item = part, Home = panel, Paper = paper, Order = part.Get<int>("sortingOrder"),
-                Index = panel.Call("GetChildIndex", part)!.Value<int>(), X = panel.Get<float>("x"), Y = panel.Get<float>("y")
+                Above = next < panel.Get<int>("numChildren") ? panel.Call("GetChildAt", next) : null, X = panel.Get<float>("x"), Y = panel.Get<float>("y")
             });
-            Move(part, root, above, -1, lift.X, lift.Y);
+            Move(part, root, above, null, lift.X, lift.Y);
             Plugin.Diagnostics.State("fightPip.over", part.TypeName + " up");
         }
         lift.Wanted = true;
@@ -546,7 +548,7 @@ internal static class FightPip
 
     // Leaving the stage stops a component's transitions (Transition.OnOwnerRemovedFromStage) unless their option 2 is set,
     // and the clue paper is sliding in as it moves, so the option stands for the move.
-    private static void Move(RuntimeObject part, RuntimeObject to, int order, int index, float x, float y)
+    private static void Move(RuntimeObject part, RuntimeObject to, int order, RuntimeObject? under, float x, float y)
     {
         var clue = part.TypeName == "UIBattleInfo_Com_Btns" ? part.Field("_clueEntry") : null;
         var slides = new[] { clue?.Field("Cut_in"), clue?.Field("Cut_out") };
@@ -557,8 +559,9 @@ internal static class FightPip
             part.Call("RemoveFromParent");
             part.Set("sortingOrder", order);
             part.Call("SetXY", part.Get<float>("x") + x, part.Get<float>("y") + y);
+            var index = under == null ? -1 : to.Call("GetChildIndex", under)!.Value<int>();
             if (index < 0) to.Call("AddChild", part);
-            else to.Call("AddChildAt", part, Math.Min(index, to.Get<int>("numChildren")));
+            else to.Call("AddChildAt", part, index);
         }
         finally { for (var i = 0; i < slides.Length; i++) slides[i]?.SetField("_options", options[i]); }
     }
@@ -578,7 +581,7 @@ internal static class FightPip
             // The panel disposes only the children it holds, so a part that is out when it goes would stay on the screen.
             var gone = lift.Home.Get<bool>("isDisposed");
             if (gone) lift.Item.Call("Dispose");
-            else Move(lift.Item, lift.Home, lift.Order, lift.Index, -lift.X, -lift.Y);
+            else Move(lift.Item, lift.Home, lift.Order, lift.Above, -lift.X, -lift.Y);
             Plugin.Diagnostics.State("fightPip.over", lift.Item.TypeName + (gone ? " gone with the panel" : " back"));
         }
         catch (Exception ex) { Plugin.Diagnostics.Error("FightPip.over", ex); }
@@ -592,8 +595,14 @@ internal static class FightPip
     // A paper's pictures take no touch, so a press on it would fall through to the PIP and open full screen.
     private static bool OnPaper(Vector2 pointer)
     {
-        foreach (var lift in Lifted)
-            if (lift.Paper != null && FightPipLayout.Overlaps(PaperRect(lift.Paper), (pointer.x, pointer.y, 0f, 0f))) return true;
+        if (_overBroken) return false;
+        try
+        {
+            // One thrown away with its scene hangs nowhere any more.
+            foreach (var lift in Lifted)
+                if (lift.Paper?.Get("parent") != null && FightPipLayout.Overlaps(PaperRect(lift.Paper), (pointer.x, pointer.y, 0f, 0f))) return true;
+        }
+        catch (Exception ex) { _overBroken = true; Plugin.Diagnostics.Error("FightPip.over", ex); }
         return false;
     }
 

@@ -18,6 +18,7 @@ sealed class RuntimeObject {
     public readonly Dictionary<string,object> Data = new() { ["isDisposed"]=false, ["alpha"]=1f,
         ["visible"]=true, ["touchable"]=true, ["x"]=0f,["y"]=0f,["width"]=1f,["height"]=1f,["rotation"]=0f };
     public int Writes; public static int Reads;
+    public T Field<T>(string name) => Field(name)!.Value<T>();
     public RuntimeObject Field(string key)=>(RuntimeObject)Data[key];
     public RuntimeObject Get(string key){Reads++;return (RuntimeObject)Data[key];}
     public T Get<T>(string key){Reads++;return (T)Data[key];}

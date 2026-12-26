@@ -112,7 +112,7 @@ internal static class PrepSkillInfoUi
             for (var slot = 1; slot <= 4; slot++)
             {
                 var player = room.Field("com_player_" + slot)!;
-                if (VisibleCombatAdvisor.IsPve(player.Field("mapType")!.Value<int>())) Players.Add(player);
+                if (VisibleCombatAdvisor.IsPve(player.Field<int>("mapType"))) Players.Add(player);
             }
         if (_rolesEnabled) { try { ScanRoles(root); } catch (Exception ex) { BlockRoles(ex); } }
     }
@@ -127,7 +127,7 @@ internal static class PrepSkillInfoUi
             {
                 var item = list.Call("GetChildAt", i)!;
                 if (item.TypeName != "UIHero_Button_Hero" || !GameUi.Visible(item)) continue;
-                AddBadge(item, Config(item.Field("HeroId")!.Value<int>())?.Get<int>("TagType") ?? 0, false);
+                AddBadge(item, Config(item.Field<int>("HeroId"))?.Get<int>("TagType") ?? 0, false);
             }
         foreach (var player in Players)
             {

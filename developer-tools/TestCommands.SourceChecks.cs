@@ -254,7 +254,8 @@ internal static partial class TestCommands
         Contains(ReadSource(context, "src/GameUi.cs"), new[] { "AddRoundedRect(art, 343, 166, 0, HomePortrait.Plate());", "HomePortrait.Build(art);", "HomePortrait.Tick();" }, "Home menu builds and bakes the portrait");
         // Stall watch (2026-11-01): a background thread names the segment the main thread is stuck in; every ModUi.Tick exit hands it back to the game.
         Contains(ReadSource(context, "src/StallWatch.cs"), new[] { "IsBackground = true", "if (seconds < Limit) continue;", "Plugin.Diagnostics.Flush();", "main.stall ended after" }, "Stall watch records only");
-        Contains(source, new[] { "try { TickCore(); }", "finally { StallWatch.Enter(-1); }", "StallWatch.Enter(index < DiagnosticLog.TickFeatures.Length ? index : -1);" }, "Every tick segment feeds the stall watch");
+        Check(Regex.IsMatch(source, @"else TickCore\(\);\s*\}\s*finally\s*\{\s*StallWatch\.Enter\(-1\);"), "Every exit of the tick hands the stall watch back");
+        Contains(source, new[] { "StallWatch.Enter(index < DiagnosticLog.TickFeatures.Length ? index : -1);" }, "Every tick segment feeds the stall watch");
         var unityLog = ReadSource(context, "src/UnityLogTap.cs");
         Contains(unityLog, new[] { "if (!Plugin.Version.Contains(\"-dev.\", StringComparison.Ordinal)) return;", "typeof(Il2CppReferenceArray<Il2CppSystem.Object>))]",
             "if (text == null || !Plugin.Diagnostics.IsRecording) return;", "if (_lines >= MaxLines || text == _last) return;", "catch { }" }, "Unity log tap runs only in development builds while diagnostics record, bounded and failure-silent");
@@ -273,7 +274,7 @@ internal static partial class TestCommands
             "\"PlayerIndicators\" => Plugin.PlayerIndicators.Value", "\"FieldZoom\" => Plugin.FieldZoom.Value", "\"MatchFocus\" => Plugin.MatchFocus.Value",
             "MenuLayout.StateHelp(action, ToggleEnabled(action), mode)", "case \"MatchFocus\": Plugin.MatchFocus.Value = !Plugin.MatchFocus.Value; break;",
             "case \"FieldZoom\": Plugin.FieldZoom.Value = !Plugin.FieldZoom.Value; break;" }, "Settings input");
-        Contains(source, new[] { "!hit!.Get<bool>(\"grayed\") && !Locked(ActionOf(current))) Apply(", "slider.Set(\"touchable\", active);",
+        Contains(source, new[] { "!Inert(current) && !hit!.Get<bool>(\"grayed\") && !Locked(ActionOf(current))) Apply(", "slider.Set(\"touchable\", active);",
             "row.Button.Pointer == _hovered && !Locked(action)", "button.Set(\"alpha\", Locked(action) ? 0.5f : 1f);" },
             "Options under an OFF parent or tuned switch dim, ignore clicks and slider drags, and keep their values");
         var trace = Regex.Match(source, @"(?s)private static void TraceInput\(.*?(?=    private static bool ToggleEnabled)");
@@ -282,7 +283,7 @@ internal static partial class TestCommands
             "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget", "BotMarker", "RoomCopy", "RememberRoom", "FightPipOwnStart", "FreeCameraRotation", "BlacklistLimit", "SkillCheck", "AirbagShow", "IssueReport", "CardAdviceAttack", "CardAdviceDefend" };
         for (var row = 0; row < features.Length; row++) Check(source.Contains($"AddToggle(\"{features[row]}\", MenuLayout.ToggleY({row}));", StringComparison.Ordinal), "Feature right column: " + features[row]);
         var general = new[] { "UpdateChannel", "Update", "UpdateDownload", "AutoUpdate", "UpdateAuth", "UpdateSignOut", "DiagnosticsCollect",
-            "SuppressNotices", "UpdateNotifications", "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset", "InputAttentionSound", "WindowRatio", "WindowSize" };
+            "SuppressNotices", "UpdateNotifications", "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset", "InputAttentionSound", "WindowRatio", "WindowSize", "PlateRest", "PanelSort", "BackgroundFrameLimit" };
         // The folder rows became round buttons inside their switch rows (2026-11-18).
         Check(source.Contains("foreach (var (owner, inline) in MenuLayout.InlineButtons) if (owner == action) AddInline(toggle, action, inline, width, height);", StringComparison.Ordinal)
             && source.Contains("Inline.ContainsKey(item.Pointer) || Controls.ContainsKey(item.Pointer)", StringComparison.Ordinal)
@@ -366,13 +367,15 @@ internal static partial class TestCommands
             // 2026.12.6 (2026-12-21).
             ("편의", "이동 전 스킬 확인"), ("화면", "에어백 발동 연출"),
             // 2026.12.7.
-            ("전투 추천", "카드 추천 공격 기준"), ("전투 추천", "카드 추천 방어 기준"), ("화면", "에어백 준비 표시")
+            ("전투 추천", "카드 추천 공격 기준"), ("전투 추천", "카드 추천 방어 기준"), ("화면", "에어백 준비 표시"),
+            // 2026.12.9 (2026-12-26; 2026.12.8 added none).
+            ("일반", "마지막 자동 언어 한국어"), ("화면", "백그라운드 프레임 제한")
         };
         // Removed on purpose: 전투 추천/상세 확률 표시 (추천 상세 수치), whose figures always show since 2026.12.7.
-        Check(released.Length == 95, "Released settings-file key list");
+        Check(released.Length == 97, "Released settings-file key list");
         foreach (var (section, key) in released)
             Check(plugin.Contains("Config.Bind(\"" + section + "\", \"" + key + "\"", StringComparison.Ordinal), "Released settings-file key still bound: " + section + "/" + key);
-        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagStand", "AirbagShow", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BotMarker", "RoomCopy", "RememberRoom", "FreeCameraRotation", "BlacklistLimit", "SkillCheck" };
+        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagStand", "AirbagShow", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BackgroundFrameLimit", "BotMarker", "RoomCopy", "RememberRoom", "FreeCameraRotation", "BlacklistLimit", "SkillCheck" };
         var layout = ReadSource(context, "src/MenuLayout.cs"); var text = ReadSource(context, "src/ModText.cs");
         var enabled = MethodFragment(source, "private static bool ToggleEnabled"); var apply = MethodFragment(source, "private static void ApplyCore");
         var help = layout[layout.IndexOf("internal static (string Title, string Body) Help(", StringComparison.Ordinal)..];
@@ -384,7 +387,7 @@ internal static partial class TestCommands
         foreach (var setting in added) {
             Check(Regex.IsMatch(plugin, @"ConfigEntry<bool>\s+" + setting + @"\s*\{"), "Boolean preference declared: " + setting);
             var binding = Regex.Match(plugin, @"\b" + setting + @"\s*=\s*Config\.Bind\(" + literal + @",\s*" + literal + @",\s*(?<default>[^,\r\n]+),\s*(?<description>" + literal + @")\)");
-            var expectedDefault = setting == "FinalDamage" ? "ActionAdvice.Value" : setting == "ShushuDefendLock" ? "ShushuShield.Value" : setting is "OldReplays" or "FreeCameraRotation" or "SkillCheck" ? "false" : "true";
+            var expectedDefault = setting == "FinalDamage" ? "ActionAdvice.Value" : setting == "ShushuDefendLock" ? "ShushuShield.Value" : setting is "OldReplays" or "FreeCameraRotation" or "SkillCheck" or "BackgroundFrameLimit" ? "false" : "true";
             Check(binding.Success && binding.Groups["default"].Value.Trim() == expectedDefault, "Fresh/migrated preference default retained: " + setting);
             Check(binding.Groups["description"].Value.Contains(" / ", StringComparison.Ordinal), "Persisted setting has Korean and English guidance: " + setting);
             Check(enabled.Contains("\"" + setting + "\" => Plugin." + setting + ".Value", StringComparison.Ordinal), "Toggle reads its own saved preference: " + setting);
@@ -396,9 +399,10 @@ internal static partial class TestCommands
                 Check(translations[key].Count() == 1 && translations[key].Single() != key && translations[key].Single().Length > 2, "Korean/English " + field + " resolves exactly once: " + setting);
             }
             Check(state.Contains("\"" + setting + "\"", StringComparison.Ordinal), "Disabled preference has state-specific guidance: " + setting);
-            Check(groups.Contains("\"" + setting + "\"", StringComparison.Ordinal) == (setting is "SuppressNotices" or "UpdateNotifications" or "InputAttentionSound" or "WindowRatio" or "WindowSize"), "Preference belongs to the intended scrolling tab: " + setting);
+            Check(groups.Contains("\"" + setting + "\"", StringComparison.Ordinal) == (setting is "SuppressNotices" or "UpdateNotifications" or "InputAttentionSound" or "WindowRatio" or "WindowSize" or "BackgroundFrameLimit"), "Preference belongs to the intended scrolling tab: " + setting);
         }
-        Contains(source, new[] { "ModText.Text(MenuLayout.Help(action).Title)", "MenuLayout.StateHelp(action, ToggleEnabled(action), mode)", "RowText(button, action, ModText.Text(title), state == null ? null : ModText.Text(state));" }, "Preference labels and help retain the localization path");
+        Contains(source, new[] { "ModText.Text(MenuLayout.Help(action).Title)", "MenuLayout.StateHelp(action, ToggleEnabled(action), mode)", "RowText(button, action, ModText.Text(title), state == null ? null : ModText.Text(state));",
+            "if (blocked) RowText(button, action, ModText.Text(title), ModText.Closed(MenuLayout.IsChip(action)), look: RowLook.Closed);" }, "Preference labels and help retain the localization path");
         foreach (var body in Regex.Matches(state, literal)
             .Where(match => !state[(match.Index + match.Length)..].TrimStart().StartsWith("=>", StringComparison.Ordinal))
             .Select(match => match.Value).Where(value => value.Any(c => c is >= '가' and <= '힣')).Distinct(StringComparer.Ordinal))

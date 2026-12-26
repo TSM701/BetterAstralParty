@@ -111,7 +111,7 @@ internal static class ModFont
                     entry.NativeFormat = RuntimeObject.New(RuntimeObject.FindClass("FairyGUI", "TextFormat"));
                     NativeUi.CopyFormat(entry.NativeFormat, format);
                     // DynamicFont uses pixel strokes, not TMP's normalized SDF material values; a dynamic native font's stroke already is one.
-                    var outline = format.Field("outline")!.Value<float>();
+                    var outline = format.Field<float>("outline");
                     format.SetField("outline", isTmp ? (outline > 0 ? 1f : 0f) : outline);
                     format.SetField("faceDilate", 0f);
                     format.SetField("outlineSoftness", 0f);

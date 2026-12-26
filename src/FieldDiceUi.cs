@@ -12,8 +12,8 @@ namespace BetterAstralParty;
 internal static class FieldDiceUi
 {
     private const string Feature = "FieldDice";
-    // The wrapper keeps the pooled controller alive while tracked; a raw pointer could outlive a scene unload.
-    private sealed class Tracked { internal RuntimeObject Controller = null!; internal Vector3 Native, Applied; internal Quaternion NativeTurn, AppliedTurn; internal bool Turned; }
+    // The wrapper keeps the pooled controller alive while tracked; a raw pointer could outlive a scene unload. One a throw, not one a frame.
+    private sealed class Tracked { internal Component Controller = null!; internal Vector3 Native, Applied; internal Quaternion NativeTurn, AppliedTurn; internal bool Turned; }
     private static readonly Dictionary<IntPtr, Tracked> Dice = new();
     private static readonly List<IntPtr> Gone = new();
     private static IntPtr _managerClass;
@@ -41,7 +41,7 @@ internal static class FieldDiceUi
         Gone.Clear();
         foreach (var (pointer, dice) in Dice)
         {
-            var component = new Component(dice.Controller.Pointer);
+            var component = dice.Controller;
             if (!component) { Gone.Add(pointer); continue; }
             var transform = component.transform;
             if (!component.gameObject.activeInHierarchy) { Release(transform, dice); Gone.Add(pointer); continue; }
@@ -78,12 +78,13 @@ internal static class FieldDiceUi
             while (keys.Result<bool>("MoveNext"))
             {
                 var controller = keys.Get("Current");
-                if (controller == null || Dice.ContainsKey(controller.Pointer)) continue;
+                // The dice at rest are read through shared wrappers: every frame of a held free view comes by here.
+                if (controller == null || Dice.ContainsKey(controller.Pointer) || controller.Field<IntPtr>("m_CachedPtr") == IntPtr.Zero
+                    || controller.Get("gameObject")?.Get<bool>("activeInHierarchy") != true) continue;
                 var component = new Component(controller.Pointer);
-                if (!component || !component.gameObject.activeInHierarchy) continue;
                 var position = component.transform.position;
                 var rotation = component.transform.rotation;
-                Dice[controller.Pointer] = new Tracked { Controller = controller, Native = position, Applied = position, NativeTurn = rotation, AppliedTurn = rotation };
+                Dice[controller.Pointer] = new Tracked { Controller = component, Native = position, Applied = position, NativeTurn = rotation, AppliedTurn = rotation };
             }
         }
         finally { keys.Call("Dispose"); }
@@ -98,7 +99,7 @@ internal static class FieldDiceUi
     internal static void Clear()
     {
         foreach (var dice in Dice.Values)
-            try { var component = new Component(dice.Controller.Pointer); if (component) Release(component.transform, dice); }
+            try { if (dice.Controller) Release(dice.Controller.transform, dice); }
             catch { } // A destroyed scene object needs no restore.
         Dice.Clear();
     }

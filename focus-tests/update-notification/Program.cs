@@ -429,7 +429,7 @@ Case("only a development build previews the toast and red point, without update 
     Check(UpdateNotificationUi.Toast?.Release.Version==Plugin.Version && UpdateNotificationUi.PreviewMark==Plugin.Version,"preview toast and mark, even with notices OFF");
     for(var i=0;i<20;i++) Frame(); Check(UpdateNotificationUi.Toast!=null,"no release state ends the preview");
     UpdateNotificationUi.OpenToast(); Frame();
-    Check(Live()==1 && (Body().Get<string>("text").Contains("개발 메뉴 1") || Body().Get<string>("text").Contains("Dev menu 1")),"its click opens the window with the preview notes");
+    Check(Live()==1 && (Body().Get<string>("text").Contains("디버깅 모드 1") || Body().Get<string>("text").Contains("Debug Mode 1")),"its click opens the window with the preview notes");
     for(var i=0;i<5;i++) Frame(); Check(Live()==1,"the preview window stays without a real release");
     Frame(()=>UInput.Escape=true); Check(Live()==0 && UpdateNotificationUi.PreviewMark!=null,"closing keeps the mark until the settings open");
     UpdateNotificationUi.CloseForSettings(); Check(UpdateNotificationUi.PreviewMark==null,"opening the settings clears the mark");

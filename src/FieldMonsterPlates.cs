@@ -36,7 +36,7 @@ internal static class FieldMonsterPlates
         internal Vector2 Target, Place;
         internal float Width;
         internal (float OwnerX, float OwnerY, float X, float Y, float OffsetX, float LineX, float LineWidth, float Lift) Guide;
-        internal bool Placed, Guided;
+        internal bool Placed, Guided, Changed;
     }
     private static readonly Dictionary<IntPtr, PlateState> States = new();
     private static readonly HashSet<IntPtr> Full = new();
@@ -136,7 +136,8 @@ internal static class FieldMonsterPlates
         {
             if (ui.Get<bool>("isDisposed")) continue;
             var full = (_frame + index++ & 15) == 0;
-            if (ShowInfo(ui) != info) { ui.Call("SwitchInfo", info == 1); full = true; }
+            var switched = ShowInfo(ui) != info;
+            if (switched) { ui.Call("SwitchInfo", info == 1); full = true; }
             var owner = ui.Result<Vector3>("GetOwnerPos");
             var screen = UnityMath.IsZero(owner) || !enabled ? default : camera.WorldToScreenPoint(owner);
             float sx = screen.x, sy = screenHeight - screen.y;
@@ -152,8 +153,10 @@ internal static class FieldMonsterPlates
                 ui.Set("touchable", touchable);
                 if (touchable) Untouchable.Remove(ui.Pointer); else Untouchable.Add(ui.Pointer);
             }
-            if (ui.Get<float>("alpha") != 1f) ui.Set("alpha", 1f);
+            var faded = ui.Get<float>("alpha") != 1f; // By the game, over a move arrow.
+            if (faded) ui.Set("alpha", 1f);
             if (!States.TryGetValue(ui.Pointer, out var state)) States[ui.Pointer] = state = new PlateState();
+            if (switched || faded) state.Changed = true;
             if (!shown) { state.Placed = state.Guided = false; continue; }
             var place = UnityMath.V2(ui.Get<float>("x"), ui.Get<float>("y"));
             var plateWidth = ui.Get<float>("width");
@@ -174,11 +177,15 @@ internal static class FieldMonsterPlates
             var line = ui.FieldPointer("graph_Line");
             var guide = (owner.x, owner.y, ui.Get<float>("x"), ui.Get<float>("y"), ui.Field<Vector2>("Offset").x,
                 RuntimeObject.GetOf<float>(line, "x"), RuntimeObject.GetOf<float>(line, "width"), MarkerLift);
-            if (Full.Contains(ui.Pointer) || !state.Guided || state.Guide != guide)
+            var still = state.Guided && state.Guide == guide;
+            PlateRest.Shown(ui, state.Changed);
+            state.Changed = false;
+            if (Full.Contains(ui.Pointer) || !still)
             {
                 var mapped = _layer!.Result<Vector2, Vector2>("TransformPoint", owner, ui);
                 var point = UnityMath.V2(mapped.x, mapped.y - MarkerLift);
                 ui.Call("UpdateGuideLine", point);
+                PlateRest.GuideMoved(ui);
                 state.Guide = guide; state.Guided = true;
             }
             if (RuntimeObject.GetOf<bool>(ui.FieldPointer("graph_ShowBuff"), "visible") == stepping)

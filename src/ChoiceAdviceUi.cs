@@ -27,14 +27,14 @@ internal static class ChoiceAdviceUi
     }
     private static readonly Half[] Halves = { new(), new() };
     private static (VisibleAdvice Advice, bool Drawn, bool Locked, int Language)? _shown;
-    private static float _openedAt, _leftAt, _seenAt = -10;
+    private static float _openedAt, _leftAt, _madeAt, _seenAt = -10;
     private static bool _evade, _advised;
 
-    // The own choice is open, or made. Evade: the button pointed at, else the advised one; after the press the one it was made on, for a second:
-    // the game then shows an evade itself (UIFight_Com_Defenser.changeState), and at the time limit it chooses without a press.
+    // The own choice is open, or made. Evade: the button pointed at, else the advised one; after the press the one it was made on, for a second
+    // of game time: the game then shows an evade itself (UIFight_Com_Defenser.changeState), and at the time limit it chooses without a press.
     internal static bool Choosing { get; private set; }
     internal static bool Chosen { get; private set; }
-    internal static bool Evade => _evade && (Choosing || Time.unscaledTime - _leftAt < 1);
+    internal static bool Evade => _evade && (Choosing || Time.time - _madeAt < 1);
 
     // One scan of the open choice. drawn: Defend/Evade Advice is ON; without it only the pointer is followed, for the KO view.
     internal static void Show(RuntimeObject defend, RuntimeObject dodge, VisibleAdvice advice, bool drawn)
@@ -103,7 +103,7 @@ internal static class ChoiceAdviceUi
         }
         int word = risky ? 20 : 22, number = risky ? 28 : 31;
         Add(ModText.Text("피해"), word, Ink, risky);
-        if (figure.Escapes && figure.High > 0)
+        if (figure.Escapes && figure.Low > 0) // A range from 0 on says it by itself (an Airbag taking all but the lowest hit).
         {
             Add("0", number, Teal, risky); Add(ModText.Text("또는"), risky ? 16 : 17, Grey, risky);
         }
@@ -152,7 +152,7 @@ internal static class ChoiceAdviceUi
         if (defend.Get<bool>("isDisposed") || dodge.Get<bool>("isDisposed") || Halves[0].Root.Get<bool>("isDisposed")) { Clear(); return; }
         var now = Time.unscaledTime;
         var step = Math.Min(Time.unscaledDeltaTime, .1f);
-        if (Choosing && !Open(defend, dodge)) { Choosing = false; Chosen = true; _leftAt = now; }
+        if (Choosing && !Open(defend, dodge)) { Choosing = false; Chosen = true; _leftAt = now; _madeAt = Time.time; }
         var pointed = -1;
         if (Choosing)
         {

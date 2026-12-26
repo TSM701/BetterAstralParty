@@ -9,6 +9,7 @@ sealed class RuntimeObject {
     public List<RuntimeObject> Children = new();
     public int Writes;
     public RuntimeObject? Get(string key)=>Data.GetValueOrDefault(key) as RuntimeObject;
+    public T Field<T>(string name) => Field(name)!.Value<T>();
     public RuntimeObject? Field(string key)=>Get(key);
     public T Get<T>(string key)=>(T)Data[key];
     public void Set(string key,object value){

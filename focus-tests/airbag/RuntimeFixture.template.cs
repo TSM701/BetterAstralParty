@@ -75,6 +75,7 @@ sealed class RuntimeObject {
     static FieldInfo FieldOf(Type type, string name) => type.GetField(name, Any) ?? throw new MissingFieldException(type.Name + "." + name);
     static PropertyInfo PropertyOf(Type type, string name) => type.GetProperty(name, Any) ?? throw new MissingMethodException(type.Name + "." + name);
     internal static RuntimeObject StaticField(IntPtr type, string name) => Wrap(FieldOf(Known[(int)type], name).GetValue(null));
+    internal T Field<T>(string name) => Field(name)!.Value<T>();
     internal RuntimeObject Field(string name) => Wrap(FieldOf(Target.GetType(), name).GetValue(Target));
     internal RuntimeObject Get(string name) => Wrap(PropertyOf(Target.GetType(), name).GetValue(Target));
     internal T Get<T>(string name) => (T)PropertyOf(Target.GetType(), name).GetValue(Target);
@@ -88,9 +89,9 @@ public static class Check {
     static BattleShowDirector Director => BattleSceneController.inst.directorManager;
     static FightLogic Fight => GameLogicManager._inst.fight;
     static BattlePlayerData Player => Director._defenderData;
-    static bool _dead; static int _number;
+    static bool _dead; static int _number; static float _speed = 1; // Of a speed mod: game seconds in a real one.
     static void Require(bool value, string name) { if (!value) throw new Exception("Air Bag fixture: " + name + "\n" + string.Join("\n", Plugin.Diagnostics.Lines.TakeLast(6))); Console.WriteLine("PASS: Air Bag fixture: " + name); }
-    static void Run(float seconds) { for (var end = Time.time + seconds; Time.time < end;) { AirbagStand.Tick(); AirbagShow.Tick(); Time.time += .02f; Time.unscaledTime += .02f; } }
+    static void Run(float seconds) { for (var end = Time.time + seconds; Time.time < end;) { AirbagStand.Tick(); AirbagShow.Tick(); Time.time += .02f; Time.unscaledTime += .02f / _speed; } }
     static void Holder(int hp, int energy, bool chip = true) { Player.Property.HP.Value = hp; Player.Property.EnergyNum.property.Value = energy; Player.buffContainer.Held.Clear(); if (chip) Player.buffContainer.Held.Add(5008601); }
     static void Headers(bool shown) { Director.victim._UI.com_Defend.Header.visible = shown; }
     static bool Stands() => AirbagProp.All.Any(prop => !prop.Gone && prop.Alpha > 0);
@@ -162,6 +163,7 @@ public static class Check {
     // Air Bag Indicator, beside the effect as in the game.
     static void Standing() {
         AirbagProp.All.Clear(); Close(10, 0);
+        _speed = 5; Holder(10, 6); Choose(); Require(Stands(), "at five times the speed it stands as early in the fight"); Close(10, 0); _speed = 1; AirbagProp.All.Clear();
         Holder(10, 6); Choose(); Require(Stands(), "an airbag stands before the holder");
         var role = Decided(-22); Run(1); Require(Stands(), "it stays while the dice roll");
         Show(); Require(role.IncHp == 0 && !Stands() && AirbagArt.Stood is (-16, > 380 and <= 432), "the hit opens that very airbag"); Fails();

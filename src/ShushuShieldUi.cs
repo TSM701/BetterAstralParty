@@ -365,7 +365,7 @@ internal static class ShushuShieldUi
         && GameUi.Visible(ui.Field("com_Card")?.Field("btn_FinishPkCard"));
 
     private static bool SameCard(RuntimeObject card, IntPtr data) => !card.Get<bool>("isDisposed")
-        && card.Get("CardData")?.Pointer == data && card.Field("IsRelease")?.Value<bool>() == false;
+        && card.Get("CardData")?.Pointer == data && card.Field<bool>("IsRelease") == false;
 
     private static void UpdateCards(RuntimeObject? ui, bool shielded)
     {

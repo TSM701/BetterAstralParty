@@ -67,12 +67,12 @@ internal static class AirbagShow
         if (_player != null) Watch(_player);
         var on = Plugin.AirbagShow.Value || _preview || _previewed;
         // FightLogic.fightStatus: set with the fight's stage, cleared with it.
-        if (!on || logic?.Get("fight")?.Field("fightStatus")?.Value<bool>() != true) { Stop(); return; }
+        if (!on || logic?.Get("fight")?.Field<bool>("fightStatus") != true) { Stop(); return; }
         var director = RuntimeObject.StaticField(_battleClass, "inst")?.Field("directorManager");
         var data = director?.Get("fightData");
         var role = data?.Field("defenderInfo");
-        if (director == null || role == null || !data!.Field("isEnd")!.Value<bool>()) { Stop(); return; }
-        var process = director.Field("_pkShowProcess")!.Value<int>();
+        if (director == null || role == null || !data!.Field<bool>("isEnd")) { Stop(); return; }
+        var process = director.Field<int>("_pkShowProcess");
         if (_role?.Pointer != role.Pointer)
         {
             Stop();
@@ -90,7 +90,7 @@ internal static class AirbagShow
     private static void Decide(RuntimeObject logic, RuntimeObject director, RuntimeObject role)
     {
         var change = role.Get<int>("IncHp");
-        if (change >= 0 || role.Get<long>("PlayerId") != director.Field("defendeId")!.Value<long>()
+        if (change >= 0 || role.Get<long>("PlayerId") != director.Field<long>("defendeId")
             || !VisibleCombatAdvisor.IsPve(logic.Get("room")?.Get("curRoomInfo")?.Field("info")?.Get<int>("MapType") ?? 0)) return;
         var player = director.Field("_defenderData")!;
         var property = player.Get("Property")!;

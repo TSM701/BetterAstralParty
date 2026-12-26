@@ -41,6 +41,7 @@ internal sealed class RuntimeObject
         if (name == "textWidth") { FontFallbackState.ForcedLayouts++; throw new Exception("Forced layout access"); }
         return Values.TryGetValue(name, out var value) && value is T result ? result : throw new Exception("Unexpected typed read: " + name);
     }
+    internal T Field<T>(string name) where T : unmanaged => Field(name)!.Value<T>();
     internal RuntimeObject? Field(string name) => Values.TryGetValue(name, out var value) ? value as RuntimeObject ?? new RuntimeObject("Value", value) : null;
     internal T Value<T>() where T : unmanaged => _scalar is T value ? value : throw new Exception("Unexpected scalar");
     internal string String() => _scalar as string ?? throw new Exception("Unexpected string");

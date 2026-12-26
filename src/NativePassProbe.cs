@@ -33,7 +33,7 @@ internal static class NativePassProbe
         var logic = RuntimeObject.StaticField(_logicClass, "_inst");
         var room = logic?.Get("room")?.Get("curRoomInfo");
         if (room == null || !VisibleCombatAdvisor.IsPve(room.Field("info")?.Get<int>("MapType") ?? 0)
-            || logic!.Get("fight")?.Field("fightStatus")?.Value<bool>() == true) return;
+            || logic!.Get("fight")?.Field<bool>("fightStatus") == true) return;
         var ui = logic.Get("battle")?.Field("battleInfo")?.Get("ui");
         var parent = ui?.Field("com_AttrInfos");
         if (!GameUi.Visible(parent)) return;

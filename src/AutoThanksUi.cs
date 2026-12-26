@@ -22,7 +22,7 @@ internal static class AutoThanksUi
             var logic = RuntimeObject.StaticField(RuntimeObject.FindClass("GameLogic", "GameLogicManager"), "_inst");
             var roomLogic = logic?.Get("room");
             var room = roomLogic?.Get("curRoomInfo");
-            var roomState = roomLogic?.Field("roomController")?.Field("roomStateType")?.Value<int>();
+            var roomState = roomLogic?.Field("roomController")?.Field<int>("roomStateType");
             if (roomState != 4) { if (roomState != null) Clear(); return; }
             var window = GameUi.Find(root, "ExpressionWindow", maxDepth: 1);
             var button = window?.Field("_btn_QuickReply");
@@ -34,12 +34,13 @@ internal static class AutoThanksUi
             if (_episode == episode) return;
             // Random Delay (issue #20, a range since 2026-12-13): one wait per recommendation, drawn from the player's Delay Range
             // and counted from the frame it is first seen, as the settings' time line shows; every check below runs again when
-            // it is up, and one answered, expired or replaced meanwhile is not sent.
+            // it is up, and one answered, expired or replaced meanwhile is not sent. Game time, as the recommendation's own 5 s
+            // is: with a speed mod the 5 s pass sooner, and a wait in real time would miss it (arca 193237622, 2026-12-24).
             if (_pending != episode)
             {
                 _pending = episode;
                 var (lo, hi) = Range(Plugin.AutoThanksMinDelay.Value, Plugin.AutoThanksMaxDelay.Value);
-                _sendAt = Time.unscaledTime + Wait(System.Random.Shared, lo, hi);
+                _sendAt = Time.time + Wait(System.Random.Shared, lo, hi);
             }
             // Temporary UI locks must not reset the recommendation's once-only latch.
             // Native recommendations may coexist with other popups/modals; their own button/CTS/listener owns availability.
@@ -72,7 +73,7 @@ internal static class AutoThanksUi
             if (callback?.Field("<>4__this")?.Pointer != window.Pointer) return;
             // shortcut: native gratitude IDs are 50000..50002; re-audit if its recommendation producer changes.
             if (callback.Field<int>("chatId") is not (50000 or 50001 or 50002)) return;
-            if (Plugin.AutoThanksDelay.Value && Time.unscaledTime < _sendAt) return;
+            if (Plugin.AutoThanksDelay.Value && Time.time < _sendAt) return;
             // Native Call's bool is not a send acknowledgement; never retry an uncertain dispatch.
             _episode = episode; _pending = null;
             click.Call("Call");

@@ -44,9 +44,25 @@ internal static partial class TestCommands
         Check(Regex.Matches(probe, @"Uncap\(false\)").Count >= 3 && probe.Contains("internal static bool HoldsFrameRate => _cap != null;", StringComparison.Ordinal),
             "Frame test restores the game's V-Sync and frame rate on pause, stop and failure");
         var driver = ReadSource(context, "src/ModUi.cs");
+        Check(probe.Contains("if (FightActive() && !FightPip.ShowsField) return \"fight\";", StringComparison.Ordinal)
+            && probe.Contains("Steps[_step] == \"modPaused\" && FightPip.OwnFight", StringComparison.Ordinal)
+            && driver.Contains("if (FrameProbe.PausesMod) { FightPip.Tick(); FieldZoomUi.TickCamera(); }", StringComparison.Ordinal),
+            "The frame test's step without BAP's tick keeps Fight PiP and the field camera it holds running, and waits out a full-screen and an own live fight");
         var apply = driver.IndexOf("CustomFrameRate.Apply();", StringComparison.Ordinal);
         var ui = driver.IndexOf("CustomFrameRate.TickUi();", StringComparison.Ordinal);
         Check(apply > 0 && apply < driver.IndexOf("PvpSafety.Poll()", StringComparison.Ordinal) && ui > 0 && ui < driver.IndexOf("if (pauseGameplay)", StringComparison.Ordinal),
             "Custom frame rate runs before the PvP gate");
+        // Background Frame Limit (2026-12-25) holds the same two values while another window is in use: it gives them back before anyone else
+        // looks at them, and nobody else reads or writes them meanwhile.
+        var background = Regex.Replace(ReadSource(context, "src/BackgroundFrameLimit.cs"), @"//[^\n]*", "");
+        NoPattern(background, @"ES3|PlayerPrefs|UpdateIndex|UpdateVSync|SelectFrame|GameSettings", "Background frame limit writes nothing the game saves");
+        var limit = driver.IndexOf("BackgroundFrameLimit.Apply();", StringComparison.Ordinal);
+        Check(limit > 0 && limit < apply && Regex.Matches(source, @"if \(BackgroundFrameLimit\.Holds\) return;").Count == 2
+            && Regex.IsMatch(probe, @"BackgroundFrameLimit\.Restore\(\);[^\n]*\n\s*_cap \?\?="), "Custom frame rate and the frame test never take the background limit for the player's");
+        var vSyncWriters = types.Values.SelectMany(type => type.Methods).Where(method => method.HasBody && method.Body.Instructions.Any(instruction =>
+                instruction.Operand is Mono.Cecil.MethodReference reference && reference.Name is "set_vSyncCount" or "get_vSyncCount" && reference.DeclaringType.FullName == "UnityEngine.QualitySettings"))
+            .Select(method => method.DeclaringType.FullName + "::" + method.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+        Check(vSyncWriters.SequenceEqual(new[] { "Core.GameSettings::InitScreenSetting", "Core.GameSettings::UpdateVSyncCount" }),
+            "The game writes V-Sync only at start, on a screen change and from its switch, and never reads it: " + String.Join(", ", vSyncWriters));
     }
 }

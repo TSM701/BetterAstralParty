@@ -52,7 +52,7 @@ internal static class FieldFreeCamera
     // (CharacterCamera.SetMoveDamping); a free view entered from a walking camera kept 0 and moved without easing until it
     // ended (user-reported 2026-11-18: smooth camera moves sometimes turned linear). The resting value replaces that 0.
     internal const float RestingDamping = .3f;
-    internal static RuntimeObject? Camera => _camera == null ? null : new RuntimeObject(_camera.Pointer);
+    internal static RuntimeObject? Camera => _camera == null ? null : RuntimeObject.Shared(_camera.Pointer);
 
     internal static void Enter(RuntimeObject scene, RuntimeObject brain, RuntimeObject active, RuntimeObject body, UnityEngine.Camera output) =>
         Enter(scene, brain, active, body, output.transform.position, output.transform.rotation);
@@ -151,10 +151,10 @@ internal static class FieldFreeCamera
         if (count < 1 || count > 64) { Yield("stack"); return false; }
         var native = stack![0].blend?.CamB;
         var nativePointer = native?.Pointer ?? IntPtr.Zero;
-        // Field character/card cameras may change while the owned view stays fixed.
-        var supported = nativePointer != IntPtr.Zero
-            && new RuntimeObject(nativePointer).TypeName == "CinemachineVirtualCamera"
-            && new CinemachineVirtualCamera(nativePointer);
+        // Field character/card cameras may change while the owned view stays fixed. The shared wrapper, not a new one in every frame of a
+        // held view: each has a finalizer, and those are what a CLR collection's pause is made of (2026-12-25).
+        var supported = nativePointer != IntPtr.Zero && RuntimeObject.Shared(nativePointer) is { TypeName: "CinemachineVirtualCamera" } camera
+            && camera.Field<IntPtr>("m_CachedPtr") != IntPtr.Zero;
         // The top owned override masks IsBlending; inspect the native base frame instead. A Fight PiP keeps the override
         // while the field camera is off for a full-screen fight, so the field comes back held.
         if (blocked && !FightPip.HoldsField || !supported || count != (_override >= 0 ? 2 : 1)

@@ -32,6 +32,8 @@ internal static class CustomFrameRate
         if (!Plugin.CustomFrameOn.Value && !_applied) return;
         // The development frame test holds V-Sync and the frame rate off while it measures and puts them back itself.
         if (FrameProbe.HoldsFrameRate) return;
+        // So does Background Frame Limit while another window is in use: it puts this number back with the focus.
+        if (BackgroundFrameLimit.Holds) return;
         if (!Compatibility.Allowed(Feature)) return;
         try
         {
@@ -63,6 +65,7 @@ internal static class CustomFrameRate
     // The settings window's parts, also before the PvP gate.
     internal static void TickUi()
     {
+        if (BackgroundFrameLimit.Holds) return; // V-Sync reads off then, whatever the player chose.
         if (!Compatibility.Allowed(Feature)) return;
         try { TickUiCore(); }
         catch (Exception ex) { Compatibility.Block(Feature, ex, Clear); }

@@ -198,7 +198,7 @@ static class Compatibility {
 __GEOMETRY__
 __SOURCE__
 public unsafe class Vector3Bridge {
-    static readonly HashSet<(IntPtr,Type)> CheckedValues=new();
+    static readonly HashSet<(IntPtr,Type)> CheckedValues=new(), CheckedFields=new();
     static readonly IntPtr Storage=System.Runtime.InteropServices.Marshal.AllocHGlobal(12);
     static string NativeName=typeof(Vector3).FullName!; static int NativeSize=12, Reads,Writes; static bool NativeValue=true;
     IntPtr Class=>(IntPtr)1; IntPtr Pointer=>(IntPtr)2;
@@ -224,7 +224,7 @@ __FIELD_SET__
             probe.SetField("m_FollowOffset",expected);var actual=probe.Field<Vector3>("m_FollowOffset");
             if(actual.x!=expected.x||actual.y!=expected.y||actual.z!=expected.z)throw new Exception("Production Vector3 field round-trip failed");
             foreach(var invalid in new Action[]{()=>NativeName="UnityEngine.Vector2",()=>NativeSize=16,()=>NativeValue=false}) {
-                CheckedValues.Clear();NativeName=typeof(Vector3).FullName!;NativeSize=12;NativeValue=true;invalid();int calls=Reads+Writes;
+                CheckedValues.Clear();CheckedFields.Clear();NativeName=typeof(Vector3).FullName!;NativeSize=12;NativeValue=true;invalid();int calls=Reads+Writes;
                 try{probe.SetField("m_FollowOffset",expected);throw new Exception("Invalid native write accepted");}catch(InvalidCastException){}
                 try{probe.Field<Vector3>("m_FollowOffset");throw new Exception("Invalid native read accepted");}catch(InvalidCastException){}
                 if(calls!=Reads+Writes)throw new Exception("Validation must precede native field access");

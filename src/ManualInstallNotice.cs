@@ -45,7 +45,9 @@ internal static class ManualInstallNotice
             _target = target;
         }
         // A run that cannot use the home screen never reaches a home entry, so it asks again on safe mode's interval.
-        var menu = Compatibility.Allowed("HomeMenu"); var waited = Time.realtimeSinceStartup >= StartupGuard.HealthySeconds;
+        // A room holds the box back, as a reconnect can skip the home, which then comes some seconds after the match (2026-12-25). For ten
+        // minutes at most: a home a game update broke never comes, and a player who goes from room to room has to hear of the install.
+        var menu = Compatibility.Allowed("HomeMenu"); var waited = Time.realtimeSinceStartup >= Math.Min(PvpSafety.InRoomAt + StartupGuard.HealthySeconds, 600f);
         if (Plugin.Updates.RepeatEvery == null && (!menu || !GameUi.HomeSeen && waited)) Plugin.Updates.RepeatEvery = TimeSpan.FromMinutes(10);
         if (!_recordRead) Recorded(); // retires the record of a version installed since
         if (_target is not { } found || _announced) return;

@@ -320,6 +320,103 @@ internal static class ShapeRaster
         return ((b + a) * 90 / MathF.PI, q + r, q - r, (b - a) * 90 / MathF.PI);
     }
 
+    // The controls of a settings row whose feature is closed (user-chosen 2026-12-25, snapped.py of
+    // artifacts/cc/optimization-row-drafts): the control drawn in red and broken in two along a crack, the halves leaning
+    // apart from its bottom middle. `whole` draws the check unbroken in green, for a row that says something is active.
+    internal enum Control { Check, Switch, Disc, Bar }
+    // Room round the control for its leaning halves, in units.
+    private const float SnapRoom = 6;
+    private static readonly (float R, float G, float B) SnapRed = (214 / 255f, 45 / 255f, 50 / 255f), SnapEdge = (170 / 255f, 34 / 255f, 40 / 255f), SnapGreen = (24 / 255f, 148 / 255f, 72 / 255f), SnapWhite = (1f, 1f, 1f), SnapGrey = (168 / 255f, 160 / 255f, 146 / 255f);
+
+    // The square the picture fills, in units; the control stands in its middle.
+    internal static float SnapSize(Control control) => (control switch { Control.Switch => 64, Control.Bar => 120, _ => 22 }) + 2 * SnapRoom;
+
+    internal static byte[] Snap(Control control, bool whole)
+    {
+        var (width, height, apart, turn, slip) = control switch
+        {
+            Control.Check => (22f, 22f, .45f, 3f, .9f), Control.Switch => (64f, 32f, 1.3f, 5f, 1f), Control.Disc => (22f, 22f, .8f, 5f, .7f), _ => (120f, 14f, 1.6f, 2.6f, .8f)
+        };
+        (float X, float Y)[] crack = control switch
+        {
+            Control.Check => new[] { (15f, -6f), (12.4f, 7f), (14.6f, 10.4f), (12.2f, 14f), (13f, 28f) },
+            Control.Switch => new[] { (42.5f, -6f), (35f, 11f), (43f, 17f), (34.5f, 24f), (38.5f, 38f) },
+            Control.Disc => new[] { (14.4f, -6f), (9f, 6.6f), (14f, 10.2f), (8.4f, 15.4f), (10.6f, 28f) },
+            _ => new[] { (66f, -6f), (59f, 4f), (66f, 8.5f), (58f, 20f) }
+        };
+        var square = SnapSize(control);
+        var size = (int)(square * Density);
+        var pixels = new byte[size * size * 4];
+        float left = (square - width) / 2, top = (square - height) / 2;
+        var halves = new (float X, float Y)[2][];
+        for (var side = 0; side < 2; side++)
+        {
+            var end = side == 0 ? -SnapRoom : width + SnapRoom;
+            halves[side] = crack.Prepend((end, -SnapRoom)).Append((end, height + SnapRoom)).ToArray();
+        }
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                float px = (x + .5f) / Density - left, py = (y + .5f) / Density - top, r = 0, g = 0, b = 0, a = 0;
+                for (var side = 0; side < (whole ? 1 : 2); side++)
+                {
+                    float qx = px, qy = py, part = 1;
+                    if (!whole)
+                    {
+                        // Back from where the half leans to where it stood.
+                        var sign = side == 0 ? -1 : 1;
+                        var (sin, cos) = MathF.SinCos(-sign * turn * MathF.PI / 180);
+                        float ox = px - sign * apart - width / 2, oy = py - sign * slip - height;
+                        qx = ox * cos - oy * sin + width / 2; qy = ox * sin + oy * cos + height;
+                        part = Coverage(PolygonDistance(halves[side], qx, qy) * Density);
+                    }
+                    var (pr, pg, pb, pa) = Paint(control, whole, qx, qy);
+                    pa *= part;
+                    // Premultiplied, the second half over the first.
+                    r = pr * pa + r * (1 - pa); g = pg * pa + g * (1 - pa); b = pb * pa + b * (1 - pa); a = pa + a * (1 - pa);
+                }
+                var i = ((size - 1 - y) * size + x) * 4;
+                // A clear pixel keeps the control's red (the whole check its green), so filtering never darkens the edge.
+                var clear = whole ? SnapGreen : SnapRed;
+                pixels[i] = Byte(a > 0 ? r / a : clear.R); pixels[i + 1] = Byte(a > 0 ? g / a : clear.G); pixels[i + 2] = Byte(a > 0 ? b / a : clear.B); pixels[i + 3] = Byte(a);
+            }
+        return pixels;
+    }
+
+    // The control's colour at a point, in units from its top-left corner.
+    private static (float R, float G, float B, float A) Paint(Control control, bool whole, float x, float y)
+    {
+        (float R, float G, float B, float A) at = default;
+        void Lay((float R, float G, float B) colour, float distance)
+        {
+            var a = Coverage(distance * Density);
+            if (a <= 0) return;
+            var under = at.A * (1 - a);
+            at = ((colour.R * a + at.R * under) / (a + under), (colour.G * a + at.G * under) / (a + under), (colour.B * a + at.B * under) / (a + under), a + under);
+        }
+        float Disc(float cx, float cy, float radius) => MathF.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) - radius;
+        switch (control)
+        {
+            case Control.Check:
+                Lay(whole ? SnapGreen : SnapRed, Disc(11, 11, 10.8f));
+                Lay(SnapWhite, Math.Min(SegmentDistance(x, y, 5.6f, 11.4f, 9.4f, 15.2f), SegmentDistance(x, y, 9.4f, 15.2f, 16.6f, 7.2f)) - 1.5f);
+                break;
+            case Control.Switch:
+                Lay(SnapEdge, BoxDistance(x, y, 0, 0, 64, 32, 16));
+                Lay(SnapRed, BoxDistance(x, y, 2.5f, 2.5f, 61.5f, 29.5f, 13.5f));
+                Lay(SnapEdge, Disc(16, 16, 11.5f));
+                Lay(SnapWhite, Disc(16, 16, 9.3f));
+                break;
+            case Control.Disc: Lay(SnapRed, Disc(11, 11, 10.3f)); break;
+            default:
+                Lay(SnapGrey, BoxDistance(x, y, 0, 0, 120, 14, 7));
+                Lay(SnapWhite, BoxDistance(x, y, 1.6f, 1.6f, 118.4f, 12.4f, 5.4f));
+                Lay(SnapRed, BoxDistance(x, y, 2.5f, 2.5f, 74, 11.5f, 4.5f));
+                break;
+        }
+        return at;
+    }
+
     // Distance from a point to a polygon's edge, negative inside (even-odd rule).
     private static float PolygonDistance((float X, float Y)[] points, float x, float y)
     {

@@ -36,6 +36,7 @@ sealed class RuntimeObject {
     public RuntimeObject(IntPtr pointer){Pointer=pointer;}
     Dictionary<string,object> Data=>Probe.Data[Pointer];
     public RuntimeObject? Get(string name)=>Data.TryGetValue(name,out var value)?value as RuntimeObject:null;
+    public T Field<T>(string name) where T : unmanaged => Field(name)!.Value<T>();
     public RuntimeObject? Field(string name){if(name is "type" or "targetId" or "value")Probe.ItemFieldReads++;return Get(name);}
     public T Get<T>(string name) where T:unmanaged=>name=="numChildren"?(T)(object)Children.Count:(T)Data[name];
     public T Value<T>()where T:unmanaged=>(T)Data["value"];

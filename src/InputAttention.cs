@@ -4,19 +4,20 @@ using UnityEngine;
 
 namespace BetterAstralParty;
 
-// Observe native local input waits; never send requests or change the game's timers.
+// Observe native local input waits and the end of a match; never send requests or change the game's timers.
 internal static class InputAttention
 {
     private static float _nextPoll;
     private static IntPtr _window;
-    private static bool _flashing, _away, _seen;
+    private static bool _away, _seen, _watched;
+    private static InputAlert _shown;
     private static string _mode = "Off";
 
     internal static void Tick()
     {
         var mode = InputAttentionState.Normalize(Plugin.InputAttention.Value);
         if (_mode != mode) { Stop(); _mode = mode; }
-        if (Application.isFocused) _away = false;
+        if (Application.isFocused) _away = _watched = false;
         if (mode == "Off" || Application.isFocused || !Compatibility.Allowed("InputAttention"))
         { Stop(); return; }
         // The first poll after the game loses focus tells whether the player left a wait they could see.
@@ -32,7 +33,8 @@ internal static class InputAttention
             var logic = RuntimeObject.StaticField(logicClass, "_inst");
             var roomLogic = logic?.Get("room");
             var room = roomLogic?.Get("curRoomInfo");
-            var running = roomLogic?.Field("roomController")?.Field("roomStateType")?.Value<int>() == 4;
+            var state = roomLogic?.Field("roomController")?.Field<int>("roomStateType");
+            var running = state == 4;
             var participant = room?.Call("GetSelfInfo") != null
                 && logic?.Get("watch")?.Call("PlayerIsWatcher")?.Value<bool>() == false;
             var replay = logic?.Get("replay")?.Get("Session")?.Get<bool>("IsReplay") == true;
@@ -48,19 +50,23 @@ internal static class InputAttention
             var waiting = InputAttentionState.ShouldFlash(mode != "Off", Application.isFocused,
                 running, participant, replay, pve, pending);
             _seen = InputAttentionState.Seen(_seen, leaving, waiting);
-            if (!waiting || _seen) { Stop(); return; }
+            // The room is over the moment the game reports the end; the result screen opens by itself after it.
+            var ended = InputAttentionState.Ended(ref _watched, participant && !replay && pve, state ?? 0);
+            var alert = InputAttentionState.Alert(_shown, waiting && !_seen, ended);
+            if (alert == InputAlert.None) { Stop(); return; }
+            if (_shown != alert) Stop();
             if (!OwnWindow(_window)) { Stop(); _window = FindWindow(); }
             if (_window == IntPtr.Zero || GetForegroundWindow() == _window) { Stop(); return; }
-            if (_flashing) return;
+            if (_shown == alert) return;
             // A sound reaches a player inside a full-screen app, where Windows' Do Not Disturb drops the balloon (2026-12-05).
             if (Plugin.InputAttentionSound.Value)
                 Plugin.Diagnostics.State("inputAttention.sound", WindowsAlert.Chime() ? "played" : "none");
             // Over a full-screen app the balloon is dropped anyway, and sending it went with EZ2ON's focus bouncing (2026-12-05).
             var fullScreen = mode == "Windows" && WindowsAlert.FullScreenApp();
-            if (mode == "Windows") { if (!fullScreen) WindowsInputNotification.Show(_window, ModText.Text("게임에서 입력을 기다리고 있습니다.")); }
+            if (mode == "Windows") { if (!fullScreen) WindowsInputNotification.Show(_window, ModText.Text(alert == InputAlert.End ? "경기가 끝났습니다." : "게임에서 입력을 기다리고 있습니다.")); }
             else Flash(_window, 0x00000002 | 0x0000000C); // FLASHW_TRAY | FLASHW_TIMERNOFG
-            _flashing = true;
-            Plugin.Diagnostics.State("inputAttention", fullScreen ? "waiting, full screen" : "waiting");
+            _shown = alert;
+            Plugin.Diagnostics.State("inputAttention", (alert == InputAlert.End ? "match over" : "waiting") + (fullScreen ? ", full screen" : ""));
         }
         catch (Exception ex) { Compatibility.Block("InputAttention", ex, Stop); }
     }
@@ -101,8 +107,8 @@ internal static class InputAttention
     internal static void Stop()
     {
         WindowsInputNotification.Hide();
-        if (!_flashing) return;
-        _flashing = false;
+        if (_shown == InputAlert.None) return;
+        _shown = InputAlert.None;
         if (_mode == "Taskbar" && OwnWindow(_window)) Flash(_window, 0); // FLASHW_STOP
         Plugin.Diagnostics.State("inputAttention", "stopped");
     }

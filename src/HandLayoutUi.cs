@@ -639,13 +639,13 @@ internal static class HandLayoutUi
             if (tween == IntPtr.Zero || RuntimeObject.FieldOf<bool>(tween, "_killed")) continue;
             var targetPointer = RuntimeObject.FieldPointerOf(tween, "_target");
             if (_cardClass == IntPtr.Zero || RuntimeObject.ClassOf(targetPointer) != _cardClass) continue;
-            var motion = new RuntimeObject(tween);
-            var target = new RuntimeObject(targetPointer);
-            if (target.Get("parent")?.Pointer != _container?.Pointer) continue;
-            if (!result.TryGetValue(target.Pointer, out var list))
-                result[target.Pointer] = list = MotionPool.Count > 0 ? MotionPool.Pop() : new();
+            if (RuntimeObject.FieldPointerOf(targetPointer, "<parent>k__BackingField") != (_container?.Pointer ?? IntPtr.Zero)) continue;
+            var motion = RuntimeObject.Shared(tween);
+            if (!result.TryGetValue(targetPointer, out var list))
+                result[targetPointer] = list = MotionPool.Count > 0 ? MotionPool.Pop() : new();
             list.Add(motion);
         }
+        GC.KeepAlive(array);
         return result;
     }
 

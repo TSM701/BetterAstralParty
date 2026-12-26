@@ -60,8 +60,8 @@ internal static partial class TestCommands
         Contains(pip, new[] {
             "if (Grow < 1f && !Closing && !Expanded) RaiseOpened(root, Window, Frame.Hit, _info); else LowerOpened();",
             "if (gone) lift.Item.Call(\"Dispose\");",
-            "if (paper) { over = false; cornerAt = -1; }"
-        }, "Fight PiP raises papers only while it is small, leaves none behind and takes no press on one");
+            "if (paper) { over = false; cornerAt = -1; }", "if (_overBroken) return false;", "lift.Paper?.Get(\"parent\") != null"
+        }, "Fight PiP raises papers only while it is small, leaves none behind and takes no press on one, and a paper that is gone does not stop it");
         // Fight PiP reopens the game library a watched fight closed: FightWindow.OnShown hid it through CloseAllUnFightWin,
         // and TryShowAsync opens it on the match's map page (2026-11-17). The 2026-11-18 runtime stopped closing it there, so
         // the reopen waits idle for a close it no longer sees; this fails if the game closes the library again.
@@ -252,7 +252,7 @@ internal static partial class TestCommands
         Check(dispatch.OpCode.Name == "switch" && branches is { Length: 4 } && Equals(branches[0].Operand, 50000) && Equals(branches[1].Operand, 50002) && Equals(branches[2].Operand, 50001) && Equals(branches[3].Operand, 50003), "Native transfer/card/heal/boss mapping");
         var skip = recommendation.Body.Instructions.Single(instruction => instruction.Offset == 0x0123); Check(skip.OpCode.Name == "beq.s" && skip.Operand is Instruction target && target.Offset == 0x013a, "Native boss gratitude intentionally has no quick reply");
         Contains(String.Join("\n", GeneralCalls(recommendation)), new[] { "System.Boolean GameLogic.AccountLogic::IsSelf(System.Int64)", "System.Int64 party.model.TriggerPhrase::get_PassivePlayerId()" }, "Native local recipient validation");
-        Check(producer.Body.Instructions.Count(instruction => instruction.OpCode.Name == "ldc.i4" && Equals(instruction.Operand, 5000)) == 1 && GeneralCalls(producer).Count(call => call.Contains("UniTask::Delay(System.Int32,", StringComparison.Ordinal)) == 1, "Original five-second native recommendation lifetime");
+        Check(producer.Body.Instructions.Count(instruction => instruction.OpCode.Name == "ldc.i4" && Equals(instruction.Operand, 5000) && instruction.Next.OpCode.Name == "ldc.i4.0") == 1 && GeneralCalls(producer).Count(call => call.Contains("UniTask::Delay(System.Int32,", StringComparison.Ordinal)) == 1, "Original five-second native recommendation lifetime, in game time (ignoreTimeScale false)");
         Contains(String.Join("\n", GeneralCalls(callback)), new[] { "System.Void FairyGUI.EventListener::Retain()", "System.Void Core.CtsInfo::Cancel()" }, "Native normal confirmation ownership");
         Check(callback.Body.Instructions.Count(instruction => instruction.Operand is MethodReference method && method.Name == "RequestRoomShortChatC2S") == 1, "Original handler owns the one native transport call");
         var completions = callback.Body.Instructions.Where(instruction => instruction.OpCode.Name is "ldftn" or "ldvirtftn").Select(instruction => instruction.Operand).OfType<MethodReference>().Select(method => method.Resolve())

@@ -11,7 +11,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string Guid = "kr.betterastralparty.mod";
     public const string Name = "BetterAstralParty";
-    public const string Version = "2026.12.8-dev.3";
+    public const string Version = "2026.12.9-dev.21";
     public const int InstallBundleProtocol = 1;
     public const string UpdateProtocol = "5";
     public const string SettingsSchema = "1";
@@ -36,6 +36,7 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<bool> RoomCopy { get; private set; } = null!;
     internal static ConfigEntry<bool> RememberRoom { get; private set; } = null!;
     internal static ConfigEntry<string> RememberedRoom { get; private set; } = null!;
+    internal static ConfigEntry<bool> AutoLanguageKorean { get; private set; } = null!;
     internal static ConfigEntry<bool> ReceivedLikes { get; private set; } = null!;
     internal static ConfigEntry<bool> PrepSkillInfo { get; private set; } = null!;
     internal static ConfigEntry<bool> PlayerTab { get; private set; } = null!;
@@ -108,7 +109,8 @@ public sealed class Plugin : BasePlugin
         SettingsFile.Hold();
         try
         {
-            foreach (var entry in Settings.Values) entry.BoxedValue = entry.DefaultValue;
+            // The language last read at the home is no choice of the player's.
+            foreach (var entry in Settings.Values) if (entry != AutoLanguageKorean) entry.BoxedValue = entry.DefaultValue;
             FinalDamage.Value = ActionAdvice.Value;
             KoDiceTarget.Value = ActionAdvice.Value;
             ShushuShield.Value = BattleStatus.Value;
@@ -122,6 +124,7 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<bool> InputAttentionSound { get; private set; } = null!;
     internal static ConfigEntry<bool> WindowRatio { get; private set; } = null!;
     internal static ConfigEntry<bool> WindowSize { get; private set; } = null!;
+    internal static ConfigEntry<bool> BackgroundFrameLimit { get; private set; } = null!;
     internal static ConfigEntry<string> WindowSizeSaved { get; private set; } = null!;
     internal static DiagnosticLog Diagnostics { get; private set; } = null!;
     internal static ConfigEntry<float> UiScale { get; private set; } = null!;
@@ -231,7 +234,7 @@ public sealed class Plugin : BasePlugin
         UseRealNames = Config.Bind("화면", "캐릭터 본명 표시", true, "[설정 창: 이름 표기 / Settings: Name Style] 캐릭터를 본명으로 표시합니다. OFF는 이명입니다. / Shows characters by name; OFF shows them by title.");
         PingDetails = Config.Bind("화면", "카드 확대 팝업", true, "[설정 창: 핑 상세 보기 / Settings: Ping Details] 카드·칩 핑을 클릭하면 이미지와 설명을 엽니다. / Click a card or chip ping to open its image and details.");
         GroupHand = Config.Bind("화면", "손패 기능별 정렬", false, "[설정 창: 손패 묶기 / Settings: Group Hand] 필드 손패를 기능별로 모읍니다. OFF는 기본 배치입니다. / Groups field cards by function; OFF uses the game's default layout.");
-        BattleStatus = Config.Bind("화면", "전투 공개 상태", true, "[설정 창: 전투 상태 / Settings: Battle Status] PvE HP 아래 공개 손패 장수·효과와 플레이어·몬스터의 반격 가능 여부를 표시합니다. / Shows public hand counts and effects below HP in PvE, and whether players and monsters can counterattack.");
+        BattleStatus = Config.Bind("화면", "전투 공개 상태", true, "[설정 창: 전투 상태 / Settings: Battle Status] 전투 HP 아래에 공개 손패 장수·효과와 플레이어·몬스터의 반격 가능 여부를 표시합니다. / Shows public hand counts and effects below HP in battle, and whether players and monsters can counterattack.");
         ShushuShield = Config.Bind("화면", "슈슈 쉴드 표시", BattleStatus.Value, "[설정 창: 슈슈 쉴드 효과 / Settings: Shiyu-Shiyu Shield Effect] 전투 중 캐릭터에 슈슈 쉴드 효과를 표시합니다. / Shows Shiyu-Shiyu Shield effects on characters in battle.");
         ShushuDefendLock = Config.Bind("화면", "슈슈 쉴드 방어 제한", ShushuShield.Value, "[설정 창: 슈슈 쉴드 방어 잠금 / Settings: Shiyu-Shiyu Shield Defend Lock] 쉴드가 있는 내가 방어자이면 방어 버튼·방어 카드를 잠급니다. / Locks Defend and defense cards when you are the defender and have a shield.");
         AutoThanks = Config.Bind("편의", "자동 감사합니다", true, "[설정 창: 감사합니다 자동 전송 / Settings: Auto Thanks] 게임 기본 감사합니다 추천을 추천마다 한 번 전송합니다. / Sends the game's Thanks suggestion once each time it appears.");
@@ -266,7 +269,7 @@ public sealed class Plugin : BasePlugin
         IndicatorDisplay = Config.Bind("화면", "인디케이터 표시 방식", IndicatorHide.Value ? "HideFar" : "Native",
             "[설정 창: 인디케이터 표시 방식 / Settings: Indicator Display] 필드 인디케이터를 보여주는 방식입니다. Native: 기본, HideFar: 멀면 숨기기. / How player and monster indicators appear on the field. Native (Default) or HideFar (Hide When Far).");
         IndicatorDisplay.Value = MenuLayout.IndicatorDisplayMode(IndicatorDisplay.Value);
-        IndicatorDetails = Config.Bind("화면", "인디케이터 상세 정보 항상 표시", true, "[설정 창: 인디케이터 상세 정보 항상 표시 / Settings: Always Show Indicator Details] 몬스터·플레이어 인디케이터에 공격력·방어력을 항상 표시합니다. OFF는 필드를 길게 누를 때만 표시합니다. / Monster and player indicators always show ATK and DEF; OFF shows them only while you press and hold the field.");
+        IndicatorDetails = Config.Bind("화면", "인디케이터 상세 정보 항상 표시", true, "[설정 창: 인디케이터 상세 정보 항상 표시 / Settings: Always Show Indicator Details] 몬스터·플레이어 인디케이터에 공격력·방어력·추가 이동 거리를 항상 표시합니다. OFF는 필드를 길게 누를 때만 표시합니다. / Monster and player indicators always show ATK, DEF and bonus movement; OFF shows them only while you press and hold the field.");
         DicePin = Config.Bind("화면", "주사위 화면 고정", true, "[설정 창: 주사위 화면 고정 / Settings: Pin Dice to Screen] 줌·자유 시점에서도 굴린 주사위를 기본 시점과 같은 화면 위치·크기로 보여줍니다. OFF는 게임 기본처럼 필드 위에 둡니다. / Keeps rolled dice at the default view's position and size while zoomed or in Free Camera; OFF leaves them on the field as in the base game.");
         EncounterAdvice = Config.Bind("전투 추천", "인카운트 추천", true, "[설정 창: 인카운트 추천 / Settings: Encounter Advice] 인카운트 화면에서 손패 카드까지 계산해 공격·놓아주기를 추천합니다. / Recommends Attack or Let Go on the encounter screen, taking the cards in your hand into account.");
         DefenseAdvice = Config.Bind("전투 추천", "방어·회피 추천", true, "[설정 창: 방어·회피 추천 / Settings: Defend/Evade Advice] 방어를 추천하고, 회피로 살 확률이 더 높을 때는 회피를 추천합니다. / Recommends Defend, or Evade when evading gives a better chance to survive.");
@@ -320,6 +323,8 @@ public sealed class Plugin : BasePlugin
         // New fill-only setting starts at 100%; do not carry over the old whole-panel opacity.
         Opacity = Config.Bind("화면", "배경 불투명도", 1f, new ConfigDescription("전투 패널 바탕의 불투명도를 0~100%로 조절합니다. / Sets battle panel background opacity from 0% to 100%.", new AcceptableValueRange<float>(0f, 1f)));
         Language = Config.Bind("일반", "언어", "Auto", "모드 안내 언어를 선택합니다. Auto는 게임 메뉴 언어를 따릅니다. / Selects the mod text language. Auto follows the game menu language.");
+        AutoLanguageKorean = Config.Bind("일반", "마지막 자동 언어 한국어", false, "[내부 / Internal] 자동 언어가 홈 화면에서 마지막으로 읽은 언어가 한국어인지 기록합니다. 홈 화면을 거치지 않는 재접속에 씁니다. / Whether Auto last read Korean on the home screen, for reconnects that skip the home screen.");
+        ModText.Remember(AutoLanguageKorean.Value);
         ModText.Select(Language.Value);
         UpdateChannel = Config.Bind("일반", "업데이트 채널", "Stable",
             "Stable: 릴리즈, PreRelease: 프리 릴리즈, Beta: 비공개 베타. 선택한 채널의 최신 버전을 확인합니다. 비공개 베타는 토큰이 필요합니다. / Stable: Release, PreRelease: Pre-release, Beta: Private Beta. Checks the latest version on the selected channel. Private Beta requires a token.");
@@ -393,12 +398,13 @@ public sealed class Plugin : BasePlugin
         MatchFocus = Config.Bind("환경", "매칭 성사 시 창 포커스", true,
             "[설정 창: 매칭 시 게임 창 띄우기 / Settings: Bring Game to Front on Match] PvE 매칭 성사·방 시작 시 게임 창을 앞으로 가져옵니다. / Brings the game to the front when a PvE match is found or the host starts the game.");
         InputAttention = Config.Bind("환경", "입력 대기 알림", "Taskbar",
-            "게임 창이 비활성 상태일 때 입력 대기를 알립니다. Taskbar: 작업 표시줄, Windows: 알림, Off: 끔. / Alerts you when the game needs your input in the background: Taskbar, Windows or Off.");
+            "PvE에서 게임 창이 비활성 상태일 때 입력 대기와 경기 종료를 알립니다. Taskbar: 작업 표시줄, Windows: 알림, Off: 끔. / Alerts you in PvE when your input is needed or the match ends while the game is in the background: Taskbar, Windows or Off.");
         // Same key: migrate 0.18's serialized true/false without losing an OFF preference.
         InputAttention.Value = InputAttentionState.Normalize(InputAttention.Value);
-        InputAttentionSound = Config.Bind("환경", "입력 대기 알림 소리", true, "[설정 창: 알림음 / Settings: Alert Sound] 입력 대기를 알릴 때 Windows 알림음을 한 번 냅니다. / Plays the Windows notification sound once with an input alert.");
+        InputAttentionSound = Config.Bind("환경", "입력 대기 알림 소리", true, "[설정 창: 알림음 / Settings: Alert Sound] 입력 대기나 경기 종료를 알릴 때 Windows 알림음을 한 번 냅니다. / Plays the Windows notification sound once with an input or match-end alert.");
         WindowRatio = Config.Bind("화면", "창 비율 16:9 고정", true, "[설정 창: 창 비율 16:9 고정 / Settings: Lock Window to 16:9] 창모드에서 창 테두리를 끌어도 16:9 비율을 유지합니다. / Keeps the window at 16:9 when you drag its edges.");
         WindowSize = Config.Bind("화면", "창 크기 기억", true, "[설정 창: 창 크기 기억 / Settings: Remember Window Size] 끌어서 바꾼 창 크기를 다음 실행 때 되살립니다. / Restores your resized window on the next launch.");
+        BackgroundFrameLimit = Config.Bind("화면", "백그라운드 프레임 제한", false, "[설정 창: 백그라운드 프레임 제한 / Settings: Limit FPS in Background] 다른 창을 쓰는 동안 게임 프레임을 30fps로 제한하고 돌아오면 원래대로 되돌립니다. / Limits the game's frame rate to 30 FPS while another window is active and restores it when you return.");
         WindowSizeSaved = Config.Bind("화면", "마지막 창 크기", "", "창 크기 기억이 되살리는 크기(가로x세로)입니다. 게임 설정이 창 크기를 바꾸면 비워집니다. / The size Remember Window Size restores (width x height); cleared when the game's settings resize the window.");
         // Every setting is bound: the one write of a start, which also gives the file the options it did not have yet.
         SettingsFile.Release();
@@ -536,7 +542,7 @@ public sealed class Plugin : BasePlugin
          Diagnostics.State("settings",
         FormattableString.Invariant($"advice={ActionAdvice.Value}; koMinimum={KoDiceTarget.Value}; names={UseRealNames.Value}; cardPopups={PingDetails.Value}; battleStatus={BattleStatus.Value}; shushuShield={ShushuShield.Value}; fieldBuffs={PlayerIndicators.Value}; fieldZoom={FieldZoom.Value}; matchFocus={MatchFocus.Value}; muteUnfocused={MuteUnfocused.Value}; inputAttention={InputAttention.Value}; scale={UiScale.Value:F2}; opacity={Opacity.Value:F2}"));
         Diagnostics.State("settings.features",
-            FormattableString.Invariant($"autoThanks={AutoThanks.Value}; autoThanksDelay={AutoThanksDelay.Value}; autoThanksRange={AutoThanksMinDelay.Value:0.0}-{AutoThanksMaxDelay.Value:0.0}; customFrame={(CustomFrameOn.Value ? CustomFrame.Value : 0)}; sendAllLikes={SendAllLikes.Value}; shopBulkBuy={PickBuyAll.Value}; receivedLikes={ReceivedLikes.Value}; keepReplays={ReplaySaveLimit.Value}; blacklistLimit={BlacklistLimit.Value}; skillCheck={SkillCheck.Value}; airbagShow={AirbagShow.Value}; airbagStand={AirbagStand.Value}; characterGuide={PrepSkillInfo.Value}; characterRoles={CharacterRoles.Value}; indicatorFade={IndicatorFade.Value}; indicatorHide={IndicatorHide.Value}; indicatorDisplay={IndicatorDisplay.Value}; diceLock={DicePin.Value}; counterSound={CounterSound.Value}; counterAnimation={CounterAnimation.Value}; suppressNotices={SuppressNotices.Value}; pingFocus={PingFocus.Value}; oldReplays={OldReplays.Value}; fightPip={FightPip.Value}; fightPipStartFull={FightPipStartFull.Value}; fightPipOwnStartFull={FightPipOwnStartFull.Value}; updateNotifications={UpdateNotifications.Value}; automaticChecks={AutomaticChecks.Value}; shushuShieldRestrictions={ShushuDefendLock.Value}; finalDamage={FinalDamage.Value}; encounterAdvice={EncounterAdvice.Value}; defenseAdvice={DefenseAdvice.Value}; cardAdvice={CardAdvice.Value}; cardAdviceAttack={CardAdviceAttack.Value}; cardAdviceDefend={CardAdviceDefend.Value}; shootingStar={ShootingStarShow.Value}; koCardPreview={KoCardHover.Value}; koSpectator={KoSpectator.Value}; statusHand={StatusHand.Value}; statusEffects={StatusEffects.Value}; counterIcons={CounterIcons.Value}; shushuMaster={ShushuMaster.Value}; playerTab={PlayerTab.Value}; playerTabHand={PlayerTabHand.Value}; playerTabRole={PlayerTabRole.Value}; playerTabSkill={PlayerTabSkill.Value}; botMarker={BotMarker.Value}; walkDirection={WalkDirection.Value}; roomCopy={RoomCopy.Value}; rememberRoom={RememberRoom.Value}"));
+            FormattableString.Invariant($"autoThanks={AutoThanks.Value}; autoThanksDelay={AutoThanksDelay.Value}; autoThanksRange={AutoThanksMinDelay.Value:0.0}-{AutoThanksMaxDelay.Value:0.0}; customFrame={(CustomFrameOn.Value ? CustomFrame.Value : 0)}; backgroundFrameLimit={BackgroundFrameLimit.Value}; sendAllLikes={SendAllLikes.Value}; shopBulkBuy={PickBuyAll.Value}; receivedLikes={ReceivedLikes.Value}; keepReplays={ReplaySaveLimit.Value}; blacklistLimit={BlacklistLimit.Value}; skillCheck={SkillCheck.Value}; airbagShow={AirbagShow.Value}; airbagStand={AirbagStand.Value}; characterGuide={PrepSkillInfo.Value}; characterRoles={CharacterRoles.Value}; indicatorFade={IndicatorFade.Value}; indicatorHide={IndicatorHide.Value}; indicatorDisplay={IndicatorDisplay.Value}; diceLock={DicePin.Value}; counterSound={CounterSound.Value}; counterAnimation={CounterAnimation.Value}; suppressNotices={SuppressNotices.Value}; pingFocus={PingFocus.Value}; oldReplays={OldReplays.Value}; fightPip={FightPip.Value}; fightPipStartFull={FightPipStartFull.Value}; fightPipOwnStartFull={FightPipOwnStartFull.Value}; updateNotifications={UpdateNotifications.Value}; automaticChecks={AutomaticChecks.Value}; shushuShieldRestrictions={ShushuDefendLock.Value}; finalDamage={FinalDamage.Value}; encounterAdvice={EncounterAdvice.Value}; defenseAdvice={DefenseAdvice.Value}; cardAdvice={CardAdvice.Value}; cardAdviceAttack={CardAdviceAttack.Value}; cardAdviceDefend={CardAdviceDefend.Value}; shootingStar={ShootingStarShow.Value}; koCardPreview={KoCardHover.Value}; koSpectator={KoSpectator.Value}; statusHand={StatusHand.Value}; statusEffects={StatusEffects.Value}; counterIcons={CounterIcons.Value}; shushuMaster={ShushuMaster.Value}; playerTab={PlayerTab.Value}; playerTabHand={PlayerTabHand.Value}; playerTabRole={PlayerTabRole.Value}; playerTabSkill={PlayerTabSkill.Value}; botMarker={BotMarker.Value}; walkDirection={WalkDirection.Value}; roomCopy={RoomCopy.Value}; rememberRoom={RememberRoom.Value}"));
     }
 
     private static ReleaseUpdateResult? _diagnosticRelease;

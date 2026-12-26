@@ -27,13 +27,16 @@ internal static partial class ModUi
     private sealed class SettingRow
     {
         internal RuntimeObject Button = null!, Background = null!, Value = null!;
-        internal RuntimeObject? Fill, Divider, Track, Knob;
+        internal RuntimeObject? Fill, Divider, Track, Knob, Mark;
         internal UpdateParts? Update;
-        internal Color Base;
-        internal bool Top, GitHub;
-        internal (bool Switch, bool Capsule, bool Line)? Layout; // null until the first refresh lays out the row.
+        internal Color Base, LineColor;
+        internal Color? NameInk, WordInk; // The labels' own colours, read before the first look that changes them.
+        internal float Line;
+        internal bool Top, GitHub, MarkWhole;
+        internal RowLook Look;
+        internal (bool Switch, bool Capsule, bool Line, RowLook Look, string? Words)? Layout; // null until the first refresh lays out the row.
         internal float KnobAt = -1, KnobX, KnobTravel;
-        internal (bool Visible, float Alpha, bool On, bool Hot, bool Switch, float Knob)? Painted;
+        internal (bool Visible, float Alpha, bool On, bool Hot, bool Switch, float Knob, RowLook Look)? Painted;
         internal bool Switch => Layout?.Switch == true;
     }
     private static readonly Dictionary<IntPtr, SettingRow> SettingRows = new();
@@ -169,7 +172,7 @@ internal static partial class ModUi
     private static int _lastFrame = -1;
     private static bool _pvpCleaned;
     private static readonly Action[] PvpCleanup = {
-        UpdateNotificationUi.Clear,
+        UpdateNotificationUi.Clear, PlateRest.Clear, PanelSort.Clear,
         GameUi.Stop, PingDetailsUi.Reset, BattleStatusUi.Clear, EncounterCounterUi.Clear, ShushuShieldUi.Clear,
         PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, CostCapsuleUi.Clear, SkillCheckUi.Clear, FieldZoomUi.Clear, () => PlayerIndicatorUi.Clear("pvp-safety"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear,
         CharacterNameUi.RestoreAll, InputAttention.Stop, PingFocusGuard.Reset, AutoThanksUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, RoomCopyUi.Clear, RoomMemory.Clear, BattleMenuUi.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
@@ -199,14 +202,21 @@ internal static partial class ModUi
         StallWatch.Focus(Application.isFocused);
         StallWatch.Enter(StallWatch.ModStart);
         // Development builds: the development menu first, so its pick reaches every action in the next frame whatever their
-        // order; then the frame bottleneck test (its menu item 1) times this tick, and its BAP-paused step skips it.
+        // order; then the frame bottleneck test (its menu item 1) times this tick, and its BAP-paused step skips most of it.
         DevMenu.Tick();
         FrameProbe.Tick();
-        if (FrameProbe.PausesMod) { StallWatch.Enter(-1); return; }
         var started = FrameProbe.Running ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
-        try { TickCore(); }
-        finally { StallWatch.Enter(-1); }
-        if (started != 0) FrameProbe.ModTime(started);
+        try
+        {
+            // The small Fight PiP and the field camera it holds go on in that step, so that a fight does not stop it (user, 2026-12-25).
+            if (FrameProbe.PausesMod) { FightPip.Tick(); FieldZoomUi.TickCamera(); }
+            else TickCore();
+        }
+        finally
+        {
+            StallWatch.Enter(-1);
+            if (started != 0) FrameProbe.ModTime(started);
+        }
     }
 
     // A game update that renames the home panel finds no home and throws nothing, so no breaker lets the update check run.
@@ -250,7 +260,9 @@ internal static partial class ModUi
         }
         // These observers do not depend on the shared FairyGUI controls.
         MatchFocus.Tick();
-        // A display setting, so it holds in PvP too (user-decided 2026-11-19).
+        // Display settings, so they hold in PvP too (user-decided 2026-11-19 and 2026-12-25). The background limit first: it gives the
+        // frame rate back before Custom Frame Rate looks at it.
+        BackgroundFrameLimit.Apply();
         CustomFrameRate.Apply();
         // Window ratio and size are display settings too, so they hold in PvP (user-decided 2026-12-05).
         GameWindow.Tick();
@@ -363,7 +375,7 @@ internal static partial class ModUi
             BattleStatusUi.Tick(); Mark(14);
             EncounterCounterUi.Tick(); Mark(15);
             if (measure) fieldStart = System.Diagnostics.Stopwatch.GetTimestamp();
-            IndicatorDetails.Tick(); PlayerIndicatorUi.Tick(); Mark(16);
+            IndicatorDetails.Tick(); PlayerIndicatorUi.Tick(); PlateRest.Tick(); PanelSort.Tick(); Mark(16);
             WalkDirectionUi.Tick(); Mark(17);
             PlayerTabUi.Tick(); BotMarkerUi.Tick(); Mark(18);
             FightDataProbe.Tick(); NancyProbe.Tick(); NativePassProbe.Tick(); MatchWaitProbe.Tick(); Mark(19);
@@ -438,7 +450,7 @@ internal static partial class ModUi
     }
 
     internal static void FailUi(Exception ex) => Compatibility.Block("CoreUi", ex,
-        UpdateNotificationUi.Clear,
+        UpdateNotificationUi.Clear, PlateRest.Clear, PanelSort.Clear,
         GameUi.Stop, PingDetailsUi.Reset, BattleStatusUi.Clear, EncounterCounterUi.Clear, ShushuShieldUi.Clear,
         PrepSkillInfoUi.Clear, HandLayoutUi.Clear, CardTargetButtonsUi.Clear, CardResultClicks.Clear, CostCapsuleUi.Clear, SkillCheckUi.Clear, FieldZoomUi.Clear,
         () => PlayerIndicatorUi.Clear("compatibility"), IndicatorDetails.Clear, WalkDirectionUi.Clear, PlayerTabUi.Clear, BotMarkerUi.Clear, CharacterNameUi.RestoreAll, BattleMenuUi.Clear, SendAllLikesUi.Clear, ReceivedLikesUi.Clear, PickBuyAllUi.Clear, RoomCopyUi.Clear, RoomMemory.Clear, FieldDiceUi.Clear, OldReplaysUi.Clear, FightPip.Clear, ReplayKeeper.Clear, MiniSlimeOpacity.Clear,
@@ -500,6 +512,7 @@ internal static partial class ModUi
             _compatibilityRevision = Compatibility.Revision;
             var help = _helpAction ?? ""; _helpAction = null;
             Refresh(); SetHelp(help);
+            if (Searching) ShowMatches(); // A row that closes or opens lays its name out anew under the marks.
         }
         var diagnosticState = (DiagnosticActions.Busy, DiagnosticActions.Status);
         if (_diagnosticState != diagnosticState)
@@ -908,6 +921,9 @@ internal static partial class ModUi
         AddToggle("InputAttentionSound", MenuLayout.ToggleY(20));
         AddToggle("WindowRatio", MenuLayout.ToggleY(21));
         AddToggle("WindowSize", MenuLayout.ToggleY(22));
+        AddToggle("PlateRest", MenuLayout.ToggleY(23));
+        AddToggle("PanelSort", MenuLayout.ToggleY(24));
+        AddToggle("BackgroundFrameLimit", MenuLayout.ToggleY(25));
         AddToggle("ActionAdvice", MenuLayout.ToggleY(0));
         AddToggle("AirbagStand", MenuLayout.ToggleY(1));
         AddToggle("KoDiceTarget", MenuLayout.ToggleY(2));
@@ -981,10 +997,11 @@ internal static partial class ModUi
             var chip = MenuLayout.SubParent(action) != null;
             var line = top ? 3f : chip ? 1.5f : 2.5f;
             row.Top = top; row.GitHub = GitHubRow(action); row.Base = row.GitHub ? IssueFace : top ? TopOn : chip ? Color.white : RowCream;
+            row.Line = line; row.LineColor = row.GitHub ? IssueYellow : chip ? ChipLine : Color.black;
             var (tw, th) = MenuLayout.TrackSize(action);
             float tx = x + w - MenuLayout.TrackInset(action) - tw, ty = y + (h - th) / 2, inset = th <= 24 ? 3.5f : 4f, knob = th - 2 * inset, edge = chip ? 2f : 2.5f;
             var head = MenuLayout.Head(action);
-            row.Fill = Shape(_settingsContent!, x, y, w, head ? MenuLayout.HeadHeight(action) : h, row.Base, r, r, r, r, line, row.GitHub ? IssueYellow : chip ? ChipLine : Color.black);
+            row.Fill = Shape(_settingsContent!, x, y, w, head ? MenuLayout.HeadHeight(action) : h, row.Base, r, r, r, r, line, row.LineColor);
             if (head) row.Divider = Shape(_settingsContent!, x + 14, y + h - 0.75f, w - 28, 1.5f, Divider, 0f, 0f, 0f, 0f);
             row.Track = Shape(_settingsContent!, tx, ty, tw, th, ChildOn, th / 2, th / 2, th / 2, th / 2, edge, Color.black);
             row.Knob = Shape(_settingsContent!, tx + inset, ty + inset, knob, knob, Color.white, knob / 2, knob / 2, knob / 2, knob / 2, edge, Color.black);
@@ -1058,7 +1075,7 @@ internal static partial class ModUi
             var on = !row.Background.Get<bool>("grayed");
             var target = on ? 1f : 0f;
             var knob = row.KnobAt < 0 ? target : Mathf.MoveTowards(row.KnobAt, target, Time.unscaledDeltaTime / 0.12f);
-            var state = (row.Button.Get<bool>("visible"), row.Button.Get<float>("alpha"), on, row.Button.Pointer == _hovered && !Locked(action), row.Switch, knob);
+            var state = (row.Button.Get<bool>("visible"), row.Button.Get<float>("alpha"), on, row.Button.Pointer == _hovered && !Locked(action), row.Switch, knob, row.Look);
             if (row.Painted == state) continue;
             row.Painted = state; row.KnobAt = knob;
             foreach (var part in new[] { row.Fill, row.Divider, row.Track, row.Knob })
@@ -1067,8 +1084,8 @@ internal static partial class ModUi
                 part.Set("visible", state.Item1 && (state.Item5 || part != row.Track && part != row.Knob));
                 part.Set("alpha", state.Item2);
             }
-            var fill = row.GitHub ? IssueFace : row.Top ? on ? TopOn : TopOff : row.Base;
-            SmoothShape.Fill(row.Fill, state.Item4 ? row.GitHub ? IssueFaceHover : Color.Lerp(fill, RowOn, 0.15f) : fill);
+            var (fill, edge) = RowColors(row, on, state.Item4);
+            SmoothShape.Restyle(row.Fill, fill, row.Line, edge);
             SmoothShape.Fill(row.Track!, on ? row.Top ? RowOn : ChildOn : ChildOff);
             row.Knob!.Set("x", row.KnobX + knob * row.KnobTravel);
         }
@@ -1595,7 +1612,7 @@ internal static partial class ModUi
         if (Input.GetMouseButtonDown(0)) { _pressed = current; TraceInput("down", current); }
         if (!Input.GetMouseButtonUp(0)) return;
         TraceInput("up", current);
-        if (current != IntPtr.Zero && current == _pressed && !hit!.Get<bool>("grayed") && !Locked(ActionOf(current))) Apply(ActionOf(current));
+        if (current != IntPtr.Zero && current == _pressed && !Inert(current) && !hit!.Get<bool>("grayed") && !Locked(ActionOf(current))) Apply(ActionOf(current));
         _pressed = IntPtr.Zero;
     }
 
@@ -1760,6 +1777,7 @@ internal static partial class ModUi
         "InputAttentionSound" => Plugin.InputAttentionSound.Value,
         "WindowRatio" => Plugin.WindowRatio.Value,
         "WindowSize" => Plugin.WindowSize.Value,
+        "BackgroundFrameLimit" => Plugin.BackgroundFrameLimit.Value,
         "SettingsAutoKeep" => Plugin.SettingsAutoKeep.Value,
         "MatchFocus" => Plugin.MatchFocus.Value,
         "InputAttention" => InputAttentionState.Normalize(Plugin.InputAttention.Value) != "Off",
@@ -1814,7 +1832,7 @@ internal static partial class ModUi
         // textHeight forces native line layout once, rather than measuring every frame.
         _helpOverflow = Math.Max(0, label.Get<float>("textHeight") - _helpViewport!.Get<float>("height"));
         var format = label.Get("textFormat")!;
-        _helpLineHeight = Math.Max(1, format.Field("size")!.Value<int>() + format.Field("lineSpacing")!.Value<int>());
+        _helpLineHeight = Math.Max(1, format.Field<int>("size") + format.Field<int>("lineSpacing"));
         _helpOffset = 0;
         label.Set("y", 0f);
         _helpAt = Time.unscaledTime;
@@ -1830,7 +1848,7 @@ internal static partial class ModUi
             var label = Labels["HelpBody"];
             _helpOverflow = Math.Max(0, label.Get<float>("textHeight") - _helpViewport!.Get<float>("height"));
             var format = label.Get("textFormat")!;
-            _helpLineHeight = Math.Max(1, format.Field("size")!.Value<int>() + format.Field("lineSpacing")!.Value<int>());
+            _helpLineHeight = Math.Max(1, format.Field<int>("size") + format.Field<int>("lineSpacing"));
         }
         var elapsed = Time.unscaledTime - _helpAt;
         if (_helpAlpha < 1)
@@ -1838,6 +1856,7 @@ internal static partial class ModUi
             _helpAlpha = AdviceText.Reveal(elapsed, 0.14f);
             Labels["HelpBody"].Set("alpha", _helpAlpha);
         }
+        MoveOptimizationPicture();
         var offset = MenuLayout.HelpScrollOffset(elapsed, _helpOverflow, _helpLineHeight);
         if (_helpOffset == offset) return;
         _helpOffset = offset;
@@ -2168,6 +2187,7 @@ internal static partial class ModUi
             case "InputAttentionSound": Plugin.InputAttentionSound.Value = !Plugin.InputAttentionSound.Value; break;
             case "WindowRatio": Plugin.WindowRatio.Value = !Plugin.WindowRatio.Value; break;
             case "WindowSize": Plugin.WindowSize.Value = !Plugin.WindowSize.Value; break;
+            case "BackgroundFrameLimit": Plugin.BackgroundFrameLimit.Value = !Plugin.BackgroundFrameLimit.Value; break;
             case "MatchFocus": Plugin.MatchFocus.Value = !Plugin.MatchFocus.Value; break;
         }
         _changedAt = Time.unscaledTime;
@@ -2202,7 +2222,7 @@ internal static partial class ModUi
             var blocked = SliderBlocked[action];
             blocked.Set("visible", tab && !working);
             ToggleBackgrounds[action].Set("grayed", true);
-            RowText(blocked, action, ModText.Text(MenuLayout.Help(action).Title), ModText.Text("사용 불가"));
+            if (tab && !working) RowText(blocked, action, ModText.Text(MenuLayout.SliderLabel(action)), ModText.Closed(false), look: RowLook.Closed);
             foreach (var key in new[] { action, action + "Value" })
             {
                 Labels[key].Set("visible", working);
@@ -2215,6 +2235,9 @@ internal static partial class ModUi
             {
                 part.Set("visible", Shown(action));
                 part.Set("alpha", Locked(action) ? 0.5f : 1f); // The row dims with its slider.
+                var top = MenuLayout.Parent(action) == null;
+                var closed = SliderBlocked[action].Get<bool>("visible");
+                SmoothShape.Restyle(part, closed ? TopOff : top ? TopOn : RowCream, top ? 3f : 2.5f, closed ? ClosedLine : Color.black);
             }
     }
 
@@ -2224,14 +2247,22 @@ internal static partial class ModUi
     // A settings row: its name at the left; an ON/OFF setting (state null) shows the switch track, any other its state
     // as text at the right, before a dropdown's arrow. The update row can instead show pills on a second line and a
     // capsule button at the right.
-    private static void RowText(RuntimeObject button, string action, string title, string? state, Pills? pills = null, CapsuleMode? capsule = null)
+    private static void RowText(RuntimeObject button, string action, string title, string? state, Pills? pills = null, CapsuleMode? capsule = null, RowLook look = RowLook.Plain)
     {
         var row = SettingRows[button.Pointer];
         Title(button, title, MenuLayout.TextSize(action));
-        var layout = (state == null && capsule == null, capsule != null, pills != null);
+        var layout = (state == null && capsule == null, capsule != null, pills != null, look, look == RowLook.Plain ? null : state);
         if (row.Layout != layout)
         {
             row.Layout = layout;
+            if (row.Look != look)
+            {
+                button.SetField("_downEffect", look == RowLook.Plain ? 1 : 0); // Nothing to press.
+                if (Labels.TryGetValue("Arrow." + action, out var arrow)) arrow.Set("visible", look == RowLook.Plain);
+                if (look == RowLook.Plain) ClearLook(row);
+                row.Look = look;
+            }
+            if (look != RowLook.Plain) { LayLook(row, action, look, state!); return; }
             float width = button.Get<float>("width"), height = button.Get<float>("height"), text = MenuLayout.TextX(action) + (GitHubRow(action) ? LinkMark + LinkGap : 0);
             var right = Labels.ContainsKey("Arrow." + action) ? 46f : 14f;
             var value = layout.Item1 || layout.Item2 || GitHubRow(action) ? 0 : (width - text - right) * 0.5f;
@@ -2524,10 +2555,11 @@ internal static partial class ModUi
                 if (action == "FightPipOwnStart") state = MenuLayout.OptionLabel(action, OwnStartMode);
                 if (action is "CardAdviceAttack" or "CardAdviceDefend") state = MenuLayout.OptionLabel(action, AimMode(action));
                 if (action == "KoShownTarget") state = MenuLayout.OptionLabel(action, TargetMode);
-                if (blocked) state = "사용 불가";
                 // Gray only the switch and bar: OFF remains fully clickable and hoverable.
                 background.Set("grayed", blocked || !enabled);
-                RowText(button, action, ModText.Text(title), state == null ? null : ModText.Text(state));
+                if (blocked) RowText(button, action, ModText.Text(title), ModText.Closed(MenuLayout.IsChip(action)), look: RowLook.Closed);
+                else if (MenuLayout.IsStatus(action)) RowText(button, action, ModText.Text(title), ModText.Text("적용됨"), look: RowLook.Active);
+                else RowText(button, action, ModText.Text(title), state == null ? null : ModText.Text(state));
                 continue;
             }
         }
@@ -2555,7 +2587,7 @@ internal static partial class ModUi
             var child = _settingsContent.Call("GetChildAt", i)!;
             if (!child.Get<bool>("visible")) continue;
             var size = new Vector2(child.Get<float>("width"), child.Get<float>("height"));
-            var corner = child.Field("_pivotAsAnchor")!.Value<bool>()
+            var corner = child.Field<bool>("_pivotAsAnchor")
                 ? new Vector2(size.x * (1 - child.Get<float>("pivotX")), size.y * (1 - child.Get<float>("pivotY"))) : size;
             var global = child.Call("LocalToGlobal", corner)!.Value<Vector2>();
             bottom = Math.Max(bottom, _settingsContent.Call("GlobalToLocal", global)!.Value<Vector2>().y);

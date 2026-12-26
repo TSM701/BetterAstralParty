@@ -19,10 +19,10 @@ internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int A
         if (_failed || director == null) return null;
         try
         {
-            if (Shown(director) is not { } fight || !fight.Data.Field("isEnd")!.Value<bool>()) return null;
+            if (Shown(director) is not { } fight || !fight.Data.Field<bool>("isEnd")) return null;
             return new(fight.Attacker.Get<int>("Point"), fight.Defender.Get<int>("Point"), fight.Attacker.Get<int>("Atk"),
                 fight.Defender.Get<int>("Def"), fight.Defender.Get<bool>("Dodge"), fight.Defender.Get<int>("IncHp"),
-                director.Field("defendDiceResult")!.Value<int>(), fight.Defender.Get<int>("DodgePoint"), AirbagShow.Raw(fight.Defender));
+                director.Field<int>("defendDiceResult"), fight.Defender.Get<int>("DodgePoint"), AirbagShow.Raw(fight.Defender));
         }
         catch (Exception ex) { Fail(ex); return null; }
     }
@@ -31,7 +31,7 @@ internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int A
     internal static bool Ended(RuntimeObject? director)
     {
         if (_failed || director == null) return false;
-        try { return Shown(director) is { } fight && fight.Data.Field("isEnd")!.Value<bool>(); }
+        try { return Shown(director) is { } fight && fight.Data.Field<bool>("isEnd"); }
         catch (Exception ex) { Fail(ex); return false; }
     }
 
@@ -108,8 +108,8 @@ internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int A
         if (_counterFailed || director == null) return false;
         try
         {
-            return Counter.Step((director.Field("attackerId")!.Value<long>(), director.Field("defendeId")!.Value<long>()),
-                director.Field("COUNTERATTACK")!.Value<bool>(), director.Get("fightData")?.Field("isEnd")?.Value<bool>());
+            return Counter.Step((director.Field<long>("attackerId"), director.Field<long>("defendeId")),
+                director.Field<bool>("COUNTERATTACK"), director.Get("fightData")?.Field<bool>("isEnd"));
         }
         catch (Exception ex) { _counterFailed = true; Plugin.Diagnostics.Error("ServerFight.Counterattack", ex); return false; }
     }
@@ -124,8 +124,8 @@ internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int A
         if (_attackFailed || director == null) return false;
         try
         {
-            if (director.Field("_pkShowProcess")!.Value<int>() < AttackerHit) return false;
-            return Shown(director) is { } fight ? fight.Data.Field("isEnd")!.Value<bool>() : null;
+            if (director.Field<int>("_pkShowProcess") < AttackerHit) return false;
+            return Shown(director) is { } fight ? fight.Data.Field<bool>("isEnd") : null;
         }
         catch (Exception ex) { _attackFailed = true; Plugin.Diagnostics.Error("ServerFight.Attacked", ex); return false; }
     }
@@ -137,8 +137,8 @@ internal readonly record struct ServerFight(int AttackDie, int DefenseDie, int A
         var attacker = data?.Field("attackerInfo");
         var defender = data?.Field("defenderInfo");
         if (data == null || attacker == null || defender == null
-            || attacker.Get<long>("PlayerId") != director.Field("attackerId")!.Value<long>()
-            || defender.Get<long>("PlayerId") != director.Field("defendeId")!.Value<long>()) return null;
+            || attacker.Get<long>("PlayerId") != director.Field<long>("attackerId")
+            || defender.Get<long>("PlayerId") != director.Field<long>("defendeId")) return null;
         return (data, attacker, defender);
     }
 

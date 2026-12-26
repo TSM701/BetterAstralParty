@@ -473,8 +473,8 @@ internal static class UpdateNotificationUi
     {
         var zip = "`BetterAstralParty-" + Plugin.Version + "-install.zip`";
         return new ReleaseUpdate(Plugin.Version, "Preview",
-            "## 한국어\n\n- feat: 개발 메뉴 1 미리보기 (개발 빌드 전용)\n- fix: `코드`와 [링크](https://github.com/TSM701/BetterAstralParty)를 글자만 표시\n\n"
-            + "설치할 때는 " + zip + "만 받으세요.\n\n## English\n\n- feat: Dev menu 1 preview (development builds only)\n"
+            "## 한국어\n\n- feat: 디버깅 모드 1 미리보기 (개발 빌드 전용)\n- fix: `코드`와 [링크](https://github.com/TSM701/BetterAstralParty)를 글자만 표시\n\n"
+            + "설치할 때는 " + zip + "만 받으세요.\n\n## English\n\n- feat: Debug Mode 1 preview (development builds only)\n"
             + "- fix: Shows `code` and [links](https://github.com/TSM701/BetterAstralParty) as plain words\n\nTo install, download only " + zip + ".",
             Plugin.Updates.RepositoryPage);
     }
