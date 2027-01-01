@@ -18,6 +18,9 @@ File.Copy(Assembly.GetExecutingAssembly().Location, plugin);
 var checks = new List<string>();
 void Check(bool value, string name) { if (!value) throw new Exception(name); checks.Add(name); }
 BundleResult Collect(string hub, string fallback) => DiagnosticBundle.Collect(game, Path.Combine(root, "missing-local"), Path.Combine(root, "missing-temp"), Path.Combine(root, "missing-unity"), hub, fallback, "6.0");
+File.AppendAllText(log, "2026-10-04T10:00:02Z | replayKeeper=restored=2; failed=1; code=R-02\n2026-10-04T10:00:03Z | replayKeeper=restore failed; code=R-04\n");
+File.AppendAllText(log, "2026-10-04T10:00:04Z | settingsAction failed=SettingsSave; type=IOException\n2026-10-04T10:00:05Z | settingsAction failed=SettingsLoad; type=FormatException; cleanup=IOException\n");
+File.AppendAllText(log, "2026-10-04T10:00:06Z | botMarker.cache read failed=InvalidDataException\n2026-10-04T10:00:07Z | botMarker.cache write failed=IOException\n2026-10-04T10:00:08Z | botMarker.cache cleanup failed=IOException\n");
 var hash = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(log));
 BundleResult bundle;
 using (var writer = File.Open(log, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
@@ -30,6 +33,10 @@ using (var zip = ZipFile.OpenRead(bundle.ArchivePath))
     var entry = zip.GetEntry("logs/game-diagnostics-current.log")!;
     using var text = new StreamReader(entry.Open());
     var value = text.ReadToEnd();
+    Check(value.Contains("replayKeeper=restored=2; failed=1; code=R-02") && value.Contains("replayKeeper=restore failed; code=R-04"), "replay error codes survive collection");
+    Check(value.Contains("settingsAction failed=SettingsSave; type=IOException") && value.Contains("settingsAction failed=SettingsLoad; type=FormatException; cleanup=IOException"), "manual backup failure stages survive collection");
+    Check(value.Contains("botMarker.cache read failed=InvalidDataException") && value.Contains("botMarker.cache write failed=IOException")
+        && value.Contains("botMarker.cache cleanup failed=IOException"), "BOT marker cache failure stages survive collection");
     Check(!value.Contains("FAKE_NET6"), "net6 English/Korean privacy filter");
     Check(value.Contains("| phase=7") && value.Contains("performance frames=42"), "net6 useful public records survive");
     using var summaryReader = new StreamReader(zip.GetEntry("summary.json")!.Open());

@@ -4,7 +4,7 @@ namespace BetterAstralParty;
 
 // 전투 PIP / Fight PiP (code name FightPip, FightCctv until 2026.11.2-dev.44; user-requested 2026-11-16 as "전투 CCTV", named after picture-in-picture on
 // 2026-11-17, a regular feature, default ON and starting full screen, since 2026-11-18; decisions and native facts in
-// .claude/rules/fight-pip.md, drafts in artifacts/cc/cctv-fight). A fight shows in a small window from the moment its window
+// .agents/skills/bap-guide/references/rules/fight-pip.md, drafts in artifacts/cc/cctv-fight). A fight shows in a small window from the moment its window
 // opens, while the field stays the main view and takes input outside it; fights the local player only watches and the
 // player's own fights (Role) each have their own start view and in-match choice (user-decided 2026-12-13):
 // - FightWindow is scaled onto the PIP's picture and clipped to it (rootContainer.clipRect), over a dark screen. While the

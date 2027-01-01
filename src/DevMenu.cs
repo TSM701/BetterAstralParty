@@ -30,6 +30,8 @@ internal static class DevMenu
     private static bool _taken, _off;
     private static IntPtr _logicClass;
 
+    internal static bool IsOpen => _box != null;
+
     // The picked item in the frame after the pick, without taking it: for a site whose own checks cost more than this one.
     internal static bool Waiting(string id) => _picked == id && Time.frameCount == _pickFrame;
 
@@ -206,6 +208,7 @@ internal static class DevMenu
             var logic = _logicClass == IntPtr.Zero ? null : RuntimeObject.StaticField(_logicClass, "_inst");
             if (logic?.Get("fight")?.Field<bool>("fightStatus") == true) now |= DevMenuPlan.Where.Match | DevMenuPlan.Where.Fight;
             else if (GameUi.Visible(logic?.Get("battle")?.Field("battleInfo")?.Get("ui"))) now |= DevMenuPlan.Where.Match;
+            else if (InviteGuardUi.CanTest()) now |= DevMenuPlan.Where.Lobby;
             if (FightPip.SoloRoom(logic)) now |= DevMenuPlan.Where.SoloPip;
         }
         if (Plugin.BotMarker.Value) now |= DevMenuPlan.Where.BotMarker;

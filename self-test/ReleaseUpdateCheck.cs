@@ -789,7 +789,22 @@ internal static class ReleaseUpdateCheck
             // AstralParty-Vanilla.cmd's request turns BAP off once: honoured only while fresh, and always deleted.
             var request = Path.Combine(root, StartupGuard.VanillaRequestName);
             File.WriteAllText(request, "");
+            var winners = 0;
+            System.Threading.Tasks.Parallel.For(0, 16, _ =>
+            {
+                if (StartupGuard.TryClaimLaunch()) System.Threading.Interlocked.Increment(ref winners);
+            });
+            Check(winners == 1, "rescue and normal plugin load share one launch decision");
             Check(StartupGuard.ConsumeLaunchRequest(StartupGuard.VanillaRequestName, root) == "request-fresh" && !File.Exists(request), "a fresh launch request is honoured once and deleted");
+            Check(!StartupGuard.TryClaimLaunch(), "late plugin load cannot override the vanilla decision");
+            var other = new System.Runtime.Loader.AssemblyLoadContext("delayed plugin", isCollectible: true);
+            try
+            {
+                var guard = other.LoadFromAssemblyPath(typeof(StartupGuard).Assembly.Location).GetType(typeof(StartupGuard).FullName!, true)!;
+                var claim = guard.GetMethod(nameof(StartupGuard.TryClaimLaunch), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+                Check(claim.Invoke(null, null) is false, "the launch decision survives a separate plugin load context");
+            }
+            finally { other.Unload(); }
             Check(StartupGuard.ConsumeLaunchRequest(StartupGuard.VanillaRequestName, root) == "request-absent", "without a request the launch runs BAP");
             File.WriteAllText(request, ""); File.SetLastWriteTimeUtc(request, DateTime.UtcNow - StartupGuard.LaunchRequestLifetime - TimeSpan.FromSeconds(1));
             Check(StartupGuard.ConsumeLaunchRequest(StartupGuard.VanillaRequestName, root) == "request-stale" && !File.Exists(request), "a stale request is deleted without being honoured");

@@ -173,7 +173,7 @@ internal static partial class ModUi
         var copy = RangeGrips[grip]!;
         var centre = slider.Call("LocalToGlobal", new Vector2(copy.Get<float>("x") + copy.Get<float>("width") / 2, copy.Get<float>("y") + copy.Get<float>("height") / 2))!.Value<Vector2>();
         var local = _settingsContent!.Call("GlobalToLocal", centre)!.Value<Vector2>();
-        _rangeCapsule.Call("SetXY", local.x - _rangeCapsule.Get<float>("width") / 2, local.y - 39f);
+        _rangeCapsule.Call("SetXY", MenuLayout.TextLeft(local.x, _rangeCapsule.Get<float>("width")), MathF.Round(local.y) - 39f);
         _rangeCapsule.Set("visible", true);
     }
 
@@ -191,7 +191,7 @@ internal static partial class ModUi
     // user-chosen 2026-12-13), in help box units: the body above 160 (two lines of the game's 22 size), the ends' words at
     // 168, the ping lane at 200, the send lane at 248 and the seconds at 278, from past the longer lane name to 330;
     // dashed lines drop from the words through the lanes at 0 s (grey) and 5 s (red).
-    private const float RangeTop = 160, HeadLine = 168, PingLane = 200, SendLane = 248, SecondsLine = 278, RangeEnd = 330, PlaneSize = 26;
+    private const float HeadLine = 168, PingLane = 200, SendLane = 248, SecondsLine = 278, RangeEnd = 330, PlaneSize = 26;
     private static readonly Color RangePink = new(1f, 0.176f, 0.553f), RangeText = new(0.431f, 0.408f, 0.361f), PlaneFold = new(0.808f, 0.769f, 0.698f),
         RangeDeadline = new(0.784f, 0.235f, 0.235f);
     private static RuntimeObject? _rangeHelp, _rangeSpan, _rangeMark, _rangePlane;
@@ -222,7 +222,7 @@ internal static partial class ModUi
         var end = HeadLabel(ModText.ThanksRangeEnd(true), RangeAt(5) + 12 - 140, 2, RangeDeadline);
         var time = HeadLabel(ModText.ThanksRangeTime, 0, 0, RangeText);
         float startEnd = _rangeStart - 6 + start.Get<float>("textWidth"), endStart = RangeAt(5) + 12 - end.Get<float>("textWidth");
-        float timeWidth = time.Get<float>("textWidth"), timeX = (startEnd + endStart) / 2 - (timeWidth + 21) / 2;
+        float timeWidth = time.Get<float>("textWidth"), timeX = MenuLayout.TextLeft((startEnd + endStart) / 2, timeWidth + 21);
         time.Call("SetXY", timeX, HeadLine - 9);
         Arrow(_rangeHelp, 16, false, RangeText).Call("SetXY", timeX + timeWidth + 5, HeadLine - 5);
         foreach (var (x, color) in new[] { (_rangeStart, RangeText), (RangeAt(5), RangeDeadline) })
@@ -234,7 +234,7 @@ internal static partial class ModUi
         for (var second = 0; second <= 5; second++)
         {
             Shape(_rangeHelp, RangeAt(second) - 0.5f, SecondsLine - 5, 1, 4, RangeText, 0, 0, 0, 0);
-            var label = NativeUi.Label(_rangeHelp, ModText.ThanksRangeSecond(second), RangeAt(second) - 20, SecondsLine, 40, 18, 13);
+            var label = NativeUi.Label(_rangeHelp, ModText.ThanksRangeSecond(second), MenuLayout.TextLeft(RangeAt(second), 40), SecondsLine, 40, 18, 13);
             label.Set("singleLine", true);
             GameUi.StyleText(label, 13, align: 1);
             Plain(label, RangeText);
@@ -299,7 +299,7 @@ internal static partial class ModUi
             if (show && !_rangeHelp.Get<bool>("visible")) { _rangeHelpAt = Time.unscaledTime; _rangeFlight = -1; _rangeTo = _rangeLast = float.NaN; }
             _rangeHelp.Set("visible", show);
         }
-        _helpViewport!.Call("SetSize", 324f, show ? RangeTop - 84f : MenuLayout.HelpHeight - 96f);
+        _helpViewport!.Call("SetSize", 324f, show ? PictureTextHeight : MenuLayout.HelpHeight - 96f);
         if (!show) return;
         var (lo, hi) = RangeTenths();
         var label = Labels["HelpBody"];

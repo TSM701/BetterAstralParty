@@ -74,6 +74,26 @@ internal static partial class TestCommands
         if (!context.NativeAssemblyExplicit) Check(context.Hash(runtime) == "24823E7B48A848AAF37098FFD39B3159AF0FA6BC5C7D54A07B89CE7721779B82", "Exact audited historical native runtime SHA-256");
         using var native = Native(context);
         ExactField(native, "Core.Unit.BattleProperty", "Counter", "Tools.ReadOnlyReactiveProperty`1<System.Boolean>");
+        ExactField(native, "UI.UICom_AttrInfo", "type", "FairyGUI.Controller");
+        ExactField(native, "GameLogic.RoomInfo", "Monsters", "System.Collections.Generic.List`1<GameLogic.RoomPlayer>");
+        var jump = native.MainModule.GetType("GameLogic.ReplayLogic").NestedTypes.Single(t => t.Name.StartsWith("<JumpToTurnAsync>", StringComparison.Ordinal));
+        Pattern(Body(jump.Methods.Single(m => m.Name == "MoveNext")), @"RebuildRoomFromSnapshot[\s\S]*ReconcilePlayerDatasForReplaySnapshot[\s\S]*PlayCurrentPackage", "Replay seeks restore the room and players before playback");
+        var play = native.MainModule.GetType("GameLogic.Replay.ReplayPlayer").NestedTypes.Single(t => t.Name.StartsWith("<PlayAsync>", StringComparison.Ordinal));
+        Pattern(Body(play.Methods.Single(m => m.Name == "MoveNext")), @"get_Count\(\)\n[^\n]*ldarg\.0\n[^\n]*::startFrameIndex\n[^\n]*sub\n[^\n]*::set_TotalFrameCount", "Replay can catch up from the exact turn start after a delayed first observation");
+        ExactMethod(native, "MonsterAttributeConfigureItem", "get_PveActiveSkillExtra", "Google.Protobuf.Collections.RepeatedField`1<System.Int32>");
+        foreach (var type in new[] { "party.model.Hero", "party.protocol.UseEffectCardS2C" })
+            ExactMethod(native, type, "get_SkillCds", "Google.Protobuf.Collections.MapField`2<System.Int32,System.Int32>");
+        var queue = native.MainModule.GetType("Core.Net.RPCMsgManager").NestedTypes.Single(t => t.Name.StartsWith("<ProcessNextPushRPCMsg>", StringComparison.Ordinal));
+        Pattern(Body(queue.Methods.Single(m => m.Name == "MoveNext")), @"get_Item[\s\S]*DealServerCallback[\s\S]*GetResult[\s\S]*RemoveAt", "Presented action stays at the head until the callback completes");
+        Pattern(Body(NativeMethod(native, "Core.Net.ByteBuf", "ReadObject", 0)), @"::byteLen[\s\S]*set_readerIndex[\s\S]*ParseFrom", "Client advances its own reader before presentation");
+        var skills = ReadSource(context, "src/FieldMonsterSkills.cs");
+        ExactMethod(native, "MonsterInfoConfigure", "get_CharacterMap", "System.String");
+        ExactMethod(native, "BuffInfoConfigure", "get_Icon", "System.String");
+        ExactMethod(native, "CardInfoConfigure", "get_Image", "System.String");
+        foreach (var match in new[] { "MatchBuff", "MatchCard" })
+            Check(Body(native.MainModule.GetType("UI.CommonUIManager").Methods.Single(m => m.Name == match))
+                .Contains("[url=" + match[5..] + ":{0}][color=#FFB425]{1}[/color][/url]", StringComparison.Ordinal), "Skill reference markup: " + match);
+        NoPattern(skills, @"ReadObject""|GetContent""|SetField|\.Set\(|RemoveAt|\.Call\(""Request|Subscribe|AddListener", "Passive skill observation never advances the queue or calls a handler");
         ExactMethod(native, "Tools.ReadOnlyReactiveProperty`1", "get_Value", "T"); ExactMethod(native, "GameLogic.BattlePlayerData", "get_Property", "Core.Unit.BattleProperty");
         foreach (var type in new[] { "UI.UICom_AttrInfo", "UI.UICom_PlayerAttrInfo" }) {
             var calls = Calls(ExactMethod(native, type, "get_PlayerData", "GameLogic.BattlePlayerData")); Check(calls.Contains("GameLogic.BattlePlayerData GameLogic.BattleLogic::GetPlayerDataById(System.Int64)", StringComparer.Ordinal) && !calls.Any(call => Regex.IsMatch(call, "Request|Send|RPC|TryShow")), "Counter owner reads only local cache: " + type);
@@ -91,10 +111,14 @@ internal static partial class TestCommands
         var source = ReadSource(context, "src/PlayerIndicatorUi.cs"); var start = source.IndexOf("private static void RefreshCounters", StringComparison.Ordinal); var end = source.IndexOf("internal static void Clear", StringComparison.Ordinal); Check(start >= 0 && end > start, "Exact counter renderer fragment");
         var fragment = source[start..end]; Contains(fragment, new[] { "Field(\"Counter\")?.Get<bool>(\"Value\")", "NativeUi.Icon(ui, \"Com_Icon_Counter\"" }, "Static private counter art and synced getter");
         NoPattern(fragment, "CounterIndicator|Play\\(|RefreshBuff|SetField|OnCanCounterChanged|Request|Subscribe|AddListener|ShowAttrInfo|GetPlayerDataById\"", "Counter has no animation/callback/RPC/buff-ID guess");
-        Contains(source, new[] { "RefreshCounters(battleUi!);", "foreach (var badge in Counters.Values) GameUi.Dispose(badge.Icon);" }, "Counter scan/cleanup lifecycle");
+        Contains(source, new[] { "RefreshCounters(battleUi!, showPlayers, showSkills);", "foreach (var badge in Counters.Values) GameUi.Dispose(badge.Icon);" }, "Counter scan/cleanup lifecycle");
         var production = WithoutNamespace(source).Replace("using UnityEngine;", "", StringComparison.Ordinal)
             + WithoutNamespace(ReadSource(context, "src/LevelMovePlan.cs")).Replace("using System.Text.RegularExpressions;", "", StringComparison.Ordinal) + WithoutNamespace(ReadSource(context, "src/LevelMove.cs"))
-            + WithoutNamespace(ReadSource(context, "src/MoveRestore.cs")).Replace("using UnityEngine;", "", StringComparison.Ordinal);
+            + WithoutNamespace(ReadSource(context, "src/MoveRestore.cs")).Replace("using UnityEngine;", "", StringComparison.Ordinal)
+            + WithoutNamespace(ReadSource(context, "src/FieldMonsterSkills.cs")).Replace("using UnityEngine;", "", StringComparison.Ordinal)
+            + WithoutNamespace(ReadSource(context, "src/FieldMonsterSkillsUi.cs")).Replace("using UnityEngine;", "", StringComparison.Ordinal).Replace("using System.Text.RegularExpressions;", "", StringComparison.Ordinal)
+            + WithoutNamespace(ReadSource(context, "src/FieldMonsterStickers.cs")).Replace("using UnityEngine;", "", StringComparison.Ordinal).Replace("using System.Text.RegularExpressions;", "", StringComparison.Ordinal)
+            + Regex.Replace(WithoutNamespace(ReadSource(context, "src/FieldMonsterTint.cs")), @"(?m)^using [\w.]+;", "");
         RunEmbedded(context, stage, "field-counter", Template(context, "focus-tests/field-indicator/CounterFixture.cs", pin).Replace("__PRODUCTION__", production, StringComparison.Ordinal), "FieldCounterTest.Check.Run()", pin, true);
     }
 }

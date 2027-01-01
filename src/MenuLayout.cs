@@ -36,11 +36,11 @@ internal static class MenuLayout
         ("전투 추천", false, new[] { "ActionAdvice", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "CardAdviceAttack", "CardAdviceDefend", "ShootingStarShow", "KoDiceTarget", "KoCardHover", "KoSpectator", "KoShownTarget", "FinalDamage" }),
         ("전투 표시", false, new[] { "BattleStatus", "StatusHand", "StatusEffects", "CounterIcons", "CounterAnimation", "CounterSound", "ShushuMaster", "ShushuShield", "ShushuDefendLock", "AirbagStand", "AirbagShow", "FightPip", "FightPipStart", "FightPipOwnStart", "FightPipOpacity" }),
         // 필드·카메라 split in two (user-decided 2026-11-20, plan 나): what the field draws, and the camera.
-        ("필드 표시", false, new[] { "PlayerIndicators", "IndicatorHeight", "IndicatorDisplay", "IndicatorHideDistance", "IndicatorFade", "IndicatorFadeStrength", "IndicatorFadeDistance", "IndicatorDetails", "WalkDirection", "MiniSlimeOpacity" }),
+        ("필드 표시", false, new[] { "PlayerIndicators", "IndicatorHeight", "IndicatorDisplay", "IndicatorHideDistance", "IndicatorFade", "IndicatorFadeStrength", "IndicatorFadeDistance", "IndicatorDetails", "MonsterSkills", "WalkDirection", "MiniSlimeOpacity" }),
         ("카메라", false, new[] { "FieldZoom", "ZoomSensitivity", "ZoomOutLimit", "FreeCameraSpeed", "DicePin" }),
         ("손패·카드", false, new[] { "GroupHand", "FoldedHandOpacity", "PingDetails" }),
         ("캐릭터", false, new[] { "NameStyle", "CharacterRoles", "PrepSkillInfo", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "BotMarker" }),
-        ("편의 기능", false, new[] { "AutoThanks", "AutoThanksDelay", "AutoThanksRange", "SkillCheck", "SendAllLikes", "ReceivedLikes", "PickBuyAll", "RoomCopy", "RememberRoom", "ReplaySaveLimit", "BlacklistLimit", "PingFocus" }),
+        ("편의 기능", false, new[] { "AutoThanks", "AutoThanksDelay", "AutoThanksRange", "SkillCheck", "SendAllLikes", "ReceivedLikes", "PickBuyAll", "RoomCopy", "RememberRoom", "InviteGuard", "ReplaySaveLimit", "ReplayRestore", "BlacklistLimit", "PingFocus" }),
         ("실험 기능", false, new[] { "OldReplays", "FreeCameraRotation" }),
         ("언어", true, new[] { "Language" }),
         ("화면", true, new[] { "Scale", "Opacity", "WindowRatio", "WindowSize" }),
@@ -229,7 +229,30 @@ internal static class MenuLayout
     internal static int TextSize(string action) => Parent(action) == null ? 21 : SubParent(action) != null ? 16 : 18;
     internal static (float Width, float Height) TrackSize(string action) => Parent(action) == null ? (64, 32) : Chip(action) ? (42, 21) : (54, 27);
     internal static float TrackInset(string action) => Chip(action) ? 6 : 14;
-    internal static float RowRadius(string action) => Chip(action) ? ChipHeight / 2 : 13;
+    internal static float RowRadius(string action) => Chip(action) ? ChipHeight / 2 : Parent(action) == null ? 13 : 12;
+
+    // Retarget from the displayed value, including a reversal between two paint frames.
+    internal struct Motion
+    {
+        private float _from, _to, _start, _duration;
+        internal float At(float now, bool on, float enter, float leave, bool snap = false, bool linear = false)
+        {
+            var target = on ? 1f : 0f;
+            var t = _duration <= 0 ? 1f : Math.Clamp((now - _start) / _duration, 0f, 1f);
+            var value = t >= 1 ? _to : _from + (_to - _from) * (linear ? t : Ease(t));
+            if (snap) { _duration = 0; return _to = target; }
+            if (target != _to) (_from, _to, _start, _duration) = (value, target, now, on ? enter : leave);
+            return value;
+        }
+    }
+
+    internal static float Ease(float t) => 1 - (1 - t) * (1 - t) * (1 - t);
+    internal static float HelpAlpha(float elapsed, bool rapid) => rapid ? 1 : 0.8f + 0.2f * Ease(Math.Clamp(elapsed / 0.14f, 0, 1));
+    internal static float ClickRing(float elapsed) => elapsed is <= 0 or >= 0.24f ? 0 : 0.75f * MathF.Pow(Math.Max(0, MathF.Sin(MathF.PI * (elapsed / 0.24f))), 0.65f);
+    internal static float ValueWidth(float available, float name, float value) =>
+        (value + 2) * Math.Min(1, available / (name + value + 4));
+    // FairyGUI preserves fractional origins even when the glyph advances are whole pixels.
+    internal static float TextLeft(float centre, float width) => MathF.Round(centre - width / 2);
     // Pitch from a row's slot to the next one. A top row with options leaves the tray's padding under it; the last row
     // of a tray adds the padding and the gap. A head leaves its divider gap; each of its lines is one LineHeight, a chip
     // in column 0 shares its line with a following column-1 chip, and the last line adds the row's bottom padding.
@@ -303,6 +326,7 @@ internal static class MenuLayout
         "CounterAnimation" => "인카운트·전투 반격 아이콘",
         "CounterSound" => "인카운트·전투 반격 아이콘",
         "PlayerIndicators" => "필드 캐릭터 위",
+        "MonsterSkills" => "몬스터 이름 옆",
         "IndicatorHeight" => "필드 캐릭터 위",
         "WalkDirection" => "필드 캐릭터 발밑",
         "FieldZoom" => "필드",
@@ -322,8 +346,9 @@ internal static class MenuLayout
         "PickBuyAll" => "스타 코인 상점",
         "RoomCopy" => "방 대기 화면",
         "RememberRoom" => "방 생성 화면",
+        "InviteGuard" => "방·매칭 대기 화면",
         "PingFocus" => "핑 선택 모드",
-        "OldReplays" or "ReplaySaveLimit" or "ReplayCopiesFolder" => "전적 리플레이",
+        "OldReplays" or "ReplaySaveLimit" or "ReplayCopiesFolder" or "ReplayRestore" => "전적 리플레이",
         "BlacklistLimit" or "BlacklistFolder" => "친구 화면 차단 목록",
         "FightPip" or "FightPipOpacity" or "AirbagStand" or "AirbagShow" => "전투 화면",
         "FightPipStart" => "관전 전투",
@@ -352,7 +377,17 @@ internal static class MenuLayout
     // 128 in) and the value right-aligned 18 inside the row; bar and label are centred on the row.
     internal static float SliderCenterY(string action) => ToggleHeightFor(action) / 2;
     internal static float SliderOffsetY(string action) => SliderCenterY(action) - 8;
-    internal static float SliderLabelOffsetY(string action) => SliderCenterY(action) - 17.5f;
+    internal static (float X, float Y, float Width, float Height) SliderArea(string action)
+    {
+        var (x, width) = RowBox(action);
+        var y = SettingY(action);
+        if (SubParent(action) is not { } head) return (x, y, width, ToggleHeightFor(action));
+        // Share the full interior below the divider without overlapping the adjacent slider.
+        var (actions, i) = Locate(action);
+        var top = i > 0 && actions[i - 1] == head ? LinesTop : 0;
+        var bottom = i + 1 < actions.Length && SubParent(actions[i + 1]) == head ? 0 : LinesBottom;
+        return (ChildX, y - top, ChildWidth, top + LineHeight + bottom);
+    }
     internal static float SliderLabelX(string action) => RowBox(action).X + TextX(action);
     // The name's box; a long name widens it and shortens the bar instead of shrinking the text (2026-11-18: "미니 슬라임
     // 불투명도" shrank to about 12 px in the 98-wide box).
@@ -482,6 +517,7 @@ internal static class MenuLayout
         "PickBuyAll" when !enabled => "버튼을 보여주지 않습니다.",
         "RoomCopy" when !enabled => "버튼을 보여주지 않습니다.",
         "RememberRoom" when !enabled => "게임을 켤 때마다\n게임 기본값으로 시작합니다.",
+        "InviteGuard" when !enabled => "초대를 보낸 직후에도\n시작 버튼을 누를 수 있습니다.",
         "CharacterRoles" when !enabled => "역할을 보여주지 않습니다.",
         "PrepSkillInfo" when !enabled => "설명을 보여주지 않습니다.",
         "PlayerTab" when !enabled => "탭을 보여주지 않습니다.",
@@ -530,7 +566,8 @@ internal static class MenuLayout
         "KoDiceTarget" when !enabled => "주사위 조건을 보여주지 않습니다.",
         "PingDetails" when !enabled => "클릭해도 열지 않습니다.",
         "BattleStatus" when !enabled => "추가 정보를 보여주지 않습니다.",
-        "PlayerIndicators" when !enabled => "인디케이터를 보여주지 않습니다.",
+        "PlayerIndicators" when !enabled => "플레이어 인디케이터를 보여주지 않습니다.",
+        "MonsterSkills" when !enabled => "몬스터 스킬 쿨타임을 보여주지 않습니다.",
         "FieldZoom" when !enabled => "휠 줌과 자유 시점을 쓰지 않습니다.",
         "MatchFocus" when !enabled => "창을 가져오지 않습니다.",
         "Diagnostics" when !enabled => "기록하지 않습니다.",
@@ -564,6 +601,7 @@ internal static class MenuLayout
         "PickBuyAll" => ("골라서 일괄 구매", "상점 오른쪽 아래 골라서 구매 버튼으로 고른\n상품을 한 번에 사고, 무료 일괄 수령으로 무료 상품을 받습니다."),
         "RoomCopy" => ("방 ID·비밀번호 복사", "방 ID와 비밀번호 옆 복사 버튼을 누르면\n그 값을 복사합니다."),
         "RememberRoom" => ("방 설정 기억", "방을 만들 때 고른 비밀번호, 맵, 생각 시간,\n난이도, 방 태그를 다음 실행 때 채웁니다."),
+        "InviteGuard" => ("초대 후 시작 버튼 잠금", "초대를 보내고 창이 닫힐 때\n마우스가 시작 버튼 위에 있으면\n최대 3초간 클릭을 막습니다.\n마우스를 버튼 밖으로 옮기면\n잠금이 바로 풀립니다."),
         "CharacterRoles" => ("역할 표시", "게임 내부 분류로\n캐릭터 역할을 보여줍니다."),
         "PlayerTab" => ("플레이어 목록 탭", "필드 플레이어 목록 바 아래에\n손패 장수·역할·스킬 쿨타임을 보여줍니다."),
         "PlayerTabHand" => ("손패 장수", "플레이어마다 공개 손패 장수를\n보여줍니다."),
@@ -586,7 +624,8 @@ internal static class MenuLayout
         "FightPipOwnStart" => ("내 전투 시작 화면", "경기를 시작할 때 내가 공격하거나\n방어하는 전투를 보여줄 화면입니다.\n경기 중 Esc나 클릭으로 바꾸면\n그 경기 동안 이어집니다."),
         "FightPipOpacity" => ("PIP 불투명도", "작은 창 안 전투 장면의 불투명도입니다.\n100%는 원래대로 보입니다."),
         "MiniSlimeOpacity" => ("미니 슬라임 불투명도", "루루의 잠재 능력으로 칸 위에 생기는\n미니 슬라임의 불투명도입니다.\n100%는 원래대로 보입니다."),
-        "ReplaySaveLimit" => ("리플레이 저장 한도 해제", "리플레이를 개수 제한 없이 저장하고\n사본을 따로 보관합니다.\n캐시 정리로 지워진 리플레이는\n다음 실행 때 되살립니다.\n사본 위치:\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"),
+        "ReplaySaveLimit" => ("리플레이 저장 한도 해제", "리플레이를 개수 제한 없이 저장하고\n사본을 따로 보관합니다.\n게임에서 리플레이를 지워도\n사본은 남습니다.\n사본 위치:\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"),
+        "ReplayRestore" => ("리플레이 복원", "게임에 없는 리플레이를\n사본에서 모두 복원합니다."),
         "BlacklistLimit" => ("차단 목록 한도 해제", "30명을 넘어도 차단할 수 있습니다.\n추가로 차단한 사람도 채팅이 꺼지고\n방 목록에 차단 표시가 나옵니다."),
         "SkillCheck" => ("이동 전 스킬 확인", "스킬을 쓸 수 있는데 이동을 누르면\n이동하지 않고 스킬 버튼을 강조합니다.\n한 번 더 누르면 이동합니다.\n한 턴에 한 번만 알려줍니다."),
         "ReplayCopiesFolder" => ("사본 폴더 열기", "리플레이 사본이 있는 폴더를\n파일 탐색기로 엽니다.\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"),
@@ -597,7 +636,8 @@ internal static class MenuLayout
         "FinalDamage" => ("최종 피해", "양쪽 선택이 끝나면\n서버가 정한 피해를 보여줍니다."),
         "SuppressNotices" => ("시작 공지 끄기", "공지가 자동으로 열리지 않습니다."),
         "UpdateNotifications" => ("업데이트 알림 팝업", "새 버전이 나오면 홈 화면 위쪽에\n잠깐 알림을 띄웁니다.\n누르면 변경 내역이 열립니다."),
-        "PlayerIndicators" => ("플레이어 인디케이터", "플레이어 이름·HP와 공개 효과를 보여줍니다.\n효과 아이콘을 클릭하면 설명이 열립니다."),
+        "PlayerIndicators" => ("플레이어 인디케이터", "플레이어 이름·HP·공개 효과와\n반격 아이콘을 보여줍니다.\n효과 아이콘을 클릭하면\n설명이 열립니다."),
+        "MonsterSkills" => ("몬스터 스킬 쿨타임", "몬스터 이름 옆 시계에\n스킬별 쿨타임을 표시합니다.\n마우스를 올리면\n해당 스킬의 설명이 나옵니다."),
         "IndicatorHeight" => ("인디케이터 높이", "점을 캐릭터 발밑(0%)부터\n원래 위치(100%) 사이로 옮깁니다."),
         "WalkDirection" => ("이동 방향 강조", "플레이어·몬스터 발밑의 이동 방향을\n가려지지 않게 그립니다."),
         "FieldZoom" => ("휠 줌·자유 시점", "휠로 확대·축소하고 드래그로 시점을 옮깁니다.\n턴 바의 '자유 시점 카메라 종료'로\n기본 시점에 돌아갑니다."),

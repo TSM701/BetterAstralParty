@@ -118,7 +118,9 @@ internal static partial class ModUi
         {
             _words[group].Set("text", words); _figures[group].Set("text", figure);
             Plain(_figures[group], color);
-            float first = words.Length == 0 ? 0 : _words[group].Get<float>("textWidth"), second = figure.Length == 0 ? 0 : _figures[group].Get<float>("textWidth") + 3, left = centre - (first + second) / 2;
+            var first = words.Length == 0 ? 0 : MathF.Round(_words[group].Get<float>("textWidth"));
+            var second = figure.Length == 0 ? 0 : _figures[group].Get<float>("textWidth") + 3;
+            var left = MenuLayout.TextLeft(centre, first + second);
             _words[group].Set("x", left); _figures[group].Set("x", left + first + 3);
         }
     }

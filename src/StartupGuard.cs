@@ -31,6 +31,19 @@ internal static class StartupGuard
     // route. Each request is deleted on every load and honoured only while fresh.
     internal const string LaunchRequestName = "mod-launch.request", VanillaRequestName = "vanilla-launch.request";
     internal static readonly TimeSpan LaunchRequestLifetime = TimeSpan.FromMinutes(3);
+
+    // Rescue and normal load may race in separate assembly contexts. Only the winner consumes requests or starts this run.
+    internal static bool TryClaimLaunch()
+    {
+        const string key = "BetterAstralParty.LaunchClaimed";
+        var domain = AppDomain.CurrentDomain;
+        lock (domain)
+        {
+            if (domain.GetData(key) != null) return false;
+            domain.SetData(key, true);
+            return true;
+        }
+    }
     // Returns request-fresh, -absent, -stale, -future or -unreadable; directory replaces the per-user folder in tests.
     internal static string ConsumeLaunchRequest(string name, string? directory = null)
     {

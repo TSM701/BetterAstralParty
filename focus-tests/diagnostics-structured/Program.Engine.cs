@@ -28,6 +28,8 @@ internal static partial class Program
             "[Error  :  OtherMod] Player 76561198000000001 FAKE_SUFFIX failed",
             "[Error  :  OtherMod] card=FAKE_CARD_PAYLOAD rejected",
             "[Warning:BetterAstralParty] [설정] 저장 실패, 저장될 때까지 다시 시도함 / Settings not saved, trying again: IOException",
+            "[Warning:BetterAstralParty] [설정 보관] 복원 후 정리 실패: IOException 0x80070005",
+            "[Warning:BetterAstralParty] [설정 보관] 복원 실패: IOException 0x80070020 rollback=0x80070050 cleanup=0x80070005",
         }) + "\n");
         Put(Path.Combine(r.Unity, "Player.log"), string.Join("\n", new[] {
             "Initialize engine version: 2022.3.0f1",
@@ -72,6 +74,8 @@ internal static partial class Program
         var loader = i.Entries["logs/loader-log-output.log"];
         Check(loader.Contains("BepInEx 6.0.0-be.788") && loader.Contains("Loading [Better Astral Party 1.4.0]") && loader.Contains("System.NullReferenceException") && loader.Contains("at OtherMod.Patch.Postfix"), "loader start, error and stack lines kept");
         Check(loader.Contains("Settings not saved, trying again: IOException"), "a failed settings write reaches the ZIP with its cause");
+        Check(loader.Contains("복원 후 정리 실패: IOException 0x80070005"), "post-restore cleanup warning reaches the ZIP with its code");
+        Check(loader.Contains("복원 실패: IOException 0x80070020 rollback=0x80070050 cleanup=0x80070005"), "all recovery failure codes reach the ZIP");
         Check(loader.Contains("[path]/Other.dll") && !loader.Contains("FAKE_PERSON"), "engine paths reduced to code file names");
         Check(loader.Contains("FAKE_PLAIN_INFO") && loader.Contains("FAKE_ORPHAN_FRAME") && !loader.Contains("FAKE_CHAT_LINE"), "full engine text kept except chat/card payload lines");
         Check(!loader.Contains("FAKE_TOKEN_VALUE") && !loader.Contains("76561198000000001") && !loader.Contains("FAKE_CARD_PAYLOAD") && loader.Contains("[redacted]"), "secrets, Steam IDs and game payload redacted");

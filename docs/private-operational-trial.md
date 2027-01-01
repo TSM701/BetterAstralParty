@@ -15,7 +15,7 @@
 
 ## Publisher 저장 위치와 보호 범위
 
-논리 경로는 `%LOCALAPPDATA%\BetterAstralParty-Publisher`다. 이번 프로세스의 brokered 파일 시스템은 이를 `C:\Users\mincom\AppData\Local\Packages\OpenAI.Codex_2p2nqsd0c76g0\LocalCache\Local\BetterAstralParty-Publisher`에 매핑했다. 엄격한 기존 fence는 논리 alias를 거부했다. OS가 새로 만든 실제 폴더의 receipt 해시·NTFS 식별자·소유 SID를 고정하고 실제 경로의 fence와 private ACL을 검증한 뒤에만 키 생성을 재개했다. 게임 updater의 경로 방어는 완화하지 않았다. 폴더 식별자 `FC36ADBE:00360000000A344C`; 새 `tool-v1`은 검증된 독립 도구 네 파일만 포함한다. 새 폴더들의 상속 없는 ACL은 현재 사용자와 SYSTEM만 허용한다.
+논리 경로는 `%LOCALAPPDATA%\BetterAstralParty-Publisher`다. 이번 프로세스의 brokered 파일 시스템은 이를 `%LOCALAPPDATA%\Packages\OpenAI.Codex_2p2nqsd0c76g0\LocalCache\Local\BetterAstralParty-Publisher`에 매핑했다. 엄격한 기존 fence는 논리 alias를 거부했다. OS가 새로 만든 실제 폴더의 receipt 해시·NTFS 식별자·소유 SID를 고정하고 실제 경로의 fence와 private ACL을 검증한 뒤에만 키 생성을 재개했다. 게임 updater의 경로 방어는 완화하지 않았다. 폴더 식별자 `FC36ADBE:00360000000A344C`; 새 `tool-v1`은 검증된 독립 도구 네 파일만 포함한다. 새 폴더들의 상속 없는 ACL은 현재 사용자와 SYSTEM만 허용한다.
 
 키 저장 디렉터리는 KSP의 논리 기본 `%APPDATA%\Microsoft\Crypto\Keys`이며 실제 개인 파일의 물리 위치를 조사하지 않았다. 같은 사용자 프로세스 사이의 완전한 격리는 제공하지 않는다. 키를 잃으면 수동 재부트스트랩이 필요하다. 폴더 ACL이 같은 사용자 악성 프로세스를 막는다고 주장하지 않는다.
 

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace BetterAstralParty;
 
 // 자유 시점 회전 / Free Camera Rotation (Experimental, default OFF; user-chosen 2026-12-15, design and drafts in
-// .claude/records/design-history.md, Field rotation): a wheel-button drag that starts where the wheel would zoom the field turns
+// .agents/skills/bap-guide/references/records/design-history.md, Field rotation): a wheel-button drag that starts where the wheel would zoom the field turns
 // the owned free view (FieldFreeCamera) about its anchor, left and right without limit (yaw about the world's up) and up and down (pitch about the
 // game's view's right axis) from 10 degrees above the horizon to straight down, never lower than the land tiles allow, and the
 // angle stays after release. Dragging right carries the board's near side right, dragging down looks further down. The

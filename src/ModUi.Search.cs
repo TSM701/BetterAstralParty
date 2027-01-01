@@ -27,6 +27,7 @@ internal static partial class ModUi
     private static readonly List<RuntimeObject> Marks = new();
     private static int _marksUsed;
     private static readonly Dictionary<string, MatchBox> Boxes = new();
+    private static readonly Dictionary<IntPtr, string> MatchHelp = new();
     private static readonly HashSet<IntPtr> CharPositions = new();
 
     private static bool Searching => _words.Length > 0;
@@ -45,7 +46,7 @@ internal static partial class ModUi
     {
         _searchInput = _searchCount = _searchClear = _searchEmpty = _searchHint = null;
         _query = ""; _words = Array.Empty<string>(); _arrangement = MenuLayout.Default; _searchRevision++;
-        Hits.Clear(); RowButtons.Clear(); Placed.Clear(); SectionTabs.Clear(); Marks.Clear(); Boxes.Clear(); CharPositions.Clear();
+        Hits.Clear(); RowButtons.Clear(); Placed.Clear(); SectionTabs.Clear(); Marks.Clear(); Boxes.Clear(); MatchHelp.Clear(); CharPositions.Clear();
         _marksUsed = 0;
     }
 
@@ -114,7 +115,6 @@ internal static partial class ModUi
             if (row.Divider != null) Place(row.Divider, action, belowBox: true);
         }
         foreach (var action in MenuLayout.Sliders) { Place(Labels[action], action); Place(Labels[action + "Value"], action); }
-        foreach (var (parts, action) in SliderBacks) foreach (var part in parts) Place(part, action);
         for (var i = 0; i < SectionHeaders.Count; i++)
         {
             // A General-tab band names its tab while a search mixes both tabs in one list.
@@ -236,13 +236,10 @@ internal static partial class ModUi
         foreach (var row in SettingRows.Values)
         {
             var action = Controls[row.Button.Pointer].Action;
-            if (row.Fill == null || MenuLayout.IsSlider(action) || !arrangement.Rows.ContainsKey(action)) continue;
+            if (row.Fill == null || !arrangement.Rows.ContainsKey(action)) continue;
             var height = MenuLayout.Head(action) ? MenuLayout.HeadHeight(arrangement, action) : MenuLayout.ToggleHeightFor(action) + arrangement.Extra(action);
             row.Fill.Call("SetSize", row.Fill.Get<float>("width"), height);
         }
-        foreach (var (parts, action) in SliderBacks)
-            foreach (var part in parts)
-                if (arrangement.Rows.ContainsKey(action)) part.Call("SetSize", part.Get<float>("width"), MenuLayout.ToggleHeightFor(action) + arrangement.Extra(action));
         foreach (var (parts, parent) in Trays)
         {
             var last = MenuLayout.Sections.SelectMany(section => section.Actions).LastOrDefault(action => MenuLayout.Parent(action) == parent && arrangement.Rows.ContainsKey(action));
@@ -280,7 +277,7 @@ internal static partial class ModUi
                     var name = label.Get("text")?.String() ?? "";
                     MarkWords(owner, label, name, MarkFill);
                     if (!hit.Boxed) continue;
-                    if (!Boxes.TryGetValue(action, out var box)) Boxes[action] = box = new MatchBox(_settingsContent!);
+                    if (!Boxes.TryGetValue(action, out var box)) Boxes[action] = box = new MatchBox(_settingsContent!, action);
                     var tag = MenuLayout.Subtitle(action) is { } subtitle && hit.Tag ? ModText.Text(subtitle) : null;
                     if (MenuLayout.SubParent(action) is { } head)
                     {
@@ -352,10 +349,11 @@ internal static partial class ModUi
     {
         private readonly RuntimeObject _root, _lead, _chevron, _fill, _tag, _tagFill, _tagText, _sentence;
 
-        internal MatchBox(RuntimeObject parent)
+        internal MatchBox(RuntimeObject parent, string action)
         {
             _root = NativeUi.Component(parent, 400, BoxHeight);
-            _root.Set("touchable", false);
+            _root.Set("opaque", true);
+            MatchHelp[_root.Pointer] = action; // Hover only. Never put a search excerpt in Controls.
             _lead = Text(_root, 15, LineText);
             _chevron = NativeUi.Component(_root, 8, 10);
             foreach (var angle in new[] { 40f, -40f })
@@ -389,6 +387,8 @@ internal static partial class ModUi
 
         internal void Hide() => _root.Set("visible", false);
 
+        private static float TextY(RuntimeObject label) => MathF.Round((BoxHeight - label.Get<float>("height")) / 2);
+
         internal void Show(float x, float y, float width, string? lead, string? tag, string? sentence)
         {
             var at = 0f;
@@ -397,7 +397,7 @@ internal static partial class ModUi
             {
                 _lead.Set("text", lead);
                 ModFont.Track(_lead);
-                _lead.Call("SetXY", 0f, (BoxHeight - _lead.Get<float>("height")) / 2);
+                _lead.Call("SetXY", 0f, TextY(_lead));
                 at = _lead.Get<float>("textWidth") + 6;
                 _chevron.Call("SetXY", at, (BoxHeight - 10) / 2);
                 at += 14;
@@ -409,9 +409,10 @@ internal static partial class ModUi
                 _tagText.Set("text", tag);
                 ModFont.Track(_tagText);
                 var tagWidth = 19 + _tagText.Get<float>("textWidth") + 8;
-                _tagText.Call("SetXY", 19f, (17 - _tagText.Get<float>("height")) / 2);
+                var tagY = (BoxHeight - 17) / 2;
+                _tagText.Call("SetXY", 19f, TextY(_tagText) - tagY);
                 _tagFill.Call("SetSize", tagWidth, 17f);
-                _tag.Call("SetXY", at + inner, (BoxHeight - 17) / 2);
+                _tag.Call("SetXY", at + inner, tagY);
                 MarkWords(_tag, _tagText, tag, TagMark);
                 inner += tagWidth + (sentence != null ? 6 : 0);
             }
@@ -423,12 +424,13 @@ internal static partial class ModUi
                 var room = width - at - inner - 8;
                 var shown = SettingsSearch.Fit(sentence, _words, room, text => { _sentence.Set("text", text); return _sentence.Get<float>("textWidth"); });
                 _sentence.Set("text", shown);
-                _sentence.Call("SetXY", at + inner, (BoxHeight - _sentence.Get<float>("height")) / 2);
+                _sentence.Call("SetXY", at + inner, TextY(_sentence));
                 MarkWords(_root, _sentence, shown, MarkFill);
                 inner += Math.Min(room, _sentence.Get<float>("textWidth"));
             }
             _fill.Call("SetXY", at, 0f);
             _fill.Call("SetSize", inner + 8, BoxHeight);
+            _root.Call("SetSize", width, BoxHeight);
             _root.Call("SetXY", x, y);
             _root.Set("visible", true);
         }

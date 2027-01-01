@@ -153,7 +153,7 @@ internal static class LanguageCheck
         ModText.Select("한국어"); // Existing calculation/presentation regression tests retain their baseline.
         var booleanActions = new[] { "ActionAdvice", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "ShushuDefendLock",
             "PlayerIndicators", "FieldZoom", "MatchFocus", "Diagnostics", "MuteUnfocused", "AutoThanks", "AutoThanksDelay", "SendAllLikes", "ReceivedLikes", "PickBuyAll", "CharacterRoles", "PrepSkillInfo",
-            "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagStand", "AirbagShow", "SuppressNotices", "UpdateNotifications", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "FreeCameraRotation", "FightPip", "ReplaySaveLimit", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BackgroundFrameLimit", "BotMarker", "RoomCopy", "RememberRoom", "BlacklistLimit", "SkillCheck" };
+            "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagStand", "AirbagShow", "SuppressNotices", "UpdateNotifications", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "FreeCameraRotation", "FightPip", "ReplaySaveLimit", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BackgroundFrameLimit", "BotMarker", "RoomCopy", "RememberRoom", "BlacklistLimit", "SkillCheck", "InviteGuard" };
         var padding = new[] { "이 기능을 끕니다", "다른 설정", "별도", "independent", "other settings" };
         foreach (var action in booleanActions)
         {
@@ -345,24 +345,8 @@ internal static class LanguageCheck
         try
         {
             var folder = Path.Combine(backupRoot, "keep"); var config = Path.Combine(backupRoot, "game", "mod.cfg");
-            Check(!SettingsBackup.RestoreIfMissing(config, folder) && !File.Exists(config), "Nothing to restore leaves the game folder untouched");
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, SettingsBackup.SavedName), "saved");
-            Check(SettingsBackup.RestoreIfMissing(config, folder) && File.ReadAllText(config) == "saved", "Saved copy restores a missing settings file");
-            File.WriteAllText(Path.Combine(folder, SettingsBackup.AutoName), "auto");
-            File.WriteAllText(config, "current");
-            Check(!SettingsBackup.RestoreIfMissing(config, folder) && File.ReadAllText(config) == "current", "An existing settings file is never overwritten");
-            File.Delete(config);
-            Check(SettingsBackup.RestoreIfMissing(config, folder) && File.ReadAllText(config) == "auto", "The newest automatic copy wins over the saved one");
-            File.Delete(config); File.SetLastWriteTimeUtc(Path.Combine(folder, SettingsBackup.SavedName), DateTime.UtcNow.AddMinutes(5));
-            Check(SettingsBackup.RestoreIfMissing(config, folder) && File.ReadAllText(config) == "saved", "A newer manual copy wins over an older automatic one");
-            foreach (var blank in new[] { "", "    " })
-            {
-                File.WriteAllText(config, blank);
-                Check(SettingsBackup.RestoreIfMissing(config, folder) && File.ReadAllText(config) == "saved", "A settings file emptied by a power cut is restored");
-            }
-            File.WriteAllText(Path.Combine(folder, SettingsBackup.SavedName), "  "); File.SetLastWriteTimeUtc(Path.Combine(folder, SettingsBackup.SavedName), DateTime.UtcNow.AddMinutes(5)); File.Delete(config);
-            Check(SettingsBackup.RestoreIfMissing(config, folder) && File.ReadAllText(config) == "auto", "An emptied copy is not restored over a good one");
+            // Startup selection now runs with the shipped BepInEx types in settings-file.
+            Directory.CreateDirectory(Path.GetDirectoryName(config)!);
             File.WriteAllText(config, "auto");
             SettingsBackup.Copy(config, Path.Combine(folder, SettingsBackup.SavedName));
             Check(File.ReadAllText(Path.Combine(folder, SettingsBackup.SavedName)) == "auto" && !File.Exists(Path.Combine(folder, SettingsBackup.SavedName) + ".tmp"), "Manual save replaces the saved copy without leftovers");

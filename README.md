@@ -72,10 +72,10 @@ An all-in-one quality-of-life mod for Astral Party INT(Global) PvE
 | 상황 | 기능 |
 | --- | --- |
 | 전투 | 인카운트 추천, 방어·회피 추천, 카드 추천, KO 주사위 조건, 최종 피해, 전투 상태, 에어백 표시와 연출, 슈슈 쉴드 방어 잠금, 전투 PIP |
-| 필드 | 휠 줌·자유 시점, 자유 시점 회전, 플레이어 인디케이터, 이동 방향 강조, 이동 전 스킬 확인, 손패 묶기, 플레이어 목록 탭, BOT 표시 |
+| 필드 | 휠 줌·자유 시점, 자유 시점 회전, 플레이어 인디케이터, 몬스터 스킬 쿨타임, 이동 방향 강조, 이동 전 스킬 확인, 손패 묶기, 플레이어 목록 탭, BOT 표시 |
 | 캐릭터 | 본명·이명 선택, 역할 표시, 준비 화면 스킬 설명 |
 | 핑·채팅 | 핑 상세 보기, 감사합니다 자동 전송 |
-| 매칭·방 | 매칭 시 게임 창 띄우기, 방 ID·비밀번호 복사, 방 설정 기억, 차단 목록 한도 해제 |
+| 매칭·방 | 매칭 시 게임 창 띄우기, 방 ID·비밀번호 복사, 방 설정 기억, 초대 후 시작 버튼 잠금, 차단 목록 한도 해제 |
 | 경기 후·전적 | 좋아요 일괄 전송, 받은 좋아요 표시, 리플레이 저장 한도 해제, 구버전 리플레이 재생 |
 | 상점 | 무료 일괄 수령, 골라서 일괄 구매 |
 | 화면·소리 | 사용자 정의 프레임, 백그라운드 프레임 제한, 창 비율 16:9 고정, 창 크기 기억, 백그라운드 음소거, 입력 대기 알림 |
@@ -134,6 +134,7 @@ An all-in-one quality-of-life mod for Astral Party INT(Global) PvE
 | 설정 | 기본값 | 설명 |
 | --- | --- | --- |
 | 행동 추천 | ON | 공개 정보로 공격·놓아주기, 방어·회피, 카드 조합을 추천합니다. 각각 끌 수 있습니다. |
+| 방어·회피 추천 | ON | 직접 방어할 때는 추천하는 버튼을 강조합니다. 공격하거나 관전할 때는 하단 패널의 엄지 아이콘이 추천을, 띠가 방어자의 실제 선택을 나타냅니다. 선택이 공개된 뒤 최대 3초간 패널이 남습니다. |
 | 카드 추천 | 카드 아끼기 | 추천 방식을 공격할 때와 방어할 때 따로 고릅니다. 확률 우선은 KO 확률이 가장 유리한 조합을 추천합니다. 카드 아끼기는 확률이 15%p 넘게 나빠지지 않는 만큼 카드를 덜어 냅니다. 둘 다 표시는 두 조합을 함께 보여 줍니다. |
 | KO 주사위 조건 | ON | KO나 생존이 가능한지와 필요한 양쪽 주사위 눈을 보여 줍니다. 계산에 넣지 못한 효과가 있으면 물음표가 붙습니다. |
 | 최종 피해 | ON | 양쪽이 선택을 마치면 서버가 정한 피해량을 보여 줍니다. |
@@ -152,11 +153,12 @@ An all-in-one quality-of-life mod for Astral Party INT(Global) PvE
 
 | 설정 | 기본값 | 설명 |
 | --- | --- | --- |
-| 플레이어 인디케이터 | ON | 필드의 플레이어 옆에 이름, HP, 공개 효과, 반격 아이콘을 표시합니다. |
+| 플레이어 인디케이터 | ON | 플레이어 이름·HP·공개 효과와 반격 아이콘을 보여줍니다. 효과 아이콘을 클릭하면 설명이 열립니다. |
 | 인디케이터 높이 | 100% | 인디케이터의 점을 캐릭터 발밑(0%)과 원래 위치(100%) 사이에서 옮깁니다. |
 | 인디케이터 표시 방식 | 멀면 숨기기 | 숨김 거리(기본 30%)보다 멀리 줌 아웃하면 인디케이터를 숨깁니다. |
 | 줌 아웃 시 불투명도 | 30% | 줌 아웃할수록 게임 인디케이터의 불투명도를 이 값까지 낮춥니다. |
 | 인디케이터 상세 정보 항상 표시 | ON | 필드를 길게 눌러야 나오던 몬스터와 플레이어의 공격력·방어력·추가 이동 거리를 항상 표시합니다. |
+| 몬스터 스킬 쿨타임 | ON | 몬스터 이름 옆 시계에 스킬별 쿨타임을 표시합니다. 마우스를 올리면 해당 스킬의 설명이 나옵니다. |
 | 이동 방향 강조 | 화살표만 | 캐릭터나 나무에 가려지던 이동 방향을 맨 위에 다시 그립니다. |
 | 미니 슬라임 불투명도 | 100% | 루루의 잠재 능력으로 생기는 미니 슬라임에 적용합니다. |
 | 휠 줌·자유 시점 | ON | PvE 필드를 휠로 확대·축소하고 자유 시점으로 둘러봅니다. 플레이어 목록에서 얼굴을 누르면 그 플레이어로 시점이 옮겨집니다. |
@@ -195,7 +197,9 @@ An all-in-one quality-of-life mod for Astral Party INT(Global) PvE
 | 골라서 일괄 구매 | ON | 스타 코인 상점에 무료 일괄 수령과 골라서 구매 버튼을 추가합니다. |
 | 방 ID·비밀번호 복사 | ON | PvE 방 대기 화면에 복사 버튼을 추가합니다. |
 | 방 설정 기억 | ON | 방을 만들 때 고른 비밀번호, 맵, 난이도 등을 모드 설정 파일에 저장해 다음 실행에서도 채워 둡니다. |
-| 리플레이 저장 한도 해제 | ON | 리플레이를 개수 제한 없이 저장하고 사본을 `%LOCALAPPDATA%\BetterAstralParty\Replays`에 둡니다. 캐시 정리로 지워진 리플레이는 사본에서 되살리고, 게임에서 지우면 사본도 지웁니다. 끄거나 모드를 제거해도 저장한 리플레이는 남지만, 게임 기본 개수보다 적어질 때까지 새로 저장할 수 없습니다. |
+| 초대 후 시작 버튼 잠금 | ON | PvE에서 초대를 보내고 창이 닫힐 때 마우스가 ‘게임 시작’이나 ‘매칭 시작’ 버튼 위에 있으면 최대 3초간 클릭을 막습니다. 마우스를 버튼 밖으로 옮기면 바로 풀립니다. |
+| 리플레이 저장 한도 해제 | ON | 리플레이를 개수 제한 없이 저장하고 사본을 `%LOCALAPPDATA%\BetterAstralParty\Replays`에 둡니다. 게임에서 지워도 사본은 남습니다. 끄거나 모드를 제거해도 저장한 리플레이는 남지만, 게임 기본 개수보다 적어질 때까지 새로 저장할 수 없습니다. |
+| 리플레이 복원 | — | 사본 폴더에서 게임에 없는 리플레이를 모두 복원합니다. 숫자는 복원한 개수입니다. ‘일부 복원’이나 ‘복원 실패’에 마우스를 올리면 오류 코드가 표시됩니다. 모드 설정을 닫으면 복원 결과 표시가 사라집니다. 사본을 영구 삭제하려면 사본 폴더에서 직접 지우세요. |
 | 차단 목록 한도 해제 | ON | 차단 목록이 30명으로 가득 차도 계속 차단할 수 있습니다. 추가로 차단한 사람은 이 PC의 `%LOCALAPPDATA%\BetterAstralParty\Blacklist`에 저장합니다. 끄거나 모드를 제거한 동안에는 게임 서버에 저장된 30명만 차단됩니다. |
 | Alt+Tab 핑 모드 해제 | ON | Alt+Tab 뒤에 남아 있는 핑 선택 모드를 핑을 보내지 않고 해제합니다. |
 | 자유 시점 회전 (BETA) | OFF | 자유 시점에서 휠 버튼을 누른 채 끌면 시점을 돌리거나 기울입니다. |
@@ -220,7 +224,7 @@ An all-in-one quality-of-life mod for Astral Party INT(Global) PvE
 | 시작 공지 끄기 | ON | 로그인 공지가 자동으로 열리지 않게 합니다. |
 | 진단 로그 | OFF | 오류, 성능, 전투 계산을 자세히 기록하고 최근 다섯 개의 로그를 보관합니다. |
 | 자동 보관 | ON | 설정을 바꿀 때마다 사본을 `%LOCALAPPDATA%\BetterAstralParty\Settings`에 저장하고, 설정 파일이 없거나 비어 있으면 되살립니다. 다른 PC로 설정을 옮길 때도 이 폴더의 파일을 씁니다. |
-| 지금 보관·보관본 불러오기 |  | 원하는 때의 설정을 따로 남기고 두 번 눌러 되돌립니다. 모든 설정 초기화를 누르기 전에 써 두면 복구할 수 있습니다. |
+| 지금 보관·보관본 불러오기 |  | 지금 설정을 따로 보관합니다. 보관본 불러오기를 두 번 누르면 보관한 설정을 적용합니다. 실패하면 해당 항목에 ‘보관 실패’ 또는 ‘불러오기 실패’가 표시됩니다. 모든 설정 초기화를 누르기 전에 보관해 두면 복구할 수 있습니다. |
 | 자동 업데이트 | 자동 적용 | 끄기, 확인만, 자동 받기로 바꿀 수 있습니다. 자동 받기는 업데이트 버튼을 눌러야 적용합니다. |
 | 업데이트 알림 팝업 | ON | 새 버전이 나오면 홈 화면에 잠깐 알림을 띄우고, 누르면 변경 내역이 열립니다. |
 | 업데이트 채널 | 릴리즈 | 프리 릴리즈는 더 새로운 릴리즈 버전도 함께 받습니다. 비공개 베타는 토큰 인증이 필요합니다. |
@@ -358,10 +362,10 @@ The game is shown in Korean here, but the mod itself also supports English.
 | When | What |
 | --- | --- |
 | Battles | Encounter Advice, Defend/Evade Advice, Card Advice, KO Dice Target, Final Damage, Battle Status, Air Bag Indicator and Effect, Shiyu-Shiyu Shield Defend Lock, Fight PiP |
-| Field | Wheel Zoom and Free Camera, Free Camera Rotation, Player Indicators, Move Direction Highlight, Skill Check Before Moving, Group Hand, Player List Tab, BOT Marker |
+| Field | Wheel Zoom and Free Camera, Free Camera Rotation, Player Indicators, Monster Skill Cooldowns, Move Direction Highlight, Skill Check Before Moving, Group Hand, Player List Tab, BOT Marker |
 | Characters | Name or Title, Role Labels, Prep Screen Skill Info |
 | Pings and chat | Ping Details, Auto Thanks |
-| Matchmaking and rooms | Bring Game to Front on Match, Copy Room ID & Password, Remember Room Settings, Remove Blacklist Limit |
+| Matchmaking and rooms | Bring Game to Front on Match, Copy Room ID & Password, Remember Room Settings, Lock Start After Inviting, Remove Blacklist Limit |
 | After a match | Send All Likes, Received Likes, Remove Replay Save Limit, Old Version Replays |
 | Store | Claim All Free, Pick & Buy All |
 | Display and sound | Custom frame rate, Limit FPS in Background, Lock Window to 16:9, Remember Window Size, Mute in Background, Input Alert |
@@ -420,6 +424,7 @@ Open Mod Settings with its button or F8 on the home screen, or from the in-match
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Action Advice | ON | Recommends Attack/Let Go, Defend/Evade and card combinations from public information. Each can be turned off. |
+| Defend/Evade Advice | ON | When you defend, the recommended button is highlighted. When you attack or spectate, a thumbs-up on the bottom panel marks the recommendation and a ribbon marks the defender's choice. The panel stays visible for up to 3 seconds after the choice is revealed. |
 | Card Advice | Save Cards | Choose how cards are recommended separately for attacking and defending. Best Chance recommends the set with the best KO chance for you. Save Cards leaves cards out as long as the chance gets no more than 15 percentage points worse. Show Both shows the two together. |
 | KO Dice Target | ON | Shows whether a KO or survival is possible and the dice faces needed on each side. A question mark appears when an effect is not counted. |
 | Final Damage | ON | Shows the final damage from the server once both sides have chosen. |
@@ -438,11 +443,12 @@ Open Mod Settings with its button or F8 on the home screen, or from the in-match
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Player Indicators | ON | Shows the name, HP, public effects and counterattack icon beside each player on the field. |
+| Player Indicators | ON | Shows player names, HP, public effects and counterattack icons. Click an effect icon for details. |
 | Indicator Height | 100% | Moves the indicator's marker between the character's feet (0%) and its original position (100%). |
 | Indicator Display | Hide When Far | Hides indicators when you zoom out past the Hide Distance (30% by default). |
 | Opacity When Zoomed Out | 30% | Lowers the opacity of the game's indicators down to this value as you zoom out. |
 | Always Show Indicator Details | ON | Always shows the ATK, DEF and bonus movement of monsters and players, which otherwise show only while you press and hold the field. |
+| Monster Skill Cooldowns | ON | Clocks beside monster names show each skill's cooldown. Hover over a clock for that skill's description. |
 | Move Direction Highlight | Arrows Only | Draws the move directions on top of the characters and trees that would hide them. |
 | Mini Slime Opacity | 100% | Applies to the Mini Slimes made by Lulu's Potential. |
 | Wheel Zoom and Free Camera | ON | Zoom the PvE field with the wheel and look around in Free Camera. Clicking a portrait in the player list moves the view to that player. |
@@ -481,7 +487,9 @@ Open Mod Settings with its button or F8 on the home screen, or from the in-match
 | Pick & Buy All | ON | Adds Claim All Free and Pick & Buy to the Star Coin Store. |
 | Copy Room ID & Password | ON | Adds copy buttons to the PvE room screen. |
 | Remember Room Settings | ON | Saves the password, map, difficulty and other room settings in the mod's settings file, and fills them in on the next launch. |
-| Remove Replay Save Limit | ON | Saves any number of replays and keeps copies in `%LOCALAPPDATA%\BetterAstralParty\Replays`. Replays lost to a cache cleanup are restored from the copies, and deleting one in the game deletes its copy too. Saved replays stay when this is off or the mod is removed, but new ones cannot be saved until there are fewer than the game allows. |
+| Lock Start After Inviting | ON | In PvE, if the pointer is over ‘Start’ or ‘Start Matchmaking’ when the window closes after an invite, clicks are blocked for up to 3 seconds. Moving the pointer off the button unlocks it immediately. |
+| Remove Replay Save Limit | ON | Saves any number of replays and keeps copies in `%LOCALAPPDATA%\BetterAstralParty\Replays`. Deleting a replay in the game keeps its copy. Saved replays stay when this is off or the mod is removed, but new ones cannot be saved until there are fewer than the game allows. |
+| Restore Replays | — | Restores all missing replays from the copies folder. The number shows how many replays were restored. Hover over “Some restored” or “Restore failed” to see the error code. Closing Mod Settings clears the result display. To permanently remove a copy, delete it from the copies folder. |
 | Remove Blacklist Limit | ON | Lets you keep blacklisting players after the blacklist is full at 30. The extra players are kept on this PC in `%LOCALAPPDATA%\BetterAstralParty\Blacklist`. While this is off or the mod is removed, only the 30 players on the game server stay blacklisted. |
 | Cancel Ping Mode on Alt+Tab | ON | Cancels ping mode if it is still on after Alt+Tab, without sending a ping. |
 | Free Camera Rotation (BETA) | OFF | In Free Camera, hold the wheel button and drag to turn or tilt the view. |
@@ -506,7 +514,7 @@ Open Mod Settings with its button or F8 on the home screen, or from the in-match
 | Skip Startup Notice | ON | Keeps login notices from opening automatically. |
 | Diagnostic Log | OFF | Records errors, performance and battle calculations in detail and keeps the five most recent logs. |
 | Automatic Backup | ON | Saves a copy to `%LOCALAPPDATA%\BetterAstralParty\Settings` whenever settings change and restores it when the settings file is missing or empty. Use the files in this folder to move your settings to another PC as well. |
-| Back Up Now / Load Backup |  | Save your current settings as a backup, then press Load Backup twice to restore them. Use it before Reset All Settings to be able to go back. |
+| Back Up Now / Load Backup |  | Saves a copy of your current settings. Press Load Backup twice to restore them. If either action fails, its row shows “Backup failed” or “Load failed”. Back up your settings before using Reset All Settings so you can restore them later. |
 | Automatic Updates | Apply Automatically | Can be changed to Off, Check Only or Download Automatically, which waits for you to press Update. |
 | Update Notification Popups | ON | A new version shows a short notice on the home screen; click it to see the release notes. |
 | Update Channel | Release | Pre-release also receives newer Release versions. Private Beta needs a token. |

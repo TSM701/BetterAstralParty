@@ -382,7 +382,7 @@ internal static partial class TestCommands
         Blacklist(context, stage, pin);
     }
 
-    private static void MatchingEventAudit(DevContext context)
+    private static void MatchingEventAudit(DevContext context, string stage, Action<string> pin)
     {
         using var native = Native(context); var types = native.MainModule.GetTypes().ToDictionary(type => type.FullName, StringComparer.Ordinal);
         var success = types["GameLogic.MatchLogic"].Methods.Single(method => method.Name == "OnMatchSuccessS2CServerCallBack");
@@ -410,6 +410,48 @@ internal static partial class TestCommands
             && new[] { "get_MatchStatus", "get_TeamId", "get_MatchMapId", "get_MatchMode", "get_MatchDifficulty", "get_TeamPlayers", "get_EstimatedWaitTime" }.All(name => data.Methods.Any(method => method.Name == name))
             && types["party.model.Player"].Methods.Any(method => method.Name == "get_IsBot") && types["party.model.Room"].Methods.Any(method => method.Name == "get_WaitTime"),
             "Matchmaking wait record reads the native estimate the way the match window keeps it");
+
+        // InviteGuard arms only for the native invite action. Both callbacks release its lock before hiding.
+        string Body(string type, string method) => Il(types[type].Methods.Single(m => m.Name == method));
+        Contains(Body("UI.UIManager", "get_invite"), new[] { "::_cachedInviteWindow" }, "Observe the existing invite window");
+        foreach (var (panel, button) in new[] { ("UI.UIRoomWaitPanel", "btn_Start"), ("UI.UIMatchPanel", "btn_StartMatch"), ("UI.UIInviteWindow", "btn_Invite") })
+            Check(types[panel].Fields.Any(f => f.Name == button && f.FieldType.FullName == "FairyGUI.GButton"), "Lobby button " + button);
+        foreach (var (method, value) in new[] { ("Retain", "1"), ("Release", "0") })
+        {
+            Contains(Body("FairyGUI.EventListener", method), new[] { "::_bridge", "EventBridge::" + method }, "Invite listener " + method);
+            Pattern(Body("FairyGUI.EventBridge", method), @"ldc.i4." + value + @"[\s\S]*?stfld System.Boolean FairyGUI.EventBridge::_isLocking", "Invite bridge " + method);
+        }
+        Pattern(Body("UI.InviteWindow", "InviteFriends"), @"::_inviteFriendIds[\s\S]*?::get_Count[\s\S]*?ret[\s\S]*?::btn_Invite[\s\S]*?::Retain[\s\S]*?RequestFriendInviteC2S[\s\S]*?RequestMatchTeamInviteC2S", "Only nonempty invites retain before either send");
+        var done = types.Values.Where(t => t.FullName.StartsWith("UI.InviteWindow/", StringComparison.Ordinal))
+            .SelectMany(t => t.Methods).Where(m => m.Name.StartsWith("<InviteFriends>b__", StringComparison.Ordinal)).ToArray();
+        Check(done.Length == 2 && done.All(m => Regex.IsMatch(Il(m), @"::btn_Invite[\s\S]*?::Release[\s\S]*?::HideWin")), "Both invite callbacks close after releasing");
+        var invite = types["UI.InviteWindow"];
+        Check(invite.BaseType.FullName == "UI.BaseWindow" && !invite.Methods.Any(m => m.Name is "DoHideAnimation" or "get_isGeneralFadeOut")
+            && Body("UI.BaseWindow", "get_isGeneralFadeOut").Contains("ldc.i4.0"), "No delayed fade on closing Invite");
+        Contains(Body("UI.InviteWindow", "HideWin"), new[] { "FairyGUI.Window::Hide(" }, "Hide the invite window");
+        Pattern(Body("UI.BaseWindow", "DoHideAnimation"), @"::get_isGeneralFadeOut[\s\S]*?brfalse[\s\S]*?::HideImmediately", "Default window hide is immediate");
+        var dispatch = (from type in types.Values from method in type.Methods where method.HasBody
+                        from op in method.Body.Instructions let callee = op.Operand as MethodReference
+                        where callee?.DeclaringType.FullName == "FairyGUI.Stage" && callee.Name is "InternalUpdate" or "HandleEvents" or "HandleMouseEvents"
+                        select $"{type.FullName}.{method.Name}>{callee!.Name}").Order(StringComparer.Ordinal);
+        Check(dispatch.SequenceEqual(new[] { "FairyGUI.Stage.HandleEvents>HandleMouseEvents", "FairyGUI.Stage.InternalUpdate>HandleEvents", "FairyGUI.StageEngine.LateUpdate>InternalUpdate" }),
+            "Mouse events run once in the StageEngine LateUpdate chain after the mod's Update");
+        var driver = ReadSource(context, "src/ModUi.cs");
+        Contains(driver, new[] { "HarmonyPatch(typeof(EventSystem), \"Update\")" }, "Guard driver runs in Update");
+        Pattern(driver, @"InviteGuardUi\.Tick\(\)[\s\S]*?RoomCopyUi\.Tick\(\)", "Release before room hover reads the cached stage target");
+        Pattern(Body("FairyGUI.Stage", "HandleMouseEvents"), @"::_touches[\s\S]*?ldc.i4.0[\s\S]*?ldelem.ref[\s\S]*?::End\([\s\S]*?::ClickTest", "First touch records mouse release before click dispatch");
+        Pattern(Body("FairyGUI.GButton", "__touchBegin"), @"ldc.i4.1[\s\S]*?stfld [^\r\n]*::_down[\s\S]*?::CaptureTouch", "Press captures the original button");
+        Pattern(Body("FairyGUI.GButton", "__touchEnd"), @"ldc.i4.0[\s\S]*?stfld [^\r\n]*::_down", "LateUpdate releases the captured button");
+        Pattern(Body("FairyGUI.TouchInfo", "End"), @"::clickCancelled[\s\S]*?ldc.r4 0[\s\S]*?::lastClickTime[\s\S]*?::get_unscaledTime[\s\S]*?::lastClickTime[\s\S]*?::lastClickButton", "Cancelled click clears timestamp, valid click stamps unscaled time and button");
+        Pattern(Body("UI.RoomWaitPanel", "RefreshWaitPlayerList"), @"::roomMaster[\s\S]*?::IsSelf[\s\S]*?brtrue[\s\S]*?ldc.i4.0[\s\S]*?ldc.i4.1[\s\S]*?::set_selectedIndex", "Host page 1");
+        Pattern(Body("UI.MatchPanel", "RefreshTeamInfo"), @"::leader[\s\S]*?::IsSelf[\s\S]*?brtrue[\s\S]*?ldc.i4.1[\s\S]*?ldc.i4.0[\s\S]*?::set_selectedIndex", "Leader page 0");
+        Check(types["party.model.MatchTeamInfo/Types/State"].Fields.Single(f => f.Name == "Waiting").Constant is 1, "Guard only the waiting party");
+        Contains(Body("FairyGUI.TouchInfo", "ClickTest"), new[] { "::downTargets", "::get_stage", "::get_parent" }, "Releasing a press can only click an original press target or ancestor");
+        var guard = ReadSource(context, "src/InviteGuardUi.cs");
+        NoPattern(guard, @"FireClick|Request\w*C2S|""Retain""|""Release""|SetField\(", "The guard cannot invite, start or own the game's click listener");
+        var fixture = Template(context, "focus-tests/invite-guard/RuntimeFixture.template.cs", pin);
+        var code = string.Join("\n", new[] { guard, ReadSource(context, "src/InviteGuardArt.cs"), ReadSource(context, "src/ShapeRaster.cs") }.Select(WithoutImports));
+        RunGeneralFixture(context, Path.Combine(stage, "invite-guard"), fixture.Replace("__SOURCE__", code, StringComparison.Ordinal), "BapInvite.Check.Run()", pin);
         Console.WriteLine("Historical inactive-scaffold assertion superseded by the approved active focus implementation; native RPC checks remain.");
     }
 }

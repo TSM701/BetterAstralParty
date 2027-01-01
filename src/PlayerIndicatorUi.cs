@@ -18,7 +18,7 @@ internal static class PlayerIndicatorUi
     // Native UIBattleInfoPanel.UpdateAttrInfoPosition lifts (com_AttrInfos units at the native camera distance).
     private const float PlateLift = 200f, MarkerLift = 120f;
     private static readonly List<(Plate Plate, Vector2 Owner)> Placed = new();
-    private static float _scanAt;
+    private static float _scanAt, _ownerReportAt;
     private static IntPtr _pressed;
     private static Vector2 _pressAt;
     private static bool _cancelled;
@@ -140,20 +140,28 @@ internal static class PlayerIndicatorUi
 
     internal static void Tick()
     {
-        if (!Compatibility.Allowed("PlayerIndicators")) return;
-        MoveRestore.Tick();
+        var playerUi = Compatibility.Allowed("PlayerIndicators");
+        if (playerUi) MoveRestore.Tick();
+        var showPlayers = playerUi && Plugin.PlayerIndicators.Value;
         try
         {
-            if (!Plugin.PlayerIndicators.Value) { Clear("setting-off"); return; }
-            if (GameUi.HomeAvailable) RuntimeObject.RequireClasses("PlayerIndicators", ("GameLogic", "GameLogicManager"), ("UI", "UICom_AttrInfo"));
+            // Date casts even while hidden so turning the clocks on cannot restart a cooldown.
+            FieldMonsterSkills.Tick();
+            var showSkills = Plugin.MonsterSkills.Value && Compatibility.Allowed("MonsterSkills");
+            if (!showPlayers && !showSkills) { Clear("setting-off"); return; }
+            if (!showPlayers && (_layer != null || Plates.Count != 0 || _popupList != null || Counters.Count != 0)) ClearPlayers("setting-off");
+            if (!showSkills) FieldMonsterSkills.Clear(false);
+            if (showPlayers && GameUi.HomeAvailable) RuntimeObject.RequireClasses("PlayerIndicators", ("GameLogic", "GameLogicManager"), ("UI", "UICom_AttrInfo"));
             if (ModUi.IsOpen) { Clear("settings-open"); return; }
             if (GameUi.Root == null) { Clear("root-unavailable"); return; }
-            if (FieldIndicatorOpacity.Hidden) { _pressed = IntPtr.Zero; return; }
+            if (FieldIndicatorOpacity.Hidden) { FieldMonsterSkills.Hide(); _pressed = IntPtr.Zero; return; }
             if (Time.unscaledTime >= _scanAt)
             {
                 _scanAt = Time.unscaledTime + 0.2f;
-                Scan();
+                Scan(showPlayers, showSkills);
             }
+            if (showSkills) FieldMonsterSkills.Hover();
+            if (!showPlayers) return;
             Layout();
             // Keep passive plates alive when screenshots/other windows take focus.
             Plugin.Diagnostics.State("field.focus", Application.isFocused.ToString());
@@ -183,11 +191,12 @@ internal static class PlayerIndicatorUi
         }
         catch (Exception ex)
         {
-            Compatibility.Block("PlayerIndicators", ex, () => Clear("exception"));
+            if (showPlayers) Compatibility.Block("PlayerIndicators", ex, () => ClearPlayers("exception"));
+            else Compatibility.Block("MonsterSkills", ex, () => Clear("exception"));
         }
     }
 
-    private static void Scan()
+    private static void Scan(bool showPlayers, bool showSkills)
     {
         if (_logicClass == IntPtr.Zero || _plateClass == IntPtr.Zero)
         {
@@ -199,15 +208,31 @@ internal static class PlayerIndicatorUi
         var room = logic?.Get("room")?.Get("curRoomInfo");
         if (!VisibleCombatAdvisor.IsPve(room?.Field("info")?.Get<int>("MapType") ?? 0)) { Clear("not-pve"); return; }
         if (GameUi.FightOn(logic) && !FightPip.ShowsField) { Clear("fight-active"); return; }
-        UpdateBuffPopup();
         var battle = logic?.Get("battle");
         var info = battle?.Field("battleInfo");
         var battleUi = info?.Get("ui");
         var parent = battleUi?.Field("com_AttrInfos");
-        var players = battle?.Field("PlayerDatas");
         if (!GameUi.Visible(parent)) { Clear("parent-hidden"); return; }
-        if (players == null) { Clear("players-unavailable"); return; }
         if (_parent != parent!.Pointer) { Clear("parent-changed"); _parent = parent.Pointer; }
+        var players = showPlayers ? battle?.Field("PlayerDatas") : null;
+        if (players != null)
+        {
+            UpdateBuffPopup();
+            RefreshPlayers(parent, battleUi!, players);
+        }
+        else if (showPlayers)
+        {
+            ClearPlayers("players-unavailable");
+            if (!showSkills) return;
+            showPlayers = false;
+        }
+        // Close unseen tips even if a later counter fails halfway through the shared scan.
+        try { RefreshCounters(battleUi!, showPlayers, showSkills); }
+        finally { if (showSkills) FieldMonsterSkills.Sweep(); }
+    }
+
+    private static void RefreshPlayers(RuntimeObject parent, RuntimeObject battleUi, RuntimeObject players)
+    {
         if (_layer == null || _layer.Get<bool>("isDisposed")) _layer = NativeUi.Component(parent, 0, 0);
         // Same space as com_AttrInfos; size only keeps hit testing of the owned plates unambiguous.
         if (_layer.Get<float>("width") != parent.Get<float>("width") || _layer.Get<float>("height") != parent.Get<float>("height"))
@@ -252,7 +277,6 @@ internal static class PlayerIndicatorUi
             Plates.Remove(key);
             Plugin.Diagnostics.Write("field removed: player-not-seen");
         }
-        RefreshCounters(battleUi!);
     }
 
     // Mirrors the native per-frame plate pass for the owned layer: owner projection, side offset and lerp, marker line and
@@ -400,34 +424,51 @@ internal static class PlayerIndicatorUi
     private static bool Overlaps((float X, float Y, float Width, float Height) a, (float X, float Y, float Width, float Height) b) =>
         (a.Width + b.Width) * 0.5f - Math.Abs(a.X - b.X) > 0.01f && (a.Height + b.Height) * 0.5f - Math.Abs(a.Y - b.Y) > 0.01f;
 
-    private static void RefreshCounters(RuntimeObject battleUi)
+    private static void RefreshCounters(RuntimeObject battleUi, bool showPlayers, bool showSkills)
     {
         CounterSeen.Clear(); CounterOwners.Clear();
         // Prefer the hero HP/buff clone; do not draw the same owner's badge again on its native state plate.
-        foreach (var plate in Plates.Values) RefreshCounter(plate.Ui);
+        foreach (var plate in Plates.Values) RefreshCounter(plate.Ui, showPlayers, false);
         foreach (var name in CounterParents)
         {
+            if (!showPlayers && name == "com_PlayerAttrInfos") continue;
             var parent = battleUi.Field(name);
             if (!GameUi.Visible(parent)) continue;
             for (var i = 0; i < parent!.Get<int>("numChildren"); i++)
             {
                 var ui = parent.Call("GetChildAt", i)!;
                 if (!Plates.ContainsKey(ui.Pointer) && ui.TypeName is "UICom_AttrInfo" or "UICom_PlayerAttrInfo")
-                    RefreshCounter(ui);
+                    RefreshCounter(ui, showPlayers, showSkills);
             }
         }
-        foreach (var ui in FieldMonsterPlates.Plates) RefreshCounter(ui);
-        foreach (var ui in FieldStatePlates.Players) RefreshCounter(ui);
+        foreach (var ui in FieldMonsterPlates.Plates) RefreshCounter(ui, showPlayers, showSkills);
+        if (showPlayers)
+            foreach (var ui in FieldStatePlates.Players) RefreshCounter(ui, true, false);
         Stale.Clear();
         foreach (var key in Counters.Keys) if (!CounterSeen.Contains(key)) Stale.Add(key);
         foreach (var key in Stale) { GameUi.Dispose(Counters[key].Icon); Counters.Remove(key); }
     }
 
-    private static void RefreshCounter(RuntimeObject ui)
+    private static void RefreshCounter(RuntimeObject ui, bool showPlayers, bool showSkills)
     {
         if (ui.Get<bool>("isDisposed") || !ui.Get<bool>("onStage")) return;
-        var player = ui.Get("PlayerData"); // Local, already-synchronised owner lookup; no player-info window/RPC.
+        // A failed local owner lookup leaves this plate unseen for both sweeps. Retry on the next scan.
+        RuntimeObject? player;
+        try { player = ui.Get("PlayerData"); }
+        catch (InvalidOperationException ex)
+        {
+            if (Plugin.Diagnostics.IsRecording && Time.unscaledTime >= _ownerReportAt)
+            {
+                _ownerReportAt = Time.unscaledTime + 1f;
+                Plugin.Diagnostics.Error("FieldBuff.inspect", ex);
+            }
+            return;
+        }
         if (player == null) return;
+        var attr = ui.TypeName == "UICom_AttrInfo";
+        var monster = attr && player.Get<int>("characterType") == 2;
+        if (monster && showSkills) FieldMonsterSkills.Show(ui, player);
+        if (!showPlayers) return;
         CounterSeen.Add(ui.Pointer);
         Counters.TryGetValue(ui.Pointer, out var badge);
         if (badge != null && (badge.Owner != player.Pointer || badge.Icon.Get<bool>("isDisposed")))
@@ -438,10 +479,15 @@ internal static class PlayerIndicatorUi
                 || property?.Field("CounterCount")?.Field("property")?.Get<int>("Value") > 0)
             && CounterOwners.Add(player.Pointer);
         if (badge == null && !shown) return;
-        var attr = ui.TypeName == "UICom_AttrInfo";
         var anchor = ui.Field(attr ? "txt_Name" : "loader_State")!;
         var x = attr ? ui.Field("graph_Guide")!.Get<float>("xMin") + 8 : anchor.Get<float>("xMin") + anchor.Get<float>("width") + 6;
         var y = anchor.Get<float>("yMin") + (anchor.Get<float>("height") - 36) / 2;
+        if (monster)
+        {
+            // Com_AttrInfo: both 44-wide type images start at (2,7), the name at (48,9).
+            x = anchor.Get<float>("xMin") - (ui.Field("type")!.Get<int>("selectedIndex") == 0 ? 42 : 88);
+            y -= 2;
+        }
         if (!float.IsFinite(x + y)) shown = false;
         if (badge == null)
         {
@@ -467,6 +513,13 @@ internal static class PlayerIndicatorUi
 
     internal static void Clear(string reason)
     {
+        FieldMonsterSkills.Clear(reason is "pvp-safety" or "compatibility" or "not-pve" or "exception");
+        ClearPlayers(reason);
+        _parent = IntPtr.Zero;
+    }
+
+    private static void ClearPlayers(string reason)
+    {
         RestoreBuffPopup();
         ClearCounters();
         Plugin.Diagnostics.State("field.gate", reason);
@@ -476,7 +529,7 @@ internal static class PlayerIndicatorUi
         GameUi.Dispose(_layer);
         _layer = _battleUi = null;
         EffectCount = 0;
-        _parent = _pressed = IntPtr.Zero;
+        _pressed = IntPtr.Zero;
         _cancelled = false;
     }
 

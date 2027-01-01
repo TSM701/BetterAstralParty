@@ -17,6 +17,7 @@ public static class LoaderRescue
     // The rescue DLL on every player's PC calls this by name: never rename or remove it.
     public static void Start()
     {
+        if (!StartupGuard.TryClaimLaunch()) return;
         var vanilla = StartupGuard.ConsumeLaunchRequest(StartupGuard.VanillaRequestName);
         StartupGuard.ConsumeLaunchRequest(StartupGuard.LaunchRequestName);
         Running = vanilla != "request-fresh";

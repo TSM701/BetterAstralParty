@@ -26,6 +26,7 @@ static class Time { internal static int frameCount; internal static float realti
 static class Input { internal static bool GetMouseButton(int button) => false; }
 static class Application { internal static bool isFocused = true; }
 static class StallWatch { internal const int ModStart = -2; internal static void Focus(bool focused) { } internal static void Enter(int segment) { } }
+static class FieldMonsterTint { internal static void Poll() { } }
 static class FrameProbe { internal static bool Running => false; internal static bool PausesMod => false; internal static void Tick() { } internal static void ModTime(long started) { } }
 static class DevMenu { internal static void Tick() { } internal static void Clear() { } internal static bool Pressed(string id) => false; internal static void Toggled(string id, bool on) { } internal static void Note(string text) { } }
 static class StartupGuard { internal const float HealthySeconds = 90f; internal static int HealthyCalls; internal static void Healthy() { HealthyCalls++; } }

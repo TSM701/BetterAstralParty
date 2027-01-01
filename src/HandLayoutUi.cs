@@ -18,6 +18,7 @@ internal static class HandLayoutUi
         internal RuntimeObject? ScaleTween;
         internal bool ZoomOwned;
         internal bool? Batching;
+        internal (bool Open, bool Focused) BatchState;
         internal HandOutlineBinding? Outlines;
         internal float Rotation;
         internal bool Owned;
@@ -731,18 +732,35 @@ internal static class HandLayoutUi
 
     private static void SetCardBatching(Entry e, bool restore)
     {
-        // Panel batching flattens cards and caches material order across XY/scale tweens.
-        // A native per-card batching boundary keeps each card's text/artwork contiguous.
+        // A new batching root changes the coordinate space of cached child bounds. Requesting a sort alone
+        // leaves those bounds intact. CollectChildren consumes OutlineChanged on the branch it must measure.
+        static void Remeasure(RuntimeObject display)
+        {
+            const int OutlineChanged = 8;
+            var flags = display.Field<int>("_flags");
+            if ((flags & OutlineChanged) == 0) display.SetField("_flags", flags | OutlineChanged);
+        }
+
         if (restore)
         {
-            if (e.Batching == false && !e.Card.Get<bool>("isDisposed")) e.Card.Set("fairyBatching", false);
+            var changed = e.Batching == false && !e.Card.Get<bool>("isDisposed");
+            if (changed) e.Card.Set("fairyBatching", false);
             e.Batching = null;
+            if (changed && e.Card.Get("displayObject") is { } display) Remeasure(display);
+            return;
         }
-        else if (e.Batching == null)
+        var open = _expanded == e.Group;
+        var state = (open, open && _focused == e.Card.Pointer);
+        if (e.Batching != null && e.BatchState == state) return;
+        if (e.Batching == null)
         {
             e.Batching = e.Card.Get<bool>("fairyBatching");
             if (!e.Batching.Value) e.Card.Set("fairyBatching", true);
         }
+        // Recheck the picture, title and icon together on a row or focus change, never on each tween frame.
+        Remeasure(e.Face.Get("displayObject")!);
+        e.Card.Call("InvalidateBatchingState", true);
+        e.BatchState = state;
     }
 
     private static void FitEffects(Entry e, bool restore)

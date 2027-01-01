@@ -91,7 +91,7 @@ namespace BetterAstralParty.Installation
                     var selected = NativeMaintenanceEntry.Consent(language == "ko" ? "Steam의 설치 폴더 경로를 입력하세요. 비워 두면 설치·런처·Unity 로그만 수집합니다." : "Enter the INT installation folder from Steam. Leave blank for install/launcher/Unity logs only.");
                     if (!string.IsNullOrWhiteSpace(selected)) game = ResolveRoot(selected!, deployment);
                 }
-                say("최근 오류 로그, 게임·BepInEx 로그의 오류 줄, 게임 튕김 기록을 수집합니다. 토큰·개인 경로는 가리고 카드·손패·채팅·덤프·전체 설정은 제외합니다.", "Collecting recent error logs, error lines from game/BepInEx logs and game crash records. Tokens/private paths are redacted; card, hand and chat data, dumps and full settings are excluded.");
+                say("최근 오류와 게임 튕김 기록, 게임·BepInEx·모드 로그 본문을 용량 제한 내에서 수집합니다. 토큰과 개인 경로는 가리고, 카드·손패·채팅이 포함된 줄은 통째로 가립니다. 덤프와 전체 설정은 제외합니다.", "Collecting recent errors, crash records and the text of game, BepInEx and mod logs within size limits. Tokens, private paths and lines containing card, hand or chat data are redacted. Dumps and full settings are excluded.");
                 say("카탈로그·모드 파일·다른 모드·복구 표식은 이름·크기·SHA-256 목록만 수집하며 설치나 안전 복구를 보장하지 않습니다.", "For catalogs, mod files, other mods and recovery markers, only names, sizes and SHA-256 are collected. This does not verify the installation or mean that recovery is safe.");
                 var version = FileVersionInfo.GetVersionInfo(typeof(NativeDiagnosticEntry).Assembly.Location).ProductVersion ?? "";
                 var bundle = DiagnosticBundle.Collect(game, Path.Combine(local, "BetterAstralParty", "Logs"), Path.Combine(temporary, "BetterAstralParty"),

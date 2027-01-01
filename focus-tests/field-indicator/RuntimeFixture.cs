@@ -93,6 +93,15 @@ __PRODUCTION__
         }
         internal static void RequireClasses(string feature, params (string Namespace, string Name)[] types) => throw new Exception("Unexpected home scan");
     }
+    internal static class FieldMonsterSkills
+    {
+        internal static void Tick() { }
+        internal static void Show(RuntimeObject ui, RuntimeObject player) { }
+        internal static void Sweep() { }
+        internal static void Hover() { }
+        internal static void Hide() { }
+        internal static void Clear(bool reset) { }
+    }
     internal static class GameUi
     {
         internal static RuntimeObject? Root = new();
@@ -140,7 +149,7 @@ __PRODUCTION__
     }
     internal static class Plugin
     {
-        internal static readonly Setting PlayerIndicators = new();
+        internal static readonly Setting PlayerIndicators = new(), MonsterSkills = new();
         internal static readonly FloatSetting IndicatorHeight = new();
         internal static readonly Diagnostics Diagnostics = new();
     }

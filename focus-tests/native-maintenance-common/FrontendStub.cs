@@ -9,6 +9,7 @@ using System.Web.Script.Serialization;
 internal static class NativeFrontendStub
 {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern uint GetModuleFileNameW(IntPtr module, StringBuilder path, uint capacity);
+    [DllImport("kernel32.dll")] private static extern IntPtr GetConsoleWindow();
     private static int Main(string[] args)
     {
         var module = new StringBuilder(32768);
@@ -24,7 +25,7 @@ internal static class NativeFrontendStub
             else if (args[i] == "--development") development = true;
             else if (args[i].Equals("-GameRoot", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) game = args[++i];
         }
-        File.WriteAllText(result, new JavaScriptSerializer().Serialize(new { executableRoot, callerRoot = Environment.GetEnvironmentVariable("BAP_MAINTENANCE_CWD"), gameRoot = game, operation, development, actualInstallerExecuted = false, args }), new UTF8Encoding(false));
+        File.WriteAllText(result, new JavaScriptSerializer().Serialize(new { executableRoot, callerRoot = Environment.GetEnvironmentVariable("BAP_MAINTENANCE_CWD"), gameRoot = game, operation, development, actualInstallerExecuted = false, consoleAttached = GetConsoleWindow() != IntPtr.Zero, args }), new UTF8Encoding(false));
         return int.Parse(Environment.GetEnvironmentVariable("BAP_FIXTURE_EXIT"));
     }
 }

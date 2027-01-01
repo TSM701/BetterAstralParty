@@ -69,7 +69,7 @@ internal static partial class TestCommands
     }
     private static void MaintenanceFrontends(DevContext context, string stage, Action<string> pin)
     {
-        var stub = CompileFrameworkOnly(context, Path.Combine(stage, "stub"), "NativeFrontendStub", ["focus-tests/native-maintenance-common/FrontendStub.cs"], pin, defines: "NETFRAMEWORK");
+        var stub = CompileFrameworkOnly(context, Path.Combine(stage, "stub"), "NativeFrontendStub", ["focus-tests/native-maintenance-common/FrontendStub.cs"], pin, target: "winexe", defines: "NETFRAMEWORK");
         var sources = new Dictionary<string, byte[]>();
         foreach (var entry in new[] { "Install.cmd", "Uninstall.cmd", "Force-Uninstall.cmd" }) { var path = Path.Combine(context.Root, entry); pin(path); sources.Add(entry, File.ReadAllBytes(path)); }
         var cwd = Path.Combine(stage, "unrelated-working-directory"); Directory.CreateDirectory(cwd); var number = 0;
@@ -106,7 +106,8 @@ internal static partial class TestCommands
             while (result == null && watch.ElapsedMilliseconds < 15000) { try { result = PackagingBoundary.Parse(File.ReadAllBytes(resultPath)); } catch (Exception error) when (error is IOException || error is JsonException || error is InvalidDataException) { Thread.Sleep(50); } }
             Check(code == 0 && result != null, "CMD window route returns at once with the started Setup's own exit left to it: " + number);
             var operation = entry == "Install.cmd" ? "install" : entry == "Uninstall.cmd" ? "uninstall" : "force-uninstall";
-            var args = result!.Value.GetProperty("args").EnumerateArray().Select(value => value.GetString()).ToArray();
+            Check(!PackagingBoundary.Flag(result!.Value, "consoleAttached"), "CMD window test starts without a console: " + number);
+            var args = result.Value.GetProperty("args").EnumerateArray().Select(value => value.GetString()).ToArray();
             Check(PackagingBoundary.Text(result.Value, "operation") == operation && PackagingBoundary.Flag(result.Value, "development") == development && args[0] == "--window" && args.Length == (development ? 3 : 2) && PackagingBoundary.Text(result.Value, "executableRoot") == Path.Combine(root, "artifacts"), "CMD window route arguments: " + number);
             var logs = Directory.GetFiles(Path.Combine(local, "BetterAstralParty", "Logs"), "Bootstrap-*.log");
             Check(logs.Length == 1 && File.ReadAllText(logs[0]).Contains("BAP-BOOTSTRAP-WINDOW: started 0"), "CMD window route logs its start: " + number);

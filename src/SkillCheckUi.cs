@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace BetterAstralParty;
 
-// 이동 전 스킬 확인 / Skill Check Before Moving (편의 기능; default OFF; issue #27, rules in .claude/rules/skill-check.md).
+// 이동 전 스킬 확인 / Skill Check Before Moving (편의 기능; default OFF; issue #27, rules in .agents/skills/bap-guide/references/rules/skill-check.md).
 // The first press on 이동 in the local player's turn, its button or its key, does not roll while the skill can still be used:
 // the skill button lights up under an arrow and one half of a rim around 이동 fills (SkillCheckArt). The next press rolls, and
 // it is the game's own: until then the button's click listener is held with FairyGUI's lock, which the button and the key

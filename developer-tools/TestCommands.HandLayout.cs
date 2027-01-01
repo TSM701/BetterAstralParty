@@ -18,6 +18,7 @@ internal static partial class TestCommands
             Check(types[type].Methods.Any(method => method.Name == name), "Native hand binding: " + type + "." + name);
         foreach (var (type, name, expected) in new[] { ("UI.UIHandCard_Button_Card", "CustomPosition", "UnityEngine.Vector2"), ("UI.UIHandCard_Button_Card", "CustomRotation", "System.Single"), ("UI.UIHandCard_Button_Card", "_CustomSortingOrder", "System.Int32"),
             ("UI.UIHandCard_Button_Card", "zoomInScale", "UnityEngine.Vector2"), ("UI.UIHandCard_Button_Card", "zoomOutScale", "UnityEngine.Vector2"), ("UI.UIHandCard_Button_Card", "IsRelease", "System.Boolean"), ("GameLogic.HandCardData", "Guid", "System.Int32"),
+            ("FairyGUI.DisplayObject", "_flags", "System.Int32"),
             ("FairyGUI.GObject", "_pivotAsAnchor", "System.Boolean"), ("FairyGUI.GTweener", "_killed", "System.Boolean"), ("FairyGUI.GTweener", "_propType", "System.Int32"), ("FairyGUI.TweenValue", "x", "System.Single"), ("FairyGUI.EventBridge", "_isLocking", "System.Boolean") }) {
             var field = FindField(type, name); Check(field != null && !field.IsStatic, "Instance native value field: " + type + "." + name);
             var actual = field!.FieldType.FullName;
@@ -39,6 +40,19 @@ internal static partial class TestCommands
         foreach (var (type, name, pattern) in new[] { ("UI.BasePanel`1", "Show", "set_fairyBatching"), ("FairyGUI.GComponent", "set_fairyBatching", "set_fairyBatching"), ("FairyGUI.Container", "UpdateBatchingFlags", "InvalidateBatchingState"),
             ("FairyGUI.Container", "DoFairyBatching", "get_material"), ("FairyGUI.Container", "CollectChildren", "DoFairyBatching"), ("FairyGUI.Container", "SetRenderingOrder", "SetRenderingOrder") }) Pattern(Operands(NativeMethod(native, type, name)), pattern, "Native batching: " + type + "." + name);
         foreach (var name in new[] { "SetPosition", "SetScale" }) NoPattern(Operands(NativeMethod(native, "FairyGUI.DisplayObject", name)), "InvalidateBatchingState", "Native transform invalidation unchanged: " + name);
+        var flags = types["FairyGUI.DisplayObject/Flags"];
+        Check(FindField("FairyGUI.DisplayObject", "_flags")!.FieldType.FullName == flags.FullName
+            && (int)flags.Fields.Single(field => field.Name == "OutlineChanged").Constant == 8, "Card bounds invalidation bit");
+        var collect = Body(NativeMethod(native, "FairyGUI.Container", "CollectChildren", 2));
+        Pattern(Body(NativeMethod(native, "FairyGUI.Container", "DoFairyBatching", 0)),
+            @"ldc\.i4\.0\nIL_\w+: call [^\n]*Container::CollectChildren\(FairyGUI.Container,System.Boolean\)", "A new sort starts with cached bounds");
+        Pattern(collect, @"ldarg\.2\nIL_\w+: brtrue\.s (?<force>IL_\w+)\nIL_\w+: ldloc\.3\nIL_\w+: ldfld [^\n]*DisplayObject::_flags\nIL_\w+: ldc\.i4\.8\nIL_\w+: and\nIL_\w+: ldc\.i4\.0\nIL_\w+: cgt\.un\nIL_\w+: br\.s (?<recurse>IL_\w+)\n\k<force>: ldc\.i4\.1\n\k<recurse>: callvirt [^\n]*Container::CollectChildren\(",
+            "CollectChildren passes the parent refresh or the child outline bit to its recursive call");
+        Pattern(collect, @"ldarg\.2\nIL_\w+: brtrue\.s (?<measure>IL_\w+)\n(?:[^\n]*\n){5}\k<measure>: ldloc\.2\nIL_\w+: ldarg\.1\nIL_\w+: callvirt [^\n]*DisplayObject::GetBounds\(",
+            "A full refresh remeasures leaves even when their own outline bit is clear");
+        Pattern(collect, @"DisplayObject::GetBounds\([\s\S]*ldc\.i4\.s -9\nIL_\w+: and\nIL_\w+: stfld [^\n]*DisplayObject::_flags", "CollectChildren consumes OutlineChanged");
+        Contains(Operands(NativeMethod(native, "FairyGUI.GComponent", "InvalidateBatchingState", 1)),
+            new[] { "get_container()", "Container::InvalidateBatchingState(System.Boolean)" }, "Request a sort inside the card");
         var source = ReadSource(context, "src/HandLayoutUi.cs"); var readOnly = source.Replace("card.Get(\"onRollOut\")!.Field(\"_bridge\")!.Field<bool>(\"_isLocking\")", "nativeUsePending", StringComparison.Ordinal);
         foreach (var forbidden in new[] { "RequestUse", "ShowUseCardWin", "SetDragEvent", "onRollOver", "onRollOut", "\"Retain\"", "\"Release\"", "SetField(\"_CardData\"", "SetField(\"_EnableUse\"", "\"Kill\"", "ReadyAt", ".Face.Set(\"alpha\"", "card.Set(\"visible\"", "card.Set(\"touchable\"", "Strip" }) Check(!readOnly.Contains(forbidden, StringComparison.Ordinal), "Hand changes no gameplay/input: " + forbidden);
         Contains(source, new[] {

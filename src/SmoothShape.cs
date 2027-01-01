@@ -10,7 +10,7 @@ namespace BetterAstralParty;
 // FairyGUI builds package atlases) shown by a GImage with Image.scale9Grid and Image.textureScale, and colours are image
 // tints only. An outlined shape is a small component with the fill image and the ring image on top, both sized with it.
 // The earlier one-texture-per-colour design grew hundreds of textures and materials during a match and destroyed unused
-// textures behind FairyGUI, and after a solo game every UI draw was confined to the settings list rect (see CLAUDE.md).
+// textures behind FairyGUI, and after a solo game every UI draw was confined to the settings list rect (see .agents/skills/bap-guide/references/rules/smooth-shapes.md).
 // If any step fails, this and later shapes fall back to the native Shape and only lose their smooth edges.
 internal static unsafe class SmoothShape
 {

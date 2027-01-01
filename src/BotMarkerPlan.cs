@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace BetterAstralParty;
 
 // BOT Marker's decisions and motion (user-designed 2026-12-08, drafts in artifacts/cc/bot-badge): which bar is marked and
@@ -7,9 +10,9 @@ internal static class BotMarkerPlan
     // Pop 나 (the shop bulk card's pop): 0.22 s, alpha min(1, 1.6 t), scale 0.5 + 0.5 EaseOutBack(t, 1.4); close 0.16 s.
     internal const float Open = 0.22f, Close = 0.16f, Lead = 0.15f, CheckAt = 0.08f, CheckHold = 0.9f;
 
-    // Marked: a player seen as a person at least once in this room whose connection is lost. Fill bots are never marked,
-    // and a missing value is unknown, never offline.
-    internal static bool Marked(bool humanSeen, bool? online) => humanSeen && online == false;
+    // A replacement bot can have Online=true in a fresh room snapshot. An original bot has no human observation.
+    internal static bool Marked(bool humanSeen, bool isBot, bool? online) =>
+        humanSeen && online.HasValue && (isBot || !online.Value);
 
     internal static float EaseOutBack(float t, float s = 1.4f)
     {
@@ -85,6 +88,124 @@ internal static class BotMarkerPlan
     // Parts still move: their values change from frame to frame.
     internal static bool Moving(State state, float now) =>
         now >= state.OffAt && now < state.OffAt + Lead + Open || now >= state.OnAt && now < CheckEnd(state) + Close;
+}
+
+// The room object and the in-memory human list both disappear on restart. Keep only match-specific fingerprints
+// for the last live match. A partial scan must not erase players whose bars have not returned yet.
+internal sealed class BotMarkerRoster
+{
+    private const int Digest = 32, Capacity = 5 * Digest; // One match header and the four player bars.
+    private const int Attempts = 3;
+    private readonly HashSet<long> _humans = new(), _checkedBots = new();
+    private readonly Dictionary<long, bool> _offlineAfterTakeover = new();
+    private readonly byte[] _record = new byte[Capacity];
+    private readonly long _room, _start;
+    private readonly string? _path;
+    private readonly Action<string> _log;
+    private int _length = Digest, _reads = Attempts, _writes;
+    private bool _loaded;
+
+    internal BotMarkerRoster(long room, long start, bool live, string directory, Action<string> log)
+    {
+        _log = log;
+        if (!live || room == 0 || start <= 0) return;
+        _room = room;
+        _start = start;
+        _path = Path.Combine(directory, "bot-marker.state");
+        Fingerprint(0).CopyTo(_record, 0);
+        Load();
+    }
+
+    // Try once per scan. Never overwrite a record that might still be locked.
+    internal void Load()
+    {
+        if (_path == null || _loaded || _reads == 0) return;
+        _reads--;
+        try
+        {
+            using var reader = new BinaryReader(File.OpenRead(_path));
+            var saved = reader.ReadBytes(Capacity + 1);
+            if (saved.Length < 2 * Digest || saved.Length % Digest != 0) throw new InvalidDataException();
+            if (saved.AsSpan(0, Digest).SequenceEqual(_record.AsSpan(0, Digest)))
+            {
+                saved.CopyTo(_record, 0);
+                _length = saved.Length;
+            }
+        }
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
+        catch (Exception ex)
+        {
+            _log("botMarker.cache read failed=" + ex.GetType().Name);
+            if (ex is not InvalidDataException) return;
+        }
+        _loaded = true;
+        foreach (var id in _humans) Remember(id, false);
+    }
+
+    private byte[] Fingerprint(long player) =>
+        SHA256.HashData(Encoding.ASCII.GetBytes(FormattableString.Invariant($"{_room}/{_start}/{player}")));
+
+    private bool Remember(long id, bool isBot)
+    {
+        var key = Fingerprint(id);
+        for (var i = Digest; i < _length; i += Digest)
+            if (_record.AsSpan(i, Digest).SequenceEqual(key)) return true;
+        if (isBot) return false;
+        if (_length < Capacity)
+        {
+            key.CopyTo(_record, _length);
+            _length += Digest;
+            _writes = Attempts;
+        }
+        return true;
+    }
+
+    internal bool HumanSeen(long id, bool isBot)
+    {
+        if (id == 0) return false;
+        if (_humans.Contains(id)) return true;
+        if (isBot && (!_loaded || !_checkedBots.Add(id))) return false;
+        if (_loaded && !Remember(id, isBot)) return false;
+        if (isBot) _log("botMarker.cache matched replacement");
+        _humans.Add(id);
+        return true;
+    }
+
+    internal bool Marked(long id, bool isBot, bool? online)
+    {
+        var human = HumanSeen(id, isBot);
+        // IsBot can arrive first. Only a later offline/online cycle can supersede an observed online replacement.
+        if (!isBot) _offlineAfterTakeover.Remove(id);
+        else if (human && online == true) _offlineAfterTakeover.TryAdd(id, false);
+        else if (online == false && _offlineAfterTakeover.ContainsKey(id)) _offlineAfterTakeover[id] = true;
+        return BotMarkerPlan.Marked(human, isBot && !_offlineAfterTakeover.GetValueOrDefault(id), online);
+    }
+
+    internal void Save()
+    {
+        if (_writes == 0 || _path == null) return;
+        _writes--;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            var temp = _path + "." + Guid.NewGuid().ToString("N");
+            var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                using (file) file.Write(_record, 0, _length);
+                File.Move(temp, _path, true);
+                _writes = 0;
+            }
+            catch
+            {
+                try { File.Delete(temp); }
+                catch (Exception ex) { _log("botMarker.cache cleanup failed=" + ex.GetType().Name); }
+                throw;
+            }
+        }
+        catch (Exception ex) { _log("botMarker.cache write failed=" + ex.GetType().Name); }
+    }
 }
 
 // The connection-lost icon 다 (drafts6/icons.py, user-chosen 2026-12-08): a white plug in a thick black outline turned 40

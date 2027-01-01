@@ -260,6 +260,143 @@ internal static class ShapeRaster
         return MathF.Sqrt(ex * ex + ey * ey);
     }
 
+    // A single square texture keeps FairyGUI's radial fill centred on the 394 x 85 rail.
+    internal const int InviteRailSize = 404, InviteLockSize = 76 * Density;
+    internal static byte[] InviteRail()
+    {
+        const int size = InviteRailSize;
+        var pixels = new byte[size * size * 4];
+        for (var row = 0; row < size; row++)
+            for (var col = 0; col < size; col++)
+            {
+                float x = col + .5f - size / 2, y = row + .5f - size / 2;
+                White(pixels, size, col, row, Coverage(Math.Abs(BoxDistance(x, y, -197, -42.5f, 197, 42.5f, 29)) - 3));
+            }
+        return pixels;
+    }
+
+    // Travel at constant speed along the perimeter. A linear angle races across the long sides.
+    internal static (float X, float Y, float Fill) InviteRimPoint(float progress)
+    {
+        const float arc = 29 * MathF.PI / 2, quarter = 168 + arc + 13.5f;
+        var side = Math.Min(progress, 1 - progress);
+        var d = Math.Min(side, .5f - side) * 4 * quarter;
+        var a = Math.Clamp(d - 168, 0, arc) / 29;
+        var x = Math.Min(d, 168) + 29 * MathF.Sin(a);
+        var y = 13.5f + 29 * MathF.Cos(a) - Math.Max(d - 168 - arc, 0);
+        if (side <= .25f) y = -y;
+        var turn = MathF.Atan2(x, -y) / (2 * MathF.PI);
+        return progress <= .5f ? (x, y, 1 - turn) : (-x, y, turn);
+    }
+
+    internal static byte[] InviteLock(bool open)
+    {
+        const int size = InviteLockSize;
+        var pixels = new byte[size * size * 4];
+        for (var row = 0; row < size; row++)
+            for (var col = 0; col < size; col++)
+            {
+                float x = (col + .5f) / Density - 38, y = (row + .5f) / Density - 38;
+                float sx = open ? x - 4.5f : x, sy = open ? y + 18 : y + 9;
+                var wire = sy < 0 ? Math.Abs(MathF.Sqrt(sx * sx + sy * sy) - 10.5f)
+                    : Math.Min(SegmentDistance(sx, sy, -10.5f, 0, -10.5f, open ? 1 : 10),
+                        SegmentDistance(sx, sy, 10.5f, 0, 10.5f, open ? 19 : 10));
+                var body = BoxDistance(x, y, -18.75f, -5.25f, 18.75f, 23.25f, 6.8f);
+                var color = wire <= 2.15f && body > 0 ? 0xffffff : 0x06050a;
+                if (body < -3.3f)
+                {
+                    color = BoxDistance(x, y, -15.5f, 15, 15.5f, 20.1f, 2) <= 0 ? 0xffa11f : 0xffd640;
+                    if (SegmentDistance(x, y, -13, -.5f, -6, -.5f) < .8f) color = 0xffffff;
+                    var dy = y - 6.7f;
+                    if (x * x + dy * dy <= 4.15f * 4.15f || y is >= 7 and <= 15.5f && Math.Abs(x) <= 1.8f + (y - 7) * .9f / 8.5f) color = 0x110f16;
+                }
+                var i = ((size - 1 - row) * size + col) * 4;
+                pixels[i] = (byte)(color >> 16); pixels[i + 1] = (byte)((color >> 8) & 255); pixels[i + 2] = (byte)(color & 255);
+                pixels[i + 3] = Byte(Coverage(Math.Min(body, wire - 5.1f) * Density));
+            }
+        return pixels;
+    }
+
+    // The replay capsule uses 16-unit marks beside a count and 18-unit marks on their own.
+    // Keep the holes transparent so the capsule colour comes through the clock and warning sign.
+    internal const int ReplaySize = 24;
+    internal static byte[] ReplayMark(ReplayPhase phase)
+    {
+        const int size = ReplaySize * Density;
+        var pixels = new byte[size * size * 4];
+        var scale = phase is ReplayPhase.Empty or ReplayPhase.Done or ReplayPhase.Partial ? 1f : 18f / 16;
+        for (int row = 0; row < size; row++)
+            for (int col = 0; col < size; col++)
+            {
+                float x = (col + .5f - size / 2) / (Density * scale), y = (row + .5f - size / 2) / (Density * scale);
+                float Line(float a, float b, float c, float d) => SegmentDistance(x, y, a, b, c, d);
+                float Point(float a, float b) => MathF.Sqrt((x - a) * (x - a) + (y - b) * (y - b));
+                float radius = Point(0, 0);
+                float distance;
+                switch (phase)
+                {
+                    case ReplayPhase.Ready:
+                        var angle = MathF.Atan2(y, x) * (180 / MathF.PI);
+                        var arc = angle is >= -149 and <= 139 ? MathF.Abs(radius - 6.35f) : float.MaxValue;
+                        distance = Math.Min(Math.Min(arc, Point(-4.79f, 4.17f)) - 1.35f,
+                            Math.Max(Math.Max(-8.5f - x, y + .5f), (x - y + .5f) * .7071f));
+                        break;
+                    case ReplayPhase.Queued:
+                        distance = Math.Min(MathF.Abs(radius - 6.71125f) - .96875f,
+                            Math.Min(Line(0, -3.8f, 0, .25f), Line(0, .25f, 3, 2.1f)) - 1.0075f);
+                        break;
+                    case ReplayPhase.Restoring:
+                        if (y > 0) { x = -x; y = -y; }
+                        var band = MathF.Atan2(y, x) * (180 / MathF.PI) is >= -162 and <= -37
+                            ? MathF.Abs(radius - 6.1f) : float.MaxValue;
+                        distance = Math.Min(Math.Min(band, Point(-5.8f, -1.89f)) - 1.271f,
+                            Math.Max(Math.Max(x - 7, y + 1.8f), (-x - y - 1) * .7071f));
+                        break;
+                    case ReplayPhase.Empty:
+                        x = Math.Abs(x);
+                        distance = Math.Min(Math.Min(Line(0, -5.5f, 4, -5.5f), Line(4, -5.5f, 7, -1)),
+                            Math.Min(Line(7, -1, 7, 5), Line(7, 5, 0, 5)));
+                        distance = Math.Min(distance, Math.Min(Line(7, -1, 3, -1),
+                            Math.Min(Line(3, -1, 2, 1), Line(2, 1, 0, 1)))) - 1.1f;
+                        break;
+                    case ReplayPhase.Done:
+                        distance = Math.Min(Line(-6.1f, -.1f, -1.6f, 4.6f), Line(-1.6f, 4.6f, 6.6f, -4.7f)) - 1.55f;
+                        break;
+                    case ReplayPhase.Partial:
+                        var triangle = Math.Max(y - 7.5f, (1.65f * Math.Abs(x) - y - 9) / 1.93f);
+                        var cutout = Math.Min(Line(0, -2.05f, 0, 2.2625f) - 1.13f, Point(0, 5.2f) - 1.19f);
+                        distance = Math.Max(triangle, -cutout);
+                        break;
+                    default:
+                        distance = Math.Min(Line(-4.7f, -4.7f, 4.7f, 4.7f), Line(-4.7f, 4.7f, 4.7f, -4.7f)) - 1.55f;
+                        break;
+                }
+                White(pixels, size, col, row, Coverage(distance * Density * scale));
+            }
+        return pixels;
+    }
+
+    // Staggered print dots, with the first centre two units inside the mask.
+    internal static byte[] Dots(int size, int columns, int rows, float dx, float dy, float radius, float growth = 0)
+    {
+        var pixels = new byte[size * size * 4];
+        for (var j = 0; j < rows; j++)
+            for (var i = 0; i < columns; i++)
+            {
+                var cx = (2 + dx * i + (j % 2) * MathF.Floor(dx / 2)) * Density;
+                var cy = (2 + dy * j) * Density;
+                var r = (radius + growth * i) * Density;
+                for (var y = Math.Max(0, (int)(cy - r - 1)); y < Math.Min(size, cy + r + 1); y++)
+                    for (var x = Math.Max(0, (int)(cx - r - 1)); x < Math.Min(size, cx + r + 1); x++)
+                    {
+                        var a = x + 0.5f - cx;
+                        var b = y + 0.5f - cy;
+                        White(pixels, size, x, y, Coverage(MathF.Sqrt(a*a + b*b) - r));
+                    }
+            }
+        return pixels;
+    }
+
     // Any polygon (points in mask pixels, y down), grown all round by `grow` pixels: the Delay Range's paper plane (2026-12-13).
     internal static byte[] Polygon(int size, (float X, float Y)[] points, float grow)
     {

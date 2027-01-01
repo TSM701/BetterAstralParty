@@ -62,11 +62,19 @@ internal static partial class TestCommands
         Pattern(Il("UI.UICom_PlayerInfo", "ConstructFromXML", 1), @"ldc.i4.3\nIL_[0-9a-f]+: call [^\n]*GetControllerAt\(System.Int32\)\nIL_[0-9a-f]+: stfld FairyGUI.Controller UI.UICom_PlayerInfo::isOnline", "The offline icon's controller");
         Pattern(Il("Core.Unit.BattleProperty", "UpdateBattleData", 2), @"BattleProperty::Online\nIL_[0-9a-f]+: ldarg.2\nIL_[0-9a-f]+: callvirt System.Boolean party.model.Player::get_OffLine\(\)\nIL_[0-9a-f]+: ldc.i4.0\nIL_[0-9a-f]+: ceq", "Online is the server player's OffLine inverted");
         Contains(Il("GameLogic.RoomPlayer", "get_IsBot", 0), new[] { "RoomPlayer::serverPlayer", "party.model.Player::get_IsBot()" }, "RoomPlayer.IsBot is the server player's flag");
+        Contains(Il("GameLogic.RoomPlayer", "get_Id", 0), new[] { "RoomPlayer::serverPlayer", "party.model.Player::get_Id()" }, "Replacement keeps the server player identity");
+        ExactMethod(native, "party.model.Room", "get_Id", "System.Int64");
+        ExactMethod(native, "party.model.Room", "get_StartTime", "System.Int64");
+        ExactMethod(native, "GameLogic.WatchLogic", "PlayerIsWatcher", "System.Boolean");
+        ExactMethod(native, "GameLogic.Replay.ReplaySession", "get_IsReplay", "System.Boolean");
         var playerInfo = native.MainModule.GetType("UI.UICom_PlayerInfo");
         Check(playerInfo.Fields.Single(field => field.Name == "txt_PlayerName").FieldType.FullName == "FairyGUI.GTextField"
             && playerInfo.Fields.Single(field => field.Name == "isOnline").FieldType.FullName == "FairyGUI.Controller"
             && native.MainModule.GetType("Core.Unit.BattleProperty").Fields.Single(field => field.Name == "Online").FieldType.FullName == "Tools.ReadOnlyReactiveProperty`1<System.Boolean>", "BOT Marker native fields");
-        Contains(ReadSource(context, "src/BotMarkerUi.cs"), new[] { "PlayerBars.Find(logic)", "player!.Get<bool>(\"IsBot\") == false) Humans.Add(id)", "Field(\"Online\")?.Get<bool>(\"Value\")",
+        Contains(ReadSource(context, "src/BotMarkerUi.cs"), new[] { "PlayerBars.Find(logic)", "player!.Get<bool>(\"IsBot\")", "Field(\"Online\")?.Get<bool>(\"Value\")",
+            "Get<long>(\"StartTime\")", "Get<bool>(\"IsReplay\") == false", "Call(\"PlayerIsWatcher\")?.Value<bool>() == false",
+            "_roster!.Marked(id, isBot, online)", "if (simulated >= 0) marked = simulated == 0", "Simulated.Clear()",
+            "if (players.Count != 0) _roster!.Save();",
             "owner.Call(\"GetChild\", \"n85\")", "owner.Call(\"GetChild\", \"n86\")", "if (!Compatibility.Allowed(Feature)) { if (Bars.Count > 0) Clear(); return; }", "catch (Exception ex) { Compatibility.Block(Feature, ex, Clear); }" },
             "BOT Marker reads the native icon's source, latches people and gives the native icon back on a preview or failure");
         // Issue #17: a two-digit count wrapped in its narrow label and showed only "1".
@@ -241,7 +249,7 @@ internal static partial class TestCommands
         foreach (var name in new[] { "txt_Name", "txt_HP", "graph_Line", "graph_Guide", "graph_Sign" }) Check(native.MainModule.GetType("UI.UICom_AttrInfo").Fields.Any(field => field.Name == name) && source.Contains("\"" + name + "\"", StringComparison.Ordinal), "Ally color field: " + name);
         Contains(source, new[] { "new Color(0.35f, 0.8f, 1f)", "Ui.Field(field)!.Set(\"color\", allyColor)" }, "Owned ally sky-blue style");
         Contains(source, new[] {
-            "!Plugin.PlayerIndicators.Value",
+            "playerUi && Plugin.PlayerIndicators.Value", "Plugin.MonsterSkills.Value",
             "VisibleCombatAdvisor.IsPve",
             "GameUi.FightOn(logic) && !FightPip.ShowsField",
             "Get<int>(\"characterType\") != 1",
@@ -266,8 +274,10 @@ internal static partial class TestCommands
         NoPattern(source, "GetCharacterName|new Material|renderQueue\\s*=|\"_ZTest\"|StyleWorldGraphics|SortingGroup|_world|ScreenToWorldPoint|DelegateSupport|Il2CppSystem.Action|beforeUpdate|PositionAboveHeads|NativeUi.OutlineTree", "No unsafe custom positioning/native callback/world renderer");
         // The 0.4.30 renderer's bytecode pin (Plate.Refresh against artifacts/backup-before-0.4.30) was retired on 2026-11-20 at the
         // user's decision: it guarded nothing that cannot be undone, and a Debug build always failed it.
-        Check(!source.Contains("Clear(\"unfocused\")", StringComparison.Ordinal) && source.Contains("if (!Application.isFocused) { _pressed = IntPtr.Zero; return; }", StringComparison.Ordinal) && source.IndexOf("Scan();", StringComparison.Ordinal) <= source.IndexOf("if (!Application.isFocused)", StringComparison.Ordinal), "Focus loss preserves plates and cancels click only");
-        foreach (var reason in new[] { "setting-off", "settings-open", "fight-active", "parent-hidden", "parent-changed", "not-pve", "players-unavailable", "exception" }) Check(source.Contains("Clear(\"" + reason + "\")", StringComparison.Ordinal), "Plate hide diagnostic: " + reason);
+        var scanAt = source.IndexOf("Scan(showPlayers, showSkills);", StringComparison.Ordinal);
+        Check(!source.Contains("Clear(\"unfocused\")", StringComparison.Ordinal) && source.Contains("if (!Application.isFocused) { _pressed = IntPtr.Zero; return; }", StringComparison.Ordinal) && scanAt >= 0 && scanAt < source.IndexOf("if (!Application.isFocused)", StringComparison.Ordinal), "Focus loss preserves plates and cancels click only");
+        foreach (var reason in new[] { "setting-off", "settings-open", "fight-active", "parent-hidden", "parent-changed", "not-pve", "exception" }) Check(source.Contains("Clear(\"" + reason + "\")", StringComparison.Ordinal), "Plate hide diagnostic: " + reason);
+        Contains(source, new[] { "ClearPlayers(\"players-unavailable\")", "ClearPlayers(\"exception\")" }, "Player failures preserve monster cooldowns");
         Contains(source, new[] { "if (!Plugin.Diagnostics.IsRecording || Time.unscaledTime < _diagnoseAt) return;", "_diagnoseAt = Time.unscaledTime + 1f;", "ownerMatches=", "ownerZero=", "animatorHidden=", "attached=", "if (state == _diagnosticState) return;", "Error(\"FieldBuff.inspect\", ex)" }, "Isolated deduplicated plate diagnostics");
         NoPattern(source, "Call\\(\"(ShowAttrInfo|RendererBuff|RefreshBuff)\"\\s*\\)|Call\\(\"ShowAttrInfo\"|HandCards|RequestGetHeroInfo|SetField\\(\"Com_AttrInfo\"|SetField\\(\"UpdateAction\"", "No native subscription/private data/existing object mutation");
         Contains(ReadSource(context, "src/ModUi.cs"), new[] { "PlayerIndicatorUi.Tick();", "Plugin.PlayerIndicators.Value = !Plugin.PlayerIndicators.Value", "\"PlayerIndicators\" => Plugin.PlayerIndicators.Value" }, "Independent field indicator setting/tick");

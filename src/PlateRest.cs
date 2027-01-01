@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace BetterAstralParty;
 
-// Name plates at rest (2026-12-25, for crowded fields; the user had the trials measured: figures in .claude/rules/performance.md). FairyGUI
+// Name plates at rest (2026-12-25, for crowded fields; the user had the trials measured: figures in .agents/skills/bap-guide/references/rules/performance.md). FairyGUI
 // walks every text and icon of every plate in every frame, about 2 ms of a 5 ms frame with 13 plates, although little in them
 // changes. Its cacheAsBitmap skips that walk while a picture stands in for the parts (_paintingInfo.flag 2). Here no picture is made: the
 // parts stay on the UI's layer, so Unity goes on drawing their last meshes and a plate looks as it did, and the batching that the game

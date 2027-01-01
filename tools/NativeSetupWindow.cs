@@ -74,7 +74,7 @@ namespace BetterAstralParty.Installation
         private readonly LinkLabel _language = new LinkLabel();
         private readonly object _gate = new object();
         private readonly List<string> _log = new List<string>(), _recent = new List<string>();
-        private bool _korean, _removal, _emergency, _busy, _gameRunning, _generation, _chosen, _confirmed, _shortcut, _recovery, _userCancelled, _hideConsole;
+        private bool _crashed, _korean, _removal, _emergency, _busy, _gameRunning, _generation, _chosen, _confirmed, _shortcut, _recovery, _userCancelled, _hideConsole;
         // The check's loaderConsole= state: "fresh" or "on" offer turning BepInEx's log window off; ticked by default only for fresh.
         private string _console = "";
         private View _view = View.Checking;
@@ -138,15 +138,18 @@ namespace BetterAstralParty.Installation
         private string Pick(string line) { return NativeSetupWindow.Pick(line, _korean); }
 
         // ---- engine work -----------------------------------------------------------------------------------------------
-        private void Work(Action job)
+        private void Work(Func<Action> job)
         {
-            _busy = true;
             var thread = new Thread(() => {
-                try { job(); }
-                catch (Exception error) { UI(() => Fail(error, false)); }
-                finally { UI(() => { _busy = false; }); }
+                Action finish;
+                try { finish = job(); }
+                catch (Exception error) { finish = () => Fail(error, false); }
+                // Release and transition together: a cancelled operation starts a fresh check.
+                UI(() => { _busy = false; if (!_crashed) finish(); });
             }) { IsBackground = true };
-            thread.Start();
+            _crashed = false; _busy = true;
+            try { thread.Start(); }
+            catch { _busy = false; throw; }
         }
         private void UI(Action action) { try { if (!IsDisposed) BeginInvoke(action); } catch (InvalidOperationException) { } }
         private void Say(string line)
@@ -172,6 +175,7 @@ namespace BetterAstralParty.Installation
             using (var done = new ManualResetEventSlim(false)) {
                 string[] context; lock (_gate) { context = _recent.ToArray(); _recent.Clear(); }
                 UI(() => {
+                    if (_crashed) { done.Set(); return; }
                     _runClock.Stop(); // the player's time on a question is not part of the run
                     _promptText = prompt; _promptContext = context;
                     _promptAnswer = new WindowsPromptAnswer(value => { answer = value; done.Set(); });
@@ -183,8 +187,10 @@ namespace BetterAstralParty.Installation
             return answer;
         }
 
-        private void Check()
+        private void Check(bool uninstall = false)
         {
+            if (_busy) return;
+            if (uninstall) _removal = true;
             _view = View.Checking; Render();
             Work(() => {
                 _steam = NativeMaintenanceEntry.FindSteamRoot(true, Say);
@@ -192,11 +198,11 @@ namespace BetterAstralParty.Installation
                 if (game == null)
                     try { game = NativeMaintenanceEntry.ResolveOperationGame(_supplied, _steam, _package, _removal, _emergency); }
                     catch (Exception error) when (error is InvalidOperationException || error is IOException || error is ArgumentException || error is UnauthorizedAccessException || error is ApplySafetyException) { Say(error.Message); }
-                if (game == null) { UI(() => { _view = View.NoGame; Render(); }); return; }
-                Preview(game);
+                if (game == null) return () => { _view = View.NoGame; Render(); };
+                return Preview(game);
             });
         }
-        private void Preview(string game)
+        private Action Preview(string game)
         {
             lock (_gate) _log.Add(T("— 미리 확인 —", "— Check —"));
             var lines = new List<string>(); Exception? failure; var watch = Stopwatch.StartNew();
@@ -209,7 +215,7 @@ namespace BetterAstralParty.Installation
             var version = lines.Select(line => Regex.Match(line, @"Version: ([0-9A-Za-z.+-]+);")).Where(match => match.Success).Select(match => match.Groups[1].Value).LastOrDefault() ?? "";
             var listing = lines.SkipWhile(line => !line.StartsWith("제거 대상 / Files to remove", StringComparison.Ordinal)).Skip(1).TakeWhile(line => line.StartsWith("  ", StringComparison.Ordinal)).Count();
             var moves = lines.Select(line => Regex.Match(line, @"([0-9]+) earlier reinstall records")).Where(match => match.Success).Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).FirstOrDefault();
-            UI(() => {
+            return () => {
                 _game = game; _installed = installed; _gameRunning = running; _version = version; _removeCount = listing; _historyMoves = moves; _estimate = estimate;
                 _recovery = lines.Any(line => line.StartsWith("WhatIf: verified pending maintenance", StringComparison.Ordinal));
                 _shortcut = lines.Any(line => line.StartsWith("Remove the matching BetterAstralParty shortcut only", StringComparison.Ordinal));
@@ -223,7 +229,7 @@ namespace BetterAstralParty.Installation
                 _hideConsole = _console == "fresh";
                 _generation = lines.Any(line => line.Contains("verified complete removal"));
                 if (code == 0) { _view = View.Ready; Render(); } else Fail(failure, true);
-            });
+            };
         }
         private string Operation { get { return _emergency ? "--force-uninstall" : _removal ? "--uninstall" : "--install"; } }
         // Seconds the real run takes, from the check the window just timed on this PC: the run repeats the check's reads
@@ -253,6 +259,7 @@ namespace BetterAstralParty.Installation
         }
         private void Execute()
         {
+            if (_busy) return;
             lock (_gate) { _log.Add(_emergency ? T("— 강제 제거 —", "— Force uninstall —") : _removal ? T("— 제거 —", "— Removal —") : T("— 설치 —", "— Installation —")); _runLines.Clear(); }
             _step = 0; _userCancelled = false; _runClock.Restart(); _view = View.Running; Render();
             var game = _game!;
@@ -269,13 +276,13 @@ namespace BetterAstralParty.Installation
                     if (line.StartsWith("취소했습니다.", StringComparison.Ordinal)) cancelled = true;
                 }, Ask, out failure);
                 SetupHost.StageObserved = null;
-                UI(() => {
+                return () => {
                     _runClock.Stop();
                     // A question the player cancelled leads back to a fresh check, never to a done or failed screen.
-                    if (cancelled || _userCancelled) { UI(Check); return; }
+                    if (cancelled || _userCancelled) { Check(); return; }
                     if (code == 0) { _finalLine = final; ExitCode = 0; _view = View.Done; Render(); }
                     else Fail(failure, false);
-                });
+                };
             });
         }
         private void Advance(string phase)
@@ -292,7 +299,7 @@ namespace BetterAstralParty.Installation
             _failureAction = action == null ? "" : Pick(action);
             _view = View.Failed; Render();
         }
-        internal void Crash(Exception error) { _busy = false; Fail(error, false); }
+        internal void Crash(Exception error) { _crashed = true; _promptAnswer?.Resolve(null); Fail(error, false); }
 
         private static string? InstalledVersion(string game)
         {
@@ -303,6 +310,7 @@ namespace BetterAstralParty.Installation
         }
         private void ChooseFolder()
         {
+            if (_busy) return;
             using (var dialog = new FolderBrowserDialog { Description = T("Steam의 설치된 파일 → 찾아보기로 연 Astral Party 폴더를 고르세요.", "Choose the Astral Party folder Steam opens from Installed Files → Browse."), ShowNewFolderButton = false }) {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 var selected = dialog.SelectedPath; _chosen = true;
@@ -311,9 +319,9 @@ namespace BetterAstralParty.Installation
                     string game;
                     try { game = NativeMaintenanceEntry.ResolveOperationGame(selected, _steam, _package, _removal, _emergency); }
                     catch (Exception error) when (error is InvalidOperationException || error is IOException || error is ArgumentException || error is UnauthorizedAccessException || error is ApplySafetyException) {
-                        UI(() => Fail(error, true)); return;
+                        return () => Fail(error, true);
                     }
-                    Preview(game);
+                    return Preview(game);
                 });
             }
         }
@@ -324,8 +332,8 @@ namespace BetterAstralParty.Installation
             Work(() => {
                 lock (_gate) _log.Add(T("— 진단 ZIP —", "— Diagnostics ZIP —"));
                 var code = NativeDiagnosticEntry.Run(new[] { "--diagnostics", "collect", "--game-root", game, "--language", language }, Say);
-                UI(() => MessageBox.Show(this, code == 0 ? T("진단 ZIP을 만들었습니다. 열린 폴더에서 확인한 뒤 직접 첨부하세요.", "The diagnostics ZIP is ready. Check it in the folder that opened, then attach it yourself.")
-                    : T("진단 ZIP을 만들지 못했습니다.", "The diagnostics ZIP could not be created."), Text, MessageBoxButtons.OK, code == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning));
+                return () => MessageBox.Show(this, code == 0 ? T("진단 ZIP을 만들었습니다. 열린 폴더에서 확인한 뒤 직접 첨부하세요.", "The diagnostics ZIP is ready. Check it in the folder that opened, then attach it yourself.")
+                    : T("진단 ZIP을 만들지 못했습니다.", "The diagnostics ZIP could not be created."), Text, MessageBoxButtons.OK, code == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
             });
         }
         private void ShowLog()
@@ -450,7 +458,7 @@ namespace BetterAstralParty.Installation
             var primary = _removal ? T("제거", "Uninstall") : same ? T("다시 설치", "Reinstall") : update ? T("업데이트", "Update") : T("설치", "Install");
             Footer(new[] { (T("취소", "Cancel"), false, (Action)Close, true), (primary, true, (Action)Execute, !_removal || _removeCount != 0 || _recovery || _shortcut) },
                 _removal ? new[] { (T("자세히 보기", "Details"), (Action)ShowLog) }
-                    : new[] { (T("제거", "Uninstall"), (Action)(() => { _removal = true; Check(); })), (T("진단 ZIP 만들기", "Diagnostics ZIP"), (Action)Diagnostics) });
+                    : new[] { (T("제거", "Uninstall"), (Action)(() => Check(true))), (T("진단 ZIP 만들기", "Diagnostics ZIP"), (Action)Diagnostics) });
         }
         private void RenderRunning()
         {

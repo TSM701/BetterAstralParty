@@ -265,7 +265,16 @@ internal static class ModText
         ["리플레이 저장 한도 해제"] = "Remove Replay Save Limit",
         ["미니 슬라임 불투명도"] = "Mini Slime Opacity",
         ["루루의 잠재 능력으로 칸 위에 생기는\n미니 슬라임의 불투명도입니다.\n100%는 원래대로 보입니다."] = "Opacity of the Mini Slimes that Lulu's Potential puts on panels.\n100% leaves them unchanged.",
-        ["리플레이를 개수 제한 없이 저장하고\n사본을 따로 보관합니다.\n캐시 정리로 지워진 리플레이는\n다음 실행 때 되살립니다.\n사본 위치:\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"] = "Saves any number of replays and keeps separate copies.\nReplays deleted by the cache cleanup are restored on the next launch.\nCopies are in\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays",
+        ["리플레이를 개수 제한 없이 저장하고\n사본을 따로 보관합니다.\n게임에서 리플레이를 지워도\n사본은 남습니다.\n사본 위치:\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"] = "Saves any number of replays and keeps separate copies.\nDeleting a replay in the game keeps its copy.\nCopies are in\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays",
+        ["리플레이 복원"] = "Restore Replays",
+        ["오류 코드"] = "Error code",
+        ["게임에 없는 리플레이를\n사본에서 모두 복원합니다."] = "Restores all missing replays from copies.",
+        ["복사 중"] = "Copying",
+        ["복원 중"] = "Restoring",
+        ["복원 실패"] = "Restore failed",
+        ["일부 복원"] = "Some restored",
+        ["복원 완료"] = "Restored",
+        ["복원할 항목 없음"] = "Nothing to restore",
         ["사본 폴더 열기"] = "Open Copies Folder",
         ["리플레이 사본이 있는 폴더를\n파일 탐색기로 엽니다.\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays"] = "Opens the folder with the replay copies in File Explorer.\n%LOCALAPPDATA%\\\nBetterAstralParty\\Replays",
         ["게임 기본 개수까지만 저장하고\n사본을 만들지 않습니다."] = "Saves only as many replays as the game allows, without copies.",
@@ -291,6 +300,10 @@ internal static class ModText
         ["방 ID·비밀번호 복사"] = "Copy Room ID & Password",
         ["방 대기 화면"] = "Room screen",
         ["방 ID와 비밀번호 옆 복사 버튼을 누르면\n그 값을 복사합니다."] = "Click the button next to the room ID or password to copy it.",
+        ["초대 후 시작 버튼 잠금"] = "Lock Start After Inviting",
+        ["방·매칭 대기 화면"] = "Room and matchmaking lobbies",
+        ["초대를 보내고 창이 닫힐 때\n마우스가 시작 버튼 위에 있으면\n최대 3초간 클릭을 막습니다.\n마우스를 버튼 밖으로 옮기면\n잠금이 바로 풀립니다."] = "If your pointer is over the start button when the window closes after an invite, clicks are blocked for up to 3 seconds.\nMove the pointer off the button to unlock it immediately.",
+        ["초대를 보낸 직후에도\n시작 버튼을 누를 수 있습니다."] = "You can click the start button right after sending an invite.",
         ["방 설정 기억"] = "Remember Room Settings",
         ["방 생성 화면"] = "Create Room screen",
         ["방을 만들 때 고른 비밀번호, 맵, 생각 시간,\n난이도, 방 태그를 다음 실행 때 채웁니다."] = "Fills in your last room's password, map, time limit, difficulty and room tag on the next launch.",
@@ -317,7 +330,8 @@ internal static class ModText
         ["KO·생존에 필요한 주사위 눈을\n밝게 보여줍니다."] = "Lights up the dice faces needed to KO or survive.",
         ["클릭해도 열지 않습니다."] = "Clicking a ping does not open anything.",
         ["추가 정보를 보여주지 않습니다."] = "Does not show extra information.",
-        ["인디케이터를 보여주지 않습니다."] = "Does not show indicators.",
+        ["플레이어 인디케이터를 보여주지 않습니다."] = "Hides player indicators.",
+        ["몬스터 스킬 쿨타임을 보여주지 않습니다."] = "Hides monster skill cooldowns.",
         ["기록하지 않습니다."] = "Does not record logs.",
         ["소리를 그대로 둡니다."] = "Leaves the game sound on.",
         ["프레임을 그대로 둡니다."] = "Leaves the frame rate unchanged.",
@@ -372,6 +386,8 @@ internal static class ModText
         ["자동 보관"] = "Automatic Backup",
         ["지금 보관"] = "Back Up Now",
         ["보관본 불러오기"] = "Load Backup",
+        ["보관 실패"] = "Backup failed",
+        ["불러오기 실패"] = "Load failed",
         ["보관 폴더 열기"] = "Open Backup Folder",
         ["한 번 더 누르세요"] = "Press Again",
         ["먼저 지금 보관을 누르세요"] = "Press Back Up Now First",
@@ -518,7 +534,10 @@ internal static class ModText
         ["카드·칩 핑 말풍선을 클릭하면\n원본 이미지와 설명이 열립니다."] = "Clicking a card or chip ping opens its image and description.",
         ["양쪽의 손패 장수·공개 효과와\n반격 가능 여부를 보여줍니다.\n아이콘에 마우스를 올리면 설명이 나옵니다."] = "Shows both sides' hand counts and public effects, and whether they can counterattack.\nHover an icon for its description.",
         ["슈슈 쉴드 효과"] = "Shiyu-Shiyu Shield Effect",
-        ["플레이어 이름·HP와 공개 효과를 보여줍니다.\n효과 아이콘을 클릭하면 설명이 열립니다."] = "Shows player names, HP and public effects.\nClick an effect icon for details.",
+        ["플레이어 이름·HP·공개 효과와\n반격 아이콘을 보여줍니다.\n효과 아이콘을 클릭하면\n설명이 열립니다."] = "Shows player names, HP, public effects and counterattack icons.\nClick an effect icon for details.",
+        ["몬스터 스킬 쿨타임"] = "Monster Skill Cooldowns",
+        ["몬스터 이름 옆"] = "Beside monster names",
+        ["몬스터 이름 옆 시계에\n스킬별 쿨타임을 표시합니다.\n마우스를 올리면\n해당 스킬의 설명이 나옵니다."] = "Clocks beside monster names show each skill's cooldown.\nHover over a clock for that skill's description.",
         ["본명 또는 이명으로 표시합니다."] = "Displays character names or titles.",
         ["공개 전투 계산까지 자세히 기록합니다.\n내 PC에만 저장됩니다."] = "Records detailed logs, including public battle calculations. Saved on this PC only.",
         ["게임 소리를 끄고\n돌아오면 다시 켭니다."] = "Mutes the game in the background and restores the sound when you return.",
@@ -560,9 +579,9 @@ internal static class ModText
         ["둘 다 표시"] = "Show Both",
         ["KO 확률이 가장 높은\n카드 조합을 추천합니다."] = "Recommends the cards with the best chance to KO.",
         ["내 KO 확률이 가장 낮은\n카드 조합을 추천합니다."] = "Recommends the cards with the lowest KO Risk.",
-        ["KO 확률이 크게 떨어지지 않게\n카드를 덜 쓰는 조합을 추천합니다."] = "Recommends fewer cards without losing much KO chance.",
-        ["내 KO 확률이 크게 오르지 않게\n카드를 덜 쓰는 조합을 추천합니다."] = "Recommends fewer cards without raising KO Risk much.",
-        ["카드를 아끼는 조합은 실선,\n더 내면 유리한 카드는 점선입니다."] = "Solid outline: card-saving set.\nDashed: add for the best chance.",
+        ["KO 확률이 크게 떨어지지 않게\n카드를 덜 쓰는 조합을 추천합니다."] = "Recommends fewer cards with a similar KO chance.",
+        ["내 KO 확률이 크게 오르지 않게\n카드를 덜 쓰는 조합을 추천합니다."] = "Recommends fewer cards with similar KO Risk.",
+        ["카드를 아끼는 조합은 실선,\n더 내면 유리한 카드는 점선입니다."] = "Solid for fewer cards.\nAdd dashed to boost odds.",
         ["코스트"] = "Cost",
         ["카드를 추천하지 않습니다."] = "Does not recommend cards.",
         ["전투 손패 카드"] = "Your hand in battle",
@@ -689,6 +708,8 @@ internal static class ModText
         "airbagShow" => "모든 전투에서 에어백 연출 보기 켜기/끄기",
         "pipSolo" => "Fight PiP 혼자 시험: 상대 말풍선",
         "fakeBuffs" => "버프 캡슐에 가짜 버프 채우기/제거",
+        "inviteGuard" => "초대 후 시작 버튼 잠금 테스트",
+        "replayErrors" => "리플레이 복원 오류 미리보기",
         "settingUnavailable" => "포인터 아래 설정 '사용 불가' 보기/복구",
         "uiMeasure" => "UI 측정 모드 켜기/끄기",
         "shapeGuard" => "둥근 도형 보호 켜기/끄기",
@@ -698,13 +719,18 @@ internal static class ModText
     // An on/off item's capsule (DevMenu.Toggled): its label with the new state.
     internal static string DevMenuToggled(string id, bool on) => DevMenuItem(id).Replace("켜기/끄기", on ? "켜짐" : "꺼짐");
     internal static string DevMenuFakeBuffs(int count) => count == 0 ? "버프 캡슐 · 가짜 버프 제거" : $"버프 캡슐 · 가짜 버프로 {count}개까지 채움";
+    internal static string DevMenuReplayErrors(int step) => DevMenuItem("replayErrors") + (step == 0 ? " 종료" : $" · {step}/5");
+    internal static string DevMenuInviteBusy => "이미 잠겨 있습니다";
+    internal static string DevMenuReplayBusy => "복원 중에는 미리보기를 사용할 수 없습니다";
     // A pick its action could not run: what it needs.
-    internal static string DevMenuMiss(string id) => DevMenuItem(id) + " · " + id switch
+    internal static string DevMenuMiss(string id) => DevMenuItem(id) + " · " + (id switch
     {
         "botMarker" => "포인터를 플레이어 바 위에 두고 누르세요",
         "settingUnavailable" => "포인터를 설정 줄 위에 두고 누르세요",
+        "inviteGuard" => "시작 버튼에 마우스를 올리세요",
+        "replayErrors" => "복원 줄에 마우스를 올리세요",
         _ => "지금은 실행되지 않음",
-    };
+    });
     // pipGuide outside a watched fight that started full screen.
     internal static string DevMenuGuideLater(bool fullStart) => fullStart
         ? "Fight PiP 안내 · 다음 관전 전투에서 표시"

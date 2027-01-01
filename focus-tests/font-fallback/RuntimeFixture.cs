@@ -121,13 +121,16 @@ internal static class FontFallbackCheck
         Check(FontFallbackState.Characters.Contains('·') && FontFallbackState.Characters.Count == 6, "normal parsed text checks the complete field/camera heading");
         Check(FontFallbackState.Selected(label) == "Native" && FontFallbackState.OsEnumerations == 0, "native coverage preserves native font without OS enumeration");
 
-        FontFallbackState.Reset(c => c != '·'); label = FontFallbackState.Label(title); ModFont.Track(label);
+        FontFallbackState.Reset(c => c != '·'); label = FontFallbackState.Label(title); ModFont.Track(label, reset: true);
         Check(FontFallbackState.Selected(label) == "Malgun Gothic", "verified missing glyph switches the whole label");
         var format = label.Get("textFormat")!;
         Check(format.Field("outline")!.Value<float>() == 1f && format.Field("faceDilate")!.Value<float>() == 0f, "OS fallback uses pixel-stroke formatting");
         FontFallbackState.Parsed(label, "전투 추천"); ModFont.Track(label);
         Check(FontFallbackState.Selected(label) == "Native" && format.Field("outline")!.Value<float>() == .6f && format.Field("faceDilate")!.Value<float>() == .2f && format.Field("outlineSoftness")!.Value<float>() == .3f && format.Field("underlaySoftness")!.Value<float>() == .4f, "return to native restores owned format changes");
 
+        FontFallbackState.Parsed(label, title); ModFont.Track(label);
+        Check(FontFallbackState.Selected(label) == "Malgun Gothic" && format.Field("outline")!.Value<float>() == 1f,
+            "Switching back to a description with a missing glyph reapplies the fallback on the same label");
         FontFallbackState.Reset(c => c != '·', available: false); label = FontFallbackState.Label(title); ModFont.Track(label);
         Check(FontFallbackState.Selected(label) == "Native", "unavailable OS font leaves native rendering unchanged");
         FontFallbackState.Reset(c => c != '·', os: c => c != '·'); label = FontFallbackState.Label(title); ModFont.Track(label);

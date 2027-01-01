@@ -940,8 +940,45 @@ internal static class ModText { internal static string Text(string text) => text
 """"""";
 
     private const string GeneralKoMinimum1 = """""""
+// Exercise the production latch with projected header positions, including a wide first frame in Fight PiP.
+static class DefenseFaces {
+    static (int Step, bool Ended, bool Chosen) _moved;
+    static RuntimeObject _ui;
+    static object? _attacker = null, _placed;
+    static bool _fresh;
+    static float _partedAt, _hideAt, _headers, _busyUntil, gap;
+    const int _attack = 0, _defense = 1;
+    static int reads;
+    static (float X, float Y)? Plate(int side) { reads++; return (side * gap, 300); }
+__FOLLOW__
+    public static void Run() {
+        foreach (var scale in new[] { .375f, 1f, 4 / 3f })
+        foreach (var cards in new[] { 2, 3 })
+        foreach (var roll in new[] { 4, 5 }) {
+            _ui = RuntimeObject.Node(("height", RuntimeObject.Number(1080 * scale)));
+            _fresh = true; _partedAt = _hideAt = -1;
+            void Frame(int step, float distance, int time, bool grid, int expectedReads) {
+                _moved.Step = step; gap = distance * scale; reads = 0;
+                if (!Follow(time) || (_partedAt >= 0) != grid || reads != expectedReads)
+                    throw new Exception($"Defense layout at step {step}, gap {distance}, parted at {_partedAt}, {reads} header reads");
+            }
+            Frame(cards, 1027, 1, false, 2);
+            Frame(cards, 487, 2, false, 2);
+            Frame(roll, 487, 3, false, 2);
+            Frame(roll, 1027, 4, true, 2);
+            Frame(5, 487, 5, true, 0);
+            _hideAt = 6;
+            Frame(2, 487, 6, true, 0);
+            _hideAt = -1; _placed = new object();
+            Frame(cards, 487, 7, false, 2);
+            if (_placed != null) throw new Exception("Returning to cards must redraw even at the same position");
+            Frame(4, 1027, 8, true, 2);
+            Frame(cards, 1027, 9, false, 2);
+        }
+    }
+}
 public static class FocusedCombat {
-    public static void Run() { CombatEffectsCheck.Run(); Schema(); }
+    public static void Run() { CombatEffectsCheck.Run(); Schema(); DefenseFaces.Run(); }
     public static void Thresholds() {
         typeof(CombatEffectsCheck).GetMethod("CheckThresholdRanges", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null);
     }

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace BetterAstralParty;
 
 // 차단 목록 한도 해제 / Remove Blacklist Limit (편의 기능; default ON; user-requested 2026-12-15, rules in
-// .claude/rules/blacklist.md). The server keeps at most 30 blacklisted players (the Global table's FRIEND_BLACKLIST_NUMBLIMIT).
+// .agents/skills/bap-guide/references/rules/blacklist.md). The server keeps at most 30 blacklisted players (the Global table's FRIEND_BLACKLIST_NUMBLIMIT).
 // While ON:
 // - with the server's list full, the game's own block buttons (a profile's, a match record's) put the player into the mod's
 //   list instead of asking the server, and the profile's unblock button takes such a player out again;

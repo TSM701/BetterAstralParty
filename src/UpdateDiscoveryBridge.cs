@@ -29,6 +29,6 @@ internal static class UpdateDiscoveryBridge
         var candidate = result.Status == ReleaseUpdateStatus.Available
             && result.Release is { TransitionCandidate: true } lower && lower.Generation == discovery.Generation;
         automatic.Context(release?.DownloadRequest(current, discovery.Channel),
-            release?.Generation ?? discovery.Generation, candidate);
+            release?.Generation ?? discovery.Generation, candidate, releaseAvailable: release != null);
     }
 }

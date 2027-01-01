@@ -62,7 +62,11 @@ internal static partial class TestCommands
             Check(!Regex.IsMatch(source.Replace(window, ""), @"(?im)^\s*(?:call|start)\s"), file + " retains synchronous exit code outside the window route");
         }
         // Every prompt the window can meet maps to its buttons: a [y/N] consent, an "r: … Enter" recheck or the "1 / 2" choice.
-        Contains(ReadSource(context, "tools/NativeSetupWindow.cs"), new[] { "prompt.Contains(\"[y/N]\")", "prompt.StartsWith(\"r: \", StringComparison.Ordinal) && prompt.Contains(\"Enter\")", "prompt.Contains(\"1 / 2\")" }, "Install window prompt kinds");
+        var setupWindow = ReadSource(context, "tools/NativeSetupWindow.cs");
+        Contains(setupWindow, new[] { "prompt.Contains(\"[y/N]\")", "prompt.StartsWith(\"r: \", StringComparison.Ordinal) && prompt.Contains(\"Enter\")", "prompt.Contains(\"1 / 2\")" }, "Install window prompt kinds");
+        foreach (var setupAction in new[] { "Check", "Execute", "ChooseFolder" })
+            Check(Regex.IsMatch(setupWindow, @"private void " + setupAction + @"\([^)]*\)\s*\{\s*if \(_busy\) return;"), "Install window blocks " + setupAction + " before changing state during diagnostics");
+        Contains(setupWindow, new[] { "() => Check(true)", "if (game == null || _busy) return;", "UI(() => { _busy = false; if (!_crashed) finish(); });", "_crashed = true; _promptAnswer?.Resolve(null);" }, "Install window serializes diagnostics and maintenance through the completion callback");
         var prompts = 0;
         foreach (var file in new[] { "tools/NativeInstall.cs", "tools/NativeUninstall.cs", "tools/NativeEmergencyUninstall.cs", "tools/NativeMaintenance.cs", "tools/NativeSteamMaintenance.cs" })
             foreach (Match prompt in Regex.Matches(ReadSource(context, file), @"(?:[Cc]onsent|Choice)\((?:consent, )?""([^""]+)""")) {
@@ -146,9 +150,13 @@ internal static partial class TestCommands
         var made = plugin.IndexOf("SettingsFile = new SettingsFile(Config,", StringComparison.Ordinal);
         var safe = plugin.IndexOf("SafeModeUpdater.Start();", StringComparison.Ordinal);
         var released = Regex.Matches(plugin, @"(?m)^ +SettingsFile\.Release\(\);$").Select(match => match.Index).ToArray();
-        Check(made >= 0 && made < plugin.IndexOf("Config.Bind(", StringComparison.Ordinal) && released.Length == 2
+        var bind = plugin.IndexOf("BindSettings(Config);", StringComparison.Ordinal);
+        Check(made >= 0 && made < bind && bind < safe && released.Length == 2
             && released[0] > safe && Regex.IsMatch(plugin[released[0]..], @"\A +SettingsFile\.Release\(\);\r?\n +return;")
-            && released[1] > plugin.LastIndexOf("Config.Bind(", StringComparison.Ordinal), "Settings are written once, after the last Bind and before the safe-mode return");
+            && released[1] > released[0], "Settings are written once, after the last Bind and before the safe-mode return");
+        Check(!MethodFragment(plugin, "private void LoadCore").Contains("Config.Bind(", StringComparison.Ordinal)
+            && plugin.IndexOf("RestoreIfMissing(SettingsBackup.Folder, BindSettings,", StringComparison.Ordinal) > made
+            && plugin.IndexOf("RestoreIfMissing(", StringComparison.Ordinal) < bind, "Startup validation and safe mode use the same bindings");
         foreach (var path in Directory.EnumerateFiles(Path.Combine(context.Root, "src"), "*.cs"))
             if (Path.GetFileName(path) is not ("SettingsFile.cs" or "UpdatePreferencesBridge.cs"))
                 Check(!File.ReadAllText(path).Contains(".SaveOnConfigSet =", StringComparison.Ordinal), "Only SettingsFile decides when BepInEx saves: " + Path.GetFileName(path));
@@ -193,6 +201,10 @@ internal static partial class TestCommands
             "Update Settings from the update notice scrolls to the update rows");
         Contains(ReadSource(context, "src/ModUi.cs"), new[] { "TickSearch();", "|| Typing()) return;", "case \"SearchClear\": SetQuery(\"\"); return;", "EndSearch();", "Place(slider, action);" },
             "Settings search is polled, keeps the slider arrow keys while typing and ends on tabs and opens");
+        Contains(search, new[] { "MatchHelp[_root.Pointer] = action;", "MatchHelp.Clear();", "TextY(_lead)", "TextY(_sentence)", "TextY(_tagText) - tagY" },
+            "Search matches have their own hover targets and align text in the whole line");
+        Contains(ReadSource(context, "src/ModUi.cs"), new[] { "Searching && MatchHelp.ContainsKey(item.Pointer)", "if (MatchHelp.ContainsKey(current)) { _pressed = IntPtr.Zero; return; }" },
+            "Search excerpts show help without arming the matched action");
         Check(native.MainModule.GetType("FairyGUI.GObject").Methods.Any(method => method.Name == "get_resourceURL" && method.ReturnType.FullName == "System.String")
             && native.MainModule.GetType("FairyGUI.UIPackage").Methods.Any(method => method.Name == "CreateObjectFromURL" && method.Parameters.Count == 1), "Native button clone by resource URL");
         Contains(ReadSource(context, "src/BattleMenuUi.cs"), new[] { "\"SettingInBattleWindow\", \"SinglePlayerSettingInBattleWindow\"", "\"btn_OpenSetting\", \"btn_AudienceOpenSetting\"", "ModUi.OpenFromBattleMenu()" }, "Mod settings entry uses audited in-battle windows");
@@ -275,15 +287,31 @@ internal static partial class TestCommands
             "MenuLayout.StateHelp(action, ToggleEnabled(action), mode)", "case \"MatchFocus\": Plugin.MatchFocus.Value = !Plugin.MatchFocus.Value; break;",
             "case \"FieldZoom\": Plugin.FieldZoom.Value = !Plugin.FieldZoom.Value; break;" }, "Settings input");
         Contains(source, new[] { "!Inert(current) && !hit!.Get<bool>(\"grayed\") && !Locked(ActionOf(current))) Apply(", "slider.Set(\"touchable\", active);",
-            "row.Button.Pointer == _hovered && !Locked(action)", "button.Set(\"alpha\", Locked(action) ? 0.5f : 1f);" },
+            "row.Locked = Locked(action);", "action == hovered && !row.Locked", "row.Button.Set(\"alpha\", label);",
+            "if (!slider.Get<bool>(\"visible\") || Locked(action))", "row.Track!.Set(\"alpha\", control);" },
             "Options under an OFF parent or tuned switch dim, ignore clicks and slider drags, and keep their values");
         var trace = Regex.Match(source, @"(?s)private static void TraceInput\(.*?(?=    private static bool ToggleEnabled)");
         Check(trace.Success && trace.Value.Contains("Plugin.Diagnostics.Write(", StringComparison.Ordinal) && !Regex.IsMatch(trace.Value, @"(?:\.Call\(|\.Get<|\.Get\(|\.Field\()"), "Sampled trace reads no extra native objects");
         var features = new[] { "ActionAdvice", "AirbagStand", "KoDiceTarget", "PingDetails", "BattleStatus", "ShushuShield", "PlayerIndicators", "NameStyle", "GroupHand", "FieldZoom",
-            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget", "BotMarker", "RoomCopy", "RememberRoom", "FightPipOwnStart", "FreeCameraRotation", "BlacklistLimit", "SkillCheck", "AirbagShow", "IssueReport", "CardAdviceAttack", "CardAdviceDefend" };
+            "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "IndicatorDisplay", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "DicePin", "EncounterAdvice", "DefenseAdvice", "CardAdvice", "ShootingStarShow", "KoCardHover", "KoSpectator", "StatusHand", "StatusEffects", "CounterIcons", "ShushuMaster", "PlayerTab", "PlayerTabHand", "PlayerTabRole", "PlayerTabSkill", "OldReplays", "WalkDirection", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "FightPipStart", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "KoShownTarget", "BotMarker", "RoomCopy", "RememberRoom", "FightPipOwnStart", "FreeCameraRotation", "BlacklistLimit", "SkillCheck", "AirbagShow", "IssueReport", "CardAdviceAttack", "CardAdviceDefend", "ReplayRestore", "MonsterSkills", "InviteGuard" };
         for (var row = 0; row < features.Length; row++) Check(source.Contains($"AddToggle(\"{features[row]}\", MenuLayout.ToggleY({row}));", StringComparison.Ordinal), "Feature right column: " + features[row]);
         var general = new[] { "UpdateChannel", "Update", "UpdateDownload", "AutoUpdate", "UpdateAuth", "UpdateSignOut", "DiagnosticsCollect",
             "SuppressNotices", "UpdateNotifications", "SettingsAutoKeep", "SettingsSave", "SettingsLoad", "SettingsReset", "InputAttentionSound", "WindowRatio", "WindowSize", "PlateRest", "PanelSort", "BackgroundFrameLimit" };
+        Contains(source, new[] { "_replayRow.Display(ReplayKeeper.RestoreStatus)", "_replayBadge?.Shown != ReplayDisplay", "new ReplayBadge(button)).Show(ReplayDisplay)" },
+            "A fast restore with a repeated result refreshes the busy badge drawn by the click");
+        Contains(source.ReplaceLineEndings("\n"), new[] { "if (!rebuilding)\n        {\n            _replayRow = default;", "ClosePanel(true, rebuilding: reopen);",
+            "_replayRow.Open(ReplayKeeper.RestoreBusy);", "|| !_replayRow.BeginRestore())) return;" },
+            "A real close dismisses replay results, a rebuild keeps them, and a preview blocks restore");
+        var backup = source[source.IndexOf("case \"SettingsSave\":", StringComparison.Ordinal)..source.IndexOf("case \"SettingsReset\":", StringComparison.Ordinal)];
+        Check(backup.IndexOf("_changedAt = -10;", StringComparison.Ordinal) >= 0
+            && backup.IndexOf("_changedAt = -10;", StringComparison.Ordinal) < backup.IndexOf("if (load && !confirmed)", StringComparison.Ordinal)
+            && Regex.IsMatch(backup, @"(?s)catch \(Exception ex\)\s*\{\s*_failedBackup = action;[^}]+throw;\s*\}")
+            && !backup.Contains("SettingsFile.Release()", StringComparison.Ordinal), "A failed backup cannot reach the applied trace or reuse a previous Saved footer");
+        Contains(source, new[] { "if (action == _failedBackup)", "var state = action == _failedBackup ?", "Time.unscaledTime >= _loadArmedUntil" },
+            "Manual backup failures stay on their own row and a load confirmation expires");
+        Check(Regex.IsMatch(MethodFragment(source, "private static void TickSettings"), @"Time.unscaledTime >= _resetArmedUntil\)\s*\{\s*_resetArmedUntil = 0;\s*Refresh\(\);")
+            && Regex.IsMatch(MethodFragment(source, "private static void ClosePanel"), @"if \(!rebuilding\)\s*\{[^}]*_resetArmedUntil = 0;"),
+            "Reset confirmation expires visibly and a real close disarms it");
         // The folder rows became round buttons inside their switch rows (2026-11-18).
         Check(source.Contains("foreach (var (owner, inline) in MenuLayout.InlineButtons) if (owner == action) AddInline(toggle, action, inline, width, height);", StringComparison.Ordinal)
             && source.Contains("Inline.ContainsKey(item.Pointer) || Controls.ContainsKey(item.Pointer)", StringComparison.Ordinal)
@@ -292,7 +320,11 @@ internal static partial class TestCommands
         for (var row = 0; row < general.Length; row++) Check(source.Contains($"AddToggle(\"{general[row]}\", MenuLayout.ToggleY({row + 7}));", StringComparison.Ordinal), "General setting row: " + general[row]);
         Contains(source, new[] { "AddToggle(\"MatchFocus\", MenuLayout.ToggleY(4));", "foreach (var action in MenuLayout.Sliders)", "AddToggle(\"Diagnostics\", 190);", "AddToggle(\"MuteUnfocused\", 255);",
             "AddToggle(\"InputAttention\", 320);", "var x = MenuLayout.SettingsX + MenuLayout.RowX + MenuLayout.Indent(action);", "MoveIntoSettings(button, MenuLayout.SettingY(action)", "toggle.Call(\"SetSize\", width, height);",
-            "if (!MenuLayout.FixedControl(action)) MoveIntoSettings(button, MenuLayout.SettingY(action)", "MoveIntoSettings(Labels[action], MenuLayout.SettingY(action) + MenuLayout.SliderLabelOffsetY(action));", "Labels[\"Saved\"] = NativeUi.Label(_sheet, \"\", MenuLayout.FooterTextX, MenuLayout.FooterY + 7, 315, 30, 18);",
+            "if (!MenuLayout.FixedControl(action)) MoveIntoSettings(button, MenuLayout.SettingY(action)",
+            "MoveIntoSettings(Labels[action], MenuLayout.SettingY(action));", "MoveIntoSettings(Labels[action + \"Value\"], MenuLayout.SettingY(action));",
+            "MenuLayout.SliderLabelWidth(action), height);", "MenuLayout.SliderValueWidth(action), height, size);",
+            "MenuLayout.SliderArea(action);", "row.LineHover?.Set(\"alpha\", hot);",
+            "Labels[\"Saved\"] = NativeUi.Label(_sheet, \"\", MenuLayout.FooterTextX, MenuLayout.FooterY + 7, 315, 30, 18);",
             "Labels[\"HelpTitle\"] = NativeUi.Label(helpArea, \"\", 18, 14, 324, 40, 27);", "Labels[\"HelpTitle\"].Set(\"singleLine\", true);", "Labels[\"HelpTitle\"].Set(\"autoSize\", 3);",
             "Labels[\"Saved\"].Set(\"singleLine\", true);", "Labels[\"Saved\"].Set(\"autoSize\", 3);",
             "var saved = Time.unscaledTime - _changedAt < 1.6f && !Plugin.SettingsFile.Unsaved ? ModText.Text(\"✓ 저장됨\") : $\"{AprilFools.Name} v{Plugin.Version}\";",
@@ -334,7 +366,7 @@ internal static partial class TestCommands
     {
         // Settings-file keys of the public releases up to 2026.12.7 (list made for 2026.11.2 on 2026-11-20, user-approved): a key renamed or dropped resets that
         // setting for every player, and no check held them before. Every one must still be bound; add a release's new keys when
-        // it is published (CLAUDE.md Code names: settings-file keys are never renamed).
+        // it is published (AGENTS.md Code names: settings-file keys are never renamed).
         var released = new[] {
             ("일반", "활성화"), ("화면", "최종 피해 표시"), ("화면", "KO 최소 조건 표시"), ("화면", "캐릭터 본명 표시"), ("화면", "카드 확대 팝업"),
             ("화면", "손패 기능별 정렬"), ("화면", "전투 공개 상태"), ("화면", "슈슈 쉴드 표시"), ("화면", "슈슈 쉴드 방어 제한"), ("편의", "자동 감사합니다"), ("편의", "좋아요 일괄 전송"),
@@ -369,13 +401,15 @@ internal static partial class TestCommands
             // 2026.12.7.
             ("전투 추천", "카드 추천 공격 기준"), ("전투 추천", "카드 추천 방어 기준"), ("화면", "에어백 준비 표시"),
             // 2026.12.9 (2026-12-26; 2026.12.8 added none).
-            ("일반", "마지막 자동 언어 한국어"), ("화면", "백그라운드 프레임 제한")
+            ("일반", "마지막 자동 언어 한국어"), ("화면", "백그라운드 프레임 제한"),
+            // 2027.1.0.
+            ("화면", "몬스터 스킬 쿨타임"), ("편의", "초대 후 시작 버튼 잠금")
         };
         // Removed on purpose: 전투 추천/상세 확률 표시 (추천 상세 수치), whose figures always show since 2026.12.7.
-        Check(released.Length == 97, "Released settings-file key list");
+        Check(released.Length == 99, "Released settings-file key list");
         foreach (var (section, key) in released)
             Check(plugin.Contains("Config.Bind(\"" + section + "\", \"" + key + "\"", StringComparison.Ordinal), "Released settings-file key still bound: " + section + "/" + key);
-        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagStand", "AirbagShow", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BackgroundFrameLimit", "BotMarker", "RoomCopy", "RememberRoom", "FreeCameraRotation", "BlacklistLimit", "SkillCheck" };
+        var added = new[] { "ShushuDefendLock", "AutoThanks", "CharacterRoles", "PrepSkillInfo", "IndicatorFade", "DicePin", "CounterSound", "CounterAnimation", "PingFocus", "FinalDamage", "AirbagStand", "AirbagShow", "SuppressNotices", "UpdateNotifications", "PlayerTabSkill", "OldReplays", "SendAllLikes", "PickBuyAll", "ReceivedLikes", "FightPip", "ReplaySaveLimit", "AutoThanksDelay", "IndicatorDetails", "InputAttentionSound", "WindowRatio", "WindowSize", "BackgroundFrameLimit", "BotMarker", "RoomCopy", "RememberRoom", "FreeCameraRotation", "BlacklistLimit", "SkillCheck", "MonsterSkills", "InviteGuard" };
         var layout = ReadSource(context, "src/MenuLayout.cs"); var text = ReadSource(context, "src/ModText.cs");
         var enabled = MethodFragment(source, "private static bool ToggleEnabled"); var apply = MethodFragment(source, "private static void ApplyCore");
         var help = layout[layout.IndexOf("internal static (string Title, string Body) Help(", StringComparison.Ordinal)..];
@@ -445,7 +479,7 @@ internal static partial class TestCommands
         var source = ReadSource(context, "src/ModUi.cs");
         foreach (var phase in new[] { "open begin", "open complete", "close begin", "close complete", "select", "applied" }) Check(source.Contains("settingsDropdown " + phase, StringComparison.Ordinal), "Dropdown breadcrumb: " + phase);
         Contains(source, new[] { "if (_dropdown != null) { HandleDropdown(); return; }", "if (_dropdown != null) CloseDropdown(); else if (_query.Length > 0) SetQuery(\"\"); else ClosePanel();",
-            "if (!path.Any(item => item.Pointer == _dropdown!.Pointer)) CloseDropdown();", "if (current == IntPtr.Zero || current != _pressed)", "if (!Compatibility.Allowed(_dropdownAction!))",
+            "if (!path.Any(item => item.Pointer == _dropdown!.Pointer)) CloseDropdown();", "if (current == IntPtr.Zero || current != _pressed)", "if (!Compatibility.Allowed(_dropdownAction!) || Locked(_dropdownAction!))",
             "if (MenuLayout.IsDropdown(action)) { OpenDropdown(action); return; }", "if (MenuLayout.IsDropdown(action)) Labels[\"Arrow.\" + action]",
             "Plugin.Language.Value = value", "Plugin.UseRealNames.Value = value == \"Real\"", "Plugin.GroupHand.Value = value != \"Native\"", "Plugin.InputAttention.Value = value", "MenuLayout.DropdownY", "var chosen = options[i] == selected;",
             "SetField(\"selectionMode\", 3)", "MenuLayout.InSettings(local.x, local.y)", "if (scrolling) { _pressed = IntPtr.Zero; hit = null; }", "MenuLayout.ContentHeight(bottom)",

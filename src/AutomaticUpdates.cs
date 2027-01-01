@@ -45,6 +45,7 @@ internal sealed class AutomaticUpdates : IDisposable {
     private Task<UpdateSafetySnapshot>? _inspection;
     private Task<FaultOutcome>? _failure;
     private DateTimeOffset _retryAt;
+    private bool _missingAssets;
     private bool _blocked, _recovery, _disposed, _contextAfterCancel, _preferencesRepair;
     private ReleaseChannel? _deferredChannel;
     internal UpdateFault? Fault { get; private set; }
@@ -82,6 +83,8 @@ internal sealed class AutomaticUpdates : IDisposable {
         // After a commit the next launch runs the new version; later refreshes in this session must not
         // re-offer a switch or download against the old running image.
         if (Status == AutomaticUpdateStatus.Committed && !_disposed) return;
+        // A discovery result may arrive before inspection or cancellation completes.
+        if (status == AutomaticUpdateStatus.Idle && _missingAssets) status = AutomaticUpdateStatus.MissingAssets;
         if (Status != status) { Status = status; Revision++; }
         if (status is AutomaticUpdateStatus.Idle or AutomaticUpdateStatus.NotConfigured or AutomaticUpdateStatus.CheckingInstallation or AutomaticUpdateStatus.TransitionRequired or AutomaticUpdateStatus.MissingAssets) {
             _diagnosticAttempt=default;_diagnosticAttemptTarget=null;
@@ -135,7 +138,7 @@ internal sealed class AutomaticUpdates : IDisposable {
             _cancel = Task.WhenAll(waits);
         }
         _ready = null; _job?.Dispose(); _job = null; _downloads.Clear();
-        if (clearRequest) { _request = null; _requestIdentity = ""; _autoSeen = ""; _attempts = 0; _explicitTransition = null; _applyOnce = false; _requiresTransition = false; }
+        if (clearRequest) { _missingAssets = false; _request = null; _requestIdentity = ""; _autoSeen = ""; _attempts = 0; _explicitTransition = null; _applyOnce = false; _requiresTransition = false; }
     }
     internal void Configure(IReleaseAuthentication? authentication) {
         if (_configuredOnce && _downloads.Feed is { RequiresAuthentication: false }) { _authentication = authentication; return; }
@@ -162,19 +165,30 @@ internal sealed class AutomaticUpdates : IDisposable {
         if (resume) { _autoSeen = ""; if (Status == AutomaticUpdateStatus.Cancelled) Set(AutomaticUpdateStatus.Idle); else if (Status == AutomaticUpdateStatus.Cancelling) _contextAfterCancel = true; }
         if (stop) { _explicitTransition = null; _applyOnce = false; Retire(); Set(Configured ? _cancel != null ? AutomaticUpdateStatus.Cancelling : AutomaticUpdateStatus.Cancelled : AutomaticUpdateStatus.NotConfigured); }
     }
+    private AutomaticUpdateStatus OfferStatus => !Configured ? AutomaticUpdateStatus.NotConfigured
+        : _requiresTransition ? AutomaticUpdateStatus.TransitionRequired : AutomaticUpdateStatus.Idle;
+
     // A switched channel with no eligible target waits instead of asking for a review that cannot start.
     internal bool TransitionWaiting => Status == AutomaticUpdateStatus.TransitionRequired && _request == null && !_transitionCandidate;
-    internal void Context(UpdateDownloadRequest? request, int sourceGeneration = 0, bool transitionCandidate = false) {
+    internal void Context(UpdateDownloadRequest? request, int sourceGeneration = 0, bool transitionCandidate = false, bool releaseAvailable = false) {
         if (Applying) return;
         if (_explicitTransition != null) { request = _explicitTransition; sourceGeneration = _transitionSourceGeneration; }
         _sourceGeneration = sourceGeneration;
         if (_transitionCandidate != transitionCandidate) { _transitionCandidate = transitionCandidate; Revision++; }
-        var identity = request?.Identity ?? ""; if (_requestIdentity == identity) return;
-        Retire(true); _request = request; _requestIdentity = identity;
+        var identity = request?.Identity ?? "";
+        var missing = releaseAvailable && request == null;
+        if (_requestIdentity == identity) {
+            if (_missingAssets == missing) return;
+            _missingAssets = missing;
+            if (!_blocked && !_requiresTransition && Status is AutomaticUpdateStatus.Idle or AutomaticUpdateStatus.MissingAssets)
+                Set(AutomaticUpdateStatus.Idle);
+            return;
+        }
+        Retire(true); _request = request; _requestIdentity = identity; _missingAssets = missing;
         try { RefreshTransition(); } catch { Disable(FaultPhase.Preparation, FaultReason.Integrity, AutomaticUpdateStatus.RecoveryRequired); return; }
         if (_blocked) return;
         if (_cancel != null) { _contextAfterCancel = true; Set(AutomaticUpdateStatus.Cancelling); }
-        else if (_inspection == null && RecoveryStage == null) Set(!Configured ? AutomaticUpdateStatus.NotConfigured : _requiresTransition ? AutomaticUpdateStatus.TransitionRequired : request == null ? AutomaticUpdateStatus.MissingAssets : AutomaticUpdateStatus.Idle);
+        else if (_inspection == null && RecoveryStage == null) Set(OfferStatus);
     }
     private void RefreshTransition() {
         _requiresTransition = _request?.Context.Transition == null && _channels != null && _downloads.Feed is { } feed
@@ -259,7 +273,7 @@ internal sealed class AutomaticUpdates : IDisposable {
                 if (result.Fault != null) Disable(result.Fault.Phase, result.Fault.Reason, _recovery ? AutomaticUpdateStatus.RecoveryRequired : AutomaticUpdateStatus.FaultDisabled, result.Fault);
                 else if (result.Busy) { _blocked = true; _retryAt = now.AddSeconds(2); Set(AutomaticUpdateStatus.FilesBusy); }
                 else if (_recovery) { _blocked = true; Set(AutomaticUpdateStatus.RecoveryRequired); }
-                else Set(Configured ? _requiresTransition ? AutomaticUpdateStatus.TransitionRequired : AutomaticUpdateStatus.Idle : AutomaticUpdateStatus.NotConfigured);
+                else Set(OfferStatus);
             } catch (Exception ex) {
                 DiagnosticHub.Failure(DiagnosticFeature.Coordinator, DiagnosticPhase.UpdateReadiness, DiagnosticCode.Unknown, ex);
                 _blocked = _recovery = true; RecoveryStage = ""; AutoDownload = ApplyAfterExit = false; Set(AutomaticUpdateStatus.RecoveryRequired);
@@ -268,7 +282,7 @@ internal sealed class AutomaticUpdates : IDisposable {
         }
         if (_cancel is { IsCompleted: true } cancel) {
             _cancel = null;
-            try { cancel.GetAwaiter().GetResult(); _retiredContext = null; _retiredStage = null; if (!_blocked && Status == AutomaticUpdateStatus.Cancelling) Set(_contextAfterCancel && _request != null ? _requiresTransition ? AutomaticUpdateStatus.TransitionRequired : AutomaticUpdateStatus.Idle : AutomaticUpdateStatus.Cancelled); _contextAfterCancel = false; }
+            try { cancel.GetAwaiter().GetResult(); _retiredContext = null; _retiredStage = null; if (!_blocked && Status == AutomaticUpdateStatus.Cancelling) Set(_contextAfterCancel ? OfferStatus : AutomaticUpdateStatus.Cancelled); _contextAfterCancel = false; }
             catch { Disable(FaultPhase.Preparation, FaultReason.Storage, AutomaticUpdateStatus.CancelFailed); _retiredContext = null; _retiredStage = null; }
         }
         if (_completion is { IsCompleted: true } completion) { _completion = null; try { completion.GetAwaiter().GetResult(); } catch { Disable(FaultPhase.Preparation, FaultReason.Storage); } }

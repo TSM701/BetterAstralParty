@@ -456,12 +456,19 @@ internal static class CardDiceUi
     // dice. False while the headers cannot be seen.
     private static bool Follow(float now)
     {
+        if (_partedAt >= 0 && _hideAt < 0 && _moved.Step is 2 or 3)
+        {
+            // Card selection resumed without a new window. Redraw even if the word hasn't moved.
+            _partedAt = -1;
+            _placed = null;
+        }
         if (_partedAt >= 0) return true;
         if (Plate(_attack!) is not { } a || Plate(_defense!) is not { } d) return false;
         var scale = _ui!.Get<float>("height") / 1080f;
         var apart = CardDiceLayout.Apart(a.X, d.X, scale);
         if (_attacker == null && apart < .05f) _headers = Math.Min(a.Y, d.Y) / scale;
-        if (apart > .3f) // From here on they leave the faces' place under the word free.
+        // A wide projection while cards are still being chosen must not latch the grid over the headers.
+        if (_moved.Step is 4 or 5 && apart > .3f)
         {
             _partedAt = _fresh ? now - 1 : now;
             _busyUntil = Math.Max(_busyUntil, now + 1);

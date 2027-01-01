@@ -1,6 +1,42 @@
 using BetterAstralParty;
+
+static void CheckSettingsMotion()
+{
+    var motion = new MenuLayout.Motion();
+    var start = motion.At(0, true, .12f, .18f);
+    var turn = motion.At(.06f, false, .12f, .18f);
+    if (start != 0 || Math.Abs(turn - .875f) > .001f || motion.At(.06f, true, .12f, .18f) != turn
+        || motion.At(.07f, false, .12f, .18f, snap: true) != 0 || motion.At(.4f, false, .12f, .18f) != 0)
+        throw new Exception("Settings hover jumps on reversal or survives locking");
+    motion.At(0, true, .12f, .12f, linear: true);
+    if (motion.At(.06f, true, .12f, .12f, linear: true) != .5f || motion.At(.12f, true, .12f, .12f, linear: true) != 1
+        || MenuLayout.ClickRing(.12f) != .75f || MenuLayout.ClickRing(.24f) != 0
+        || MenuLayout.HelpAlpha(0, false) != .8f || MenuLayout.HelpAlpha(.14f, false) != 1 || MenuLayout.HelpAlpha(0, true) != 1)
+        throw new Exception("Settings switch, ring or help timing");
+    var value = MenuLayout.ValueWidth(364, 264, 125);
+    if (Math.Abs((364 - value) / 266 - value / 127) > .001f || MenuLayout.ValueWidth(364, 120, 72) != 74)
+        throw new Exception("Dropdown name and value must fit together");
+    foreach (var width in new[] { 88, 89 })
+        if (MenuLayout.TextLeft(212, width) % 1 != 0 || Math.Abs(MenuLayout.TextLeft(212, width) + width / 2f - 212) > .5f)
+            throw new Exception("Card caption must stay centred on whole pixels");
+    foreach (var slider in MenuLayout.Sliders)
+    {
+        var area = MenuLayout.SliderArea(slider);
+        if (area.Y % 1 != 0 || MenuLayout.SettingY(slider) % 1 != 0 || MenuLayout.ToggleHeightFor(slider) % 2 != 0)
+            throw new Exception("Slider text off pixel grid: " + slider);
+        if (MenuLayout.SubParent(slider) is not { } head) continue;
+        var lines = MenuLayout.Sliders.Where(item => MenuLayout.SubParent(item) == head).OrderBy(MenuLayout.SettingY).ToArray();
+        var next = Array.IndexOf(lines, slider) + 1;
+        var end = next < lines.Length ? MenuLayout.SliderArea(lines[next]).Y : MenuLayout.SettingY(head) + MenuLayout.HeadHeight(head);
+        if ((area.X, area.Width) != MenuLayout.RowBox(head) || area.Y + area.Height != end
+            || next == 1 && area.Y != MenuLayout.SettingY(head) + MenuLayout.ChildHeight)
+            throw new Exception("Slider hover must cover the width and height below the divider: " + slider);
+    }
+}
+
 if (args.Contains("--settings-only"))
 {
+    CheckSettingsMotion();
     LanguageCheck.Run();
     ResolutionCheck.Run();
     SettingsSearchCheck.Run();
@@ -12,6 +48,7 @@ if (args.Contains("--release-updates-only"))
     ManualInstallCheck.Run();
     return;
 }
+CheckSettingsMotion();
 LanguageCheck.Run();
 ReleaseUpdateCheck.Run();
 ReleaseSessionCheck.Run();
@@ -313,7 +350,12 @@ foreach (var renderedHeight in new[] { 60f, 85f, 100f, 120f })
 }
 if (MenuLayout.HelpY + MenuLayout.HelpHeight > MenuLayout.TabY || 255 + MenuLayout.ToggleHeight > 320 || 320 + MenuLayout.ToggleHeight > 390 || 455 + 60 > 520)
     throw new Exception("왼쪽 표시 설정·진단 로그 겹침/설정창 경계 침범");
-foreach (var action in new[] { "ActionAdvice", "PingDetails", "BattleStatus", "PlayerIndicators", "NameStyle", "Diagnostics", "MuteUnfocused", "InputAttention",
+if (MenuLayout.Parent("MonsterSkills") != null || MenuLayout.GeneralControl("MonsterSkills")
+    || MenuLayout.SettingY("MonsterSkills") != MenuLayout.SettingY("IndicatorDetails") + MenuLayout.Default.Pitches["IndicatorDetails"]
+    || MenuLayout.SettingY("MonsterSkills") >= MenuLayout.SettingY("WalkDirection")
+    || MenuLayout.Help("PlayerIndicators").Body.Contains("몬스터"))
+    throw new Exception("Monster skill cooldowns must have their own switch and help immediately below indicator details");
+foreach (var action in new[] { "ActionAdvice", "PingDetails", "BattleStatus", "PlayerIndicators", "MonsterSkills", "NameStyle", "Diagnostics", "MuteUnfocused", "InputAttention",
     "WalkDirection", "Scale", "Opacity", "IndicatorFadeStrength", "FoldedHandOpacity", "FightPipOpacity", "MiniSlimeOpacity", "Close", "IssueButton" })
 {
     var help = MenuLayout.Help(action);
@@ -699,6 +741,53 @@ var uncertain = VisibleCombatAdvisor.Calculate(new(4, 2, 1, 10, 3, 0, 10, true))
 if (uncertain.Recommendation != RecommendedAction.Defend || uncertain.Defending is not { Damage: "1~12" }
     || uncertain.Evading is not { Damage: "4~13", Escapes: true } || CombatAdvisor.WholePercent(uncertain.Evading!.Value.Risk) != "50%")
     throw new Exception("불확실 범위 보존/방어가 더 잘 살 때 방어 추천 실패");
+{
+    var hold = new ChoiceHold();
+    hold.Offer(1f, uncertain);
+    if (hold.Phase(1) != 0 || hold.Phase(1.17f) != 1
+        || !hold.Advance(1.1f, 5, true, false, true, false) || !hold.Advance(1.2f, 5, true, true, true, true)
+        || !hold.Advance(1.25f, 5, true, true, false, false) || hold.Chosen != null)
+        throw new Exception("Only an unambiguous public choice can select a side");
+    if (!hold.Advance(1.3f, 5, true, true, false, true)) throw new Exception("Late choice between scans");
+    hold.Offer(1.4f, blockedDodge);
+    if (!hold.Advance(4.29f, 6, true, false, false, false) || hold.Chosen != RecommendedAction.Dodge
+        || hold.Advice != uncertain || hold.Phase(4.29f) != 1 || hold.Phase(4.38f) is < .49f or > .51f
+        || hold.Advance(4.47f, 6, true, true, true, false))
+        throw new Exception("Keep the original recommendation through the public choice for three real seconds");
+    hold.Offer(4.48f, uncertain);
+    if (hold.Advice != null || !hold.Restarted(5) || hold.Restarted(6)
+        || hold.Advance(4.5f, 5, true, true, true, false) || hold.Chosen != null)
+        throw new Exception("Do not revive an expired panel or carry it into the same pair's next exchange");
+    foreach (var (step, same) in new[] { (5, false), (2, true), (4, true) })
+    {
+        hold.Offer(5, uncertain);
+        if (!hold.Advance(5, 5, true, true, true, false) || hold.Chosen != RecommendedAction.Defend
+            || hold.Advance(5, step, same, true, true, false) || hold.Advice != null)
+            throw new Exception("A context change must interrupt the hold immediately");
+    }
+    hold.Offer(6, uncertain);
+    if (!hold.Advance(6.4f, 5, true, false, false, false) || !hold.Advance(6.6f, 6, true, true, false, true)
+        || hold.Chosen != RecommendedAction.Dodge || hold.Revealed != 6.6f || hold.Advice != uncertain || !hold.Restarted(5)
+        || hold.Advance(6.7f, 6, false, true, false, true) || hold.Advice != null)
+        throw new Exception("A delayed reveal belongs only to the same verified exchange");
+    hold.Offer(7f, uncertain);
+    if (!hold.Advance(8f, 5, true, false, false, false) || hold.Advance(9f, 6, true, false, false, false)
+        || hold.Advice != null)
+        throw new Exception("Never keep an unconfirmed choice on the result screen");
+    hold.Offer(9.5f, uncertain);
+    if (hold.Advice != null || hold.Advance(10f, 6, true, true, true, false) || hold.Chosen != null)
+        throw new Exception("A late offer must not revive the result");
+    if (!hold.RetainContext || !hold.Restarted(5) || hold.Advance(10.05f, 5, true, false, false, false) || hold.RetainContext)
+        throw new Exception("An unannounced result must still signal a new choice between scans");
+    if (hold.Advance(11f, 6, true, true, true, false) || !hold.Restarted(5) || hold.Advice != null || hold.Chosen != null)
+        throw new Exception("A result without a readable die must still signal the next choice");
+    hold = default;
+    if (hold.Advance(.05f, 5, true, true, true, false) || !hold.Offer(.2f, uncertain)
+        || !hold.Advance(.2f, 5, true, false, false, false) || hold.Chosen != RecommendedAction.Defend
+        || hold.Phase(3.13f) is < .49f or > .51f || hold.Advance(3.22f, 5, true, false, false, false)
+        || hold.Offer(3.23f, uncertain))
+        throw new Exception("A late die cannot shift the public choice deadline");
+}
 Console.WriteLine("PvE 제한·회피 불가·불확실 범위 검증 통과");
 
 foreach (var (width, height) in new[] { (1920f, 1080f), (1280f, 720f), (1024f, 768f), (2560f, 1080f), (800f, 600f) })

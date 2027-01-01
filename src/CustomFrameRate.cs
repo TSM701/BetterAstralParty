@@ -3,7 +3,7 @@ using UnityEngine;
 namespace BetterAstralParty;
 
 // 사용자 정의 프레임 / Custom Frame Rate (user-requested 2026-11-19, draft 2나 of artifacts/cc/frame-custom-drafts; rules in
-// .claude/rules/frame-rate.md). The game's 화면 설정 > 주사율 row offers 30/60/90/120 FPS (Settings table RefreshRates,
+// .agents/skills/bap-guide/references/rules/frame-rate.md). The game's 화면 설정 > 주사율 row offers 30/60/90/120 FPS (Settings table RefreshRates,
 // SettingWindow.SelectFrame saves the chosen index and sets Application.targetFrameRate) or V-Sync (vSyncCount 1, which
 // ignores the frame rate). BAP adds "사용자 정의" under the game's own list, a card to type 30-999, and while V-Sync is off it
 // keeps Application.targetFrameRate at that number. Nothing the game saves is written: its index and V-Sync stay as the

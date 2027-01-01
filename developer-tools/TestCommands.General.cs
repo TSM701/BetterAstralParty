@@ -31,7 +31,7 @@ internal static partial class TestCommands
             case "surfaces": Surfaces(context, options, pin); break;
             case "input-attention": InputAttention(context); break;
             case "pvp-safety": PvpSafety(context, stage, pin); break;
-            case "matching-event-audit": MatchingEventAudit(context); break;
+            case "matching-event-audit": MatchingEventAudit(context, stage, pin); break;
             case "auto-thanks": AutoThanks(context, stage, pin); break;
             case "shushu-shield": ShushuShield(context, stage, pin); break;
             case "ping-focus": PingFocus(context, stage, pin); break;
@@ -416,7 +416,8 @@ internal static partial class TestCommands
         var schema = Derive(ReadSource(context, "self-test/Program.cs"), @"(?s)var shadow = CardAdvisor\.FromConfig.*?(?=if \(typeof\(VisibleAdvice\))", "Exact card-schema assertion boundary");
         Check(fixture.Length != 0 && at >= 0 && schema.Contains("10009", StringComparison.Ordinal) && schema.Contains("10010", StringComparison.Ordinal), "Focused combat native substitutes");
         var code = GeneralKoMinimum0.Replace("__NS__", "BapKoMinimum", StringComparison.Ordinal) + "\n" + String.Join("\n", paths.Select(path => WithoutImports(ReadSource(context, path))))
-            + "\n" + fixture + "\n" + publicSource[at..] + "\n" + GeneralKoMinimum1.Replace("__SCHEMA__", schema, StringComparison.Ordinal);
+            + "\n" + fixture + "\n" + publicSource[at..] + "\n" + GeneralKoMinimum1.Replace("__SCHEMA__", schema, StringComparison.Ordinal)
+                .Replace("__FOLLOW__", MethodFragment(ReadSource(context, "src/CardDiceUi.cs"), "private static bool Follow"), StringComparison.Ordinal);
         RunGeneralFixture(context, Path.Combine(stage, "current"), code, "BapKoMinimum.FocusedCombat.Run()", pin);
         var grant = "id == 10009 && effectType == 1 && parameters[2] == 10010";
         var mutants = new[] {

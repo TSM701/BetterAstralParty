@@ -2,9 +2,9 @@ using UnityEngine;
 
 namespace BetterAstralParty;
 
-// BOT Marker (user-designed 2026-12-08, .claude/rules/bot-marker.md, drafts in artifacts/cc/bot-badge): on every PvE player
-// bar (PlayerBars) of a player seen as a person in this room who lost the connection (BattleProperty.Online false, the
-// native offline icon's own source), a BOT tag after the nickname and the connection-lost icon right of the bar, both
+// BOT Marker (user-designed 2026-12-08, .agents/skills/bap-guide/references/rules/bot-marker.md, drafts in artifacts/cc/bot-badge): on every PvE player
+// bar (PlayerBars) of a player seen as a person who lost the connection or was replaced by a bot in this match,
+// a BOT tag after the nickname and the connection-lost icon right of the bar, both
 // popping in; on reconnect the tag closes and the icon's red X turns into a green check before it closes (R2). While ours
 // shows, the native offline icon (n85 image, n86 graph) is hidden by alpha; a bar ours cannot be placed on, the setting
 // OFF, PvP, a preview, cleanup and a failure leave or give back the native icon as the game has it. Native input, layout
@@ -45,13 +45,12 @@ internal static class BotMarkerUi
     private static readonly Dictionary<IntPtr, Bar> Bars = new();
     private static readonly HashSet<IntPtr> Seen = new();
     private static readonly List<IntPtr> Stale = new();
-    // Players seen with RoomPlayer.IsBot false in this room: a dropped player stays marked even if the server then flags
-    // the seat as a bot. Fill bots never enter it.
-    private static readonly HashSet<long> Humans = new();
+    private static BotMarkerRoster? _roster;
+    private static (IntPtr Room, long Id, long Start, bool Live) _match;
     // Development debug key: player -> step (0 disconnect, 1 reconnect, 2 original bot offline).
     private static readonly Dictionary<long, int> Simulated = new();
     private static readonly string[] Steps = { "disconnect", "reconnect", "original-bot-offline" };
-    private static IntPtr _logicClass, _stageClass, _room;
+    private static IntPtr _logicClass, _stageClass;
     private static float _scanAt;
 
     internal static void Tick()
@@ -76,10 +75,24 @@ internal static class BotMarkerUi
         if (_logicClass == IntPtr.Zero) _logicClass = RuntimeObject.FindClass("GameLogic", "GameLogicManager");
         var logic = RuntimeObject.StaticField(_logicClass, "_inst");
         var room = logic?.Get("room")?.Get("curRoomInfo");
-        if (logic == null || !VisibleCombatAdvisor.IsPve(room?.Field("info")?.Get<int>("MapType") ?? 0)) { if (Bars.Count > 0) Clear(); return; }
-        if (room!.Pointer != _room) { Humans.Clear(); Simulated.Clear(); _room = room.Pointer; }
+        var info = room?.Field("info");
+        if (logic == null || info == null || !VisibleCombatAdvisor.IsPve(info.Get<int>("MapType"))) { if (Bars.Count > 0) Clear(); return; }
+        var players = PlayerBars.Find(logic);
+        if (players.Count != 0)
+        {
+            var live = logic.Get("replay")?.Get("Session")?.Get<bool>("IsReplay") == false
+                && logic.Get("watch")?.Call("PlayerIsWatcher")?.Value<bool>() == false;
+            var match = (Room: room!.Pointer, Id: info.Get<long>("Id"), Start: info.Get<long>("StartTime"), Live: live);
+            if (_roster == null || match != _match)
+            {
+                Clear();
+                _match = match;
+                _roster = new BotMarkerRoster(match.Id, match.Start, live, StartupGuard.Directory, line => Plugin.Diagnostics.Write(line));
+            }
+            else _roster.Load();
+        }
         Seen.Clear();
-        foreach (var (owner, data) in PlayerBars.Find(logic))
+        foreach (var (owner, data) in players)
         {
             Seen.Add(owner.Pointer);
             var fresh = !Bars.TryGetValue(owner.Pointer, out var bar);
@@ -88,6 +101,7 @@ internal static class BotMarkerUi
             if (fresh) Bars[owner.Pointer] = bar = new Bar { Owner = owner };
             Update(bar!, data, fresh, now);
         }
+        if (players.Count != 0) _roster!.Save();
         Stale.Clear();
         foreach (var key in Bars.Keys) if (!Seen.Contains(key)) Stale.Add(key);
         foreach (var key in Stale) { Drop(Bars[key]); Bars.Remove(key); }
@@ -97,13 +111,11 @@ internal static class BotMarkerUi
     {
         var player = data.Field("player");
         var id = player?.Get<long>("Id") ?? 0;
-        // RoomPlayer.IsBot reads the server player's flag; Online is what the native icon shows.
-        if (id != 0 && player!.Get<bool>("IsBot") == false) Humans.Add(id);
+        var isBot = id != 0 && player!.Get<bool>("IsBot");
         bool? online = bar.RealOnline = data.Get("Property")?.Field("Online")?.Get<bool>("Value");
+        var marked = _roster!.Marked(id, isBot, online);
         var simulated = id != 0 && Simulated.TryGetValue(id, out var step) ? step : -1;
-        var human = simulated >= 0 ? simulated != 2 : Humans.Contains(id);
-        if (simulated >= 0) online = simulated == 1;
-        var marked = id != 0 && BotMarkerPlan.Marked(human, online);
+        if (simulated >= 0) marked = simulated == 0;
         var was = bar.State.Marked;
         BotMarkerPlan.Step(bar.State, fresh, id, marked, now);
         // Rare (a connection lost or back), so each is written; never the player.

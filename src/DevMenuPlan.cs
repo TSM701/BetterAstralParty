@@ -13,7 +13,7 @@ namespace BetterAstralParty;
 internal static class DevMenuPlan
 {
     [Flags]
-    internal enum Where { Anywhere = 0, Home = 1, Match = 2, Fight = 4, Settings = 8, BotMarker = 16, SoloPip = 32 }
+    internal enum Where { Anywhere = 0, Home = 1, Match = 2, Fight = 4, Settings = 8, BotMarker = 16, SoloPip = 32, Lobby = 64 }
 
     // Needs: every flag must hold. Hides: none may.
     internal readonly record struct Item(string Id, Where Needs, Where Hides = Where.Anywhere);
@@ -22,6 +22,7 @@ internal static class DevMenuPlan
     {
         // The progress capsule takes no press while the settings block the home's menu.
         new("updatePreview", Where.Home), new("progressPreview", Where.Home, Where.Settings), new("manualInstall", Where.Home), new("homePreview", Where.Home),
+        new("inviteGuard", Where.Lobby, Where.Settings | Where.Home | Where.Match),
         // Also on the friend screen, where the list itself is (user-reported 2026-12-15): anywhere but a match.
         new("blacklistFull", Where.Anywhere, Where.Match),
         new("frameProbe", Where.Match), new("monsterPlates", Where.Match), new("botMarker", Where.Match | Where.BotMarker), new("pipGuide", Where.Match),
@@ -30,6 +31,7 @@ internal static class DevMenuPlan
         // The rows it fills go away while the settings are open.
         new("fakeBuffs", Where.Match | Where.Fight, Where.Settings),
         new("uiMeasure", Where.Anywhere), new("shapeGuard", Where.Anywhere), new("shapeUnload", Where.Anywhere),
+        new("replayErrors", Where.Home | Where.Settings),
         new("settingUnavailable", Where.Settings),
     };
 

@@ -11,6 +11,57 @@ public readonly record struct VisibleCombat(int MapType, int Hp, int AttackMin, 
 // What the own buttons (ChoiceAdviceUi) and the observer panel (ChoiceVisual) show. Evading is null while the native dodge is unavailable.
 public readonly record struct VisibleAdvice(RecommendedAction Recommendation, ChoiceFigures Defending, ChoiceFigures? Evading);
 
+// Real time for reading the public choice, independent of the native dice and result animations.
+internal struct ChoiceHold
+{
+    internal VisibleAdvice? Advice;
+    internal RecommendedAction? Chosen;
+    internal float Started, Revealed;
+    private int _step;
+    internal const float Read = 3f, Transition = .16f;
+
+    internal bool Offer(float now, VisibleAdvice advice)
+    {
+        if (_step == 6 || Chosen != null && (Advice != null || now >= Revealed + Read)) return false;
+        if (Advice == null) Started = now;
+        Advice = advice;
+        return true;
+    }
+
+    internal readonly bool RetainContext => _step != 0;
+    internal readonly bool Restarted(int step) => _step == 6 && step == 5;
+
+    internal bool Advance(float now, int step, bool sameFight, bool announced, bool defend, bool evade)
+    {
+        if (!sameFight || step is not (5 or 6) || Restarted(step))
+        {
+            this = default;
+            return false;
+        }
+        _step = step;
+        if (step == 6 && Advice == null) return false;
+        if (Chosen == null)
+        {
+            // ShowChoiceResult precedes the defense dice. Wait through the choice, not a result with no banner.
+            if (!announced || defend == evade)
+            {
+                if (step == 5) return Advice != null;
+                Advice = null; // Watch for the next choice even if this result had no visible announcement.
+                return false;
+            }
+            // The announcement may be visible one scan before the first usable die.
+            Chosen = evade ? RecommendedAction.Dodge : RecommendedAction.Defend;
+            Revealed = now;
+        }
+        if (now < Revealed + Read + Transition) return Advice != null;
+        Advice = null; // Keep the latch until this exchange ends, even if the die is still visible.
+        return false;
+    }
+
+    internal readonly float Phase(float now) => Math.Clamp(
+        Math.Min(now - Started, Chosen == null ? Transition : Revealed + Read + Transition - now) / Transition, 0f, 1f);
+}
+
 // One choice of the defender. Risk: its chance to be KO'd. Low to High: the damage of a hit that lands, overkill kept, as the fight
 // itself shows it (7 at HP 3), and 0 for one the Airbag chip takes or an evade that never fails. Escapes: an evade may also take none of it.
 public readonly record struct ChoiceFigures(double Risk, long Low, long High, bool Escapes = false)

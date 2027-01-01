@@ -134,6 +134,7 @@ internal static class ChannelTransitionTests
     private sealed class Authentication : IReleaseAuthentication { internal string IdentityValue="inert-fixture";internal int IdentityReads,Authorizations;public string CacheIdentity{get{IdentityReads++;return IdentityValue;}}public bool TryAuthorize(HttpRequestMessage request){Authorizations++;request.Headers.Authorization=new("Bearer","inert-fixture-not-a-credential");return true;} }
     private sealed class DiscoveryHandler(ReleaseFeed feed,string target,bool missingLatest=false,string older="1.4.0-rc.1") : HttpMessageHandler {
         internal int Requests;
+        internal bool Offline;
         private object Release(string version,long id,bool complete,bool? prerelease=null){
             var assets=new List<object>{new{id=id+1,name="BetterAstralParty-"+version+"-update.zip"},new{id=id+2,name=ReleaseFeedPolicy.UpdateManifestAsset}};
             if(complete)assets.Add(new{id=id+3,name=ReleaseFeedPolicy.UpdateSignatureAsset});
@@ -148,6 +149,7 @@ internal static class ChannelTransitionTests
             // Decoy outside the channel: a flagged release for Release users, an unflagged suffix tag for Pre-release users.
             if(!feed.RequiresAuthentication)releases.Add(feed.Channel=="PreRelease"?Release("9.0.0-rc.1",1000,true,false):Release("9.0.0",1000,true,true));
             var json=identity?JsonSerializer.Serialize(new{id=feed.RepositoryId,full_name=feed.Repository,@private=feed.RequiresAuthentication}):JsonSerializer.Serialize(releases);
+            if(Offline && !identity) return Task.FromException<HttpResponseMessage>(new HttpRequestException("Release list unavailable"));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){RequestMessage=request,Content=new StringContent(json,Encoding.UTF8,"application/json")});
         }
     }
@@ -192,6 +194,48 @@ internal static class ChannelTransitionTests
         }
     }
     private static async Task Discovery(UpdateTrust trust){
+        {
+            var feed=ReleaseFeedPolicy.Stable;var now=DateTimeOffset.UtcNow;
+            using var handler=new DiscoveryHandler(feed,"1.6.0");using var client=new HttpClient(handler);
+            using var discovery=new ReleaseUpdates("1.5.0",feed,client);using var noNetwork=new NoNetwork();
+            using var automatic=new AutomaticUpdates(new UpdateDownloads(trust,null,noNetwork,feed:feed),new Handoff());
+            automatic.Preferences(false,false);automatic.Configure(null);
+            automatic.Context(null,releaseAvailable:true);
+            for(var i=0;i<100&&automatic.Status==AutomaticUpdateStatus.CheckingInstallation;i++){automatic.Tick(now);await Task.Delay(2);}
+            Check(automatic.Status==AutomaticUpdateStatus.MissingAssets,"inspection preserves the incomplete release");
+            discovery.Check(now);await Finish(discovery);UpdateDiscoveryBridge.Apply(discovery,automatic,"1.5.0");
+            Check(automatic.Status==AutomaticUpdateStatus.Idle&&automatic.CanDownload,"check only offers a fresh download");
+            handler.Offline=true;discovery.Check(now.AddMinutes(1));UpdateDiscoveryBridge.Apply(discovery,automatic,"1.5.0");
+            Check(discovery.Result.Status==ReleaseUpdateStatus.Checking&&!automatic.CanDownload&&automatic.Snapshot.RequestIdentity.Length==0,
+                "a recheck retires the previous download request");
+            await Finish(discovery);UpdateDiscoveryBridge.Apply(discovery,automatic,"1.5.0");
+            Check(discovery.Result.Status==ReleaseUpdateStatus.Stale&&discovery.Result.Failure==ReleaseUpdateStatus.Failed
+                &&automatic.Status==AutomaticUpdateStatus.Idle&&!automatic.CanDownload,"a failed recheck leaves Check Again available without a stale download");
+            handler.Offline=false;discovery.Check(now.AddMinutes(2));await Finish(discovery);UpdateDiscoveryBridge.Apply(discovery,automatic,"1.5.0");
+            automatic.Tick(now.AddMinutes(2));
+            Check(automatic.CanDownload&&!automatic.AutoDownload&&noNetwork.Requests==0,"a successful manual recheck restores only the download offer");
+            automatic.Context(null);
+            automatic.Context(null,releaseAvailable:true);
+            Check(automatic.Status==AutomaticUpdateStatus.MissingAssets&&!automatic.CanDownload,"a release without assets still requires a manual download");
+            automatic.Context(null);
+            Check(automatic.Status==AutomaticUpdateStatus.Idle&&!automatic.CanDownload,"empty request identity cannot freeze the missing-assets state");
+        }
+        foreach(var (logout,userCancel) in new[]{(false,false),(true,false),(true,true)}){
+            var feed=ReleaseFeedPolicy.Beta;var now=DateTimeOffset.UtcNow;var auth=new Authentication();
+            using var handler=new NoNetwork();
+            var safety=new Safety(Source(feed,"1.5.0",feed,null,"-"),true);
+            using var automatic=new AutomaticUpdates(new UpdateDownloads(trust,auth,handler,feed:feed),new Handoff(),safety);
+            automatic.Preferences(false,false);automatic.Configure(auth);
+            for(var i=0;i<100&&automatic.Status==AutomaticUpdateStatus.CheckingInstallation;i++){automatic.Tick(now);await Task.Delay(2);}
+            automatic.Context(new UpdateDownloadRequest(Context(feed,"1.5.0","1.6.0"),457,458));
+            automatic.Download(now);
+            if(userCancel)automatic.Cancel();else automatic.Context(null,releaseAvailable:true);
+            Check(automatic.Status==AutomaticUpdateStatus.Cancelling,"preparation retires before cancellation completes");
+            if(logout)automatic.Configure(null);
+            for(var i=0;i<100&&automatic.Status is AutomaticUpdateStatus.Cancelling or AutomaticUpdateStatus.CheckingInstallation;i++){automatic.Tick(now);await Task.Delay(2);}
+            Check(automatic.Status==(logout?AutomaticUpdateStatus.NotConfigured:AutomaticUpdateStatus.MissingAssets)
+                && !automatic.CanDownload && handler.Requests==0,"finish cancellation against current configuration: "+automatic.Status);
+        }
         foreach(var source in Feeds())foreach(var selected in Feeds().Where(feed=>feed.Channel!=source.Channel))foreach(var target in new[]{"1.4.0","1.5.0","1.6.0"}){
             var auth=new Authentication();
             using var handler=new DiscoveryHandler(selected,target);using var client=new HttpClient(handler);using var discovery=new ReleaseUpdates("1.5.0",selected,client,auth);
@@ -253,9 +297,9 @@ internal static class ChannelTransitionTests
         public Task<object> Queue(object prepared,CancellationToken token)=>throw new InvalidOperationException("No process allowed");
         public void SignalCancel(object prepared){}public Task Cancel(object prepared)=>Task.CompletedTask;
     }
-    private sealed class Safety(ReceiptChannelState state) : IUpdateSafety {
+    private sealed class Safety(ReceiptChannelState state,bool allowBegin=false) : IUpdateSafety {
         public Task<UpdateSafetySnapshot> Probe()=>Task.FromResult(new UpdateSafetySnapshot(Channels:state,InstalledVersion:state.ActiveVersion));
-        public Task<UpdateFault> Begin(UpdateContext context)=>throw new InvalidOperationException("No mutation allowed");
+        public Task<UpdateFault> Begin(UpdateContext context)=>allowBegin?Task.FromResult(new UpdateFault{Context=context}):throw new InvalidOperationException("No mutation allowed");
         public Task Complete(UpdateFault? operation)=>Task.CompletedTask;
         public Task<UpdateFault> Fail(UpdateContext context,FaultPhase phase,FaultReason reason,string? stage)=>throw new InvalidOperationException("No fault persistence allowed");
         public Task SavePreferences(bool download,bool apply)=>throw new InvalidOperationException("Preferences must not change");

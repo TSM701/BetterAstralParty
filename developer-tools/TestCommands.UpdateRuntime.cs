@@ -30,8 +30,12 @@ internal static partial class TestCommands
         var plugin = ReadSource(context, "src/Plugin.cs"); var load = plugin.IndexOf("public override void Load()", StringComparison.Ordinal);
         var gate = plugin.IndexOf("if (vanilla == \"request-fresh\")", load, StringComparison.Ordinal); var start = plugin.IndexOf("MinimalDiagnostics = DiagnosticOwner.Start(", load, StringComparison.Ordinal);
         Check(load >= 0 && gate > load && gate < start && plugin[gate..start].Contains("return;", StringComparison.Ordinal), "A fresh AstralParty-Vanilla.cmd request returns before BetterAstralParty initialization");
-        // The second return: the rescue part already runs the updater in this process.
-        Check(plugin[load..start].Split("return;").Length == 3 && plugin[load..gate].Contains("if (LoaderRescue.Running) {", StringComparison.Ordinal) && !plugin.Contains("BAP_COMPATIBILITY_CHECKED", StringComparison.Ordinal), "Every other launch the shared loader makes runs BetterAstralParty");
+        Check(plugin[load..start].Split("return;").Length == 3 && !plugin.Contains("BAP_COMPATIBILITY_CHECKED", StringComparison.Ordinal), "Every other launch the shared loader makes runs BetterAstralParty");
+        foreach (var entryPoint in new[] { plugin[load..gate], ReadSource(context, "src/LoaderRescue.cs") })
+        {
+            var claim = entryPoint.IndexOf("if (!StartupGuard.TryClaimLaunch()) return;", StringComparison.Ordinal);
+            Check(claim >= 0 && claim < entryPoint.IndexOf("StartupGuard.ConsumeLaunchRequest(", StringComparison.Ordinal), "Only one startup path consumes launch requests");
+        }
         foreach (var name in new[] { "StartupGuard.VanillaRequestName", "StartupGuard.LaunchRequestName" })
         { var consume = plugin.IndexOf("StartupGuard.ConsumeLaunchRequest(" + name + ")", load, StringComparison.Ordinal); Check(consume > load && consume < gate, name + " is consumed before the activation decision"); }
         var guard = ReadSource(context, "src/StartupGuard.cs");

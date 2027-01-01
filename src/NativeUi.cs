@@ -75,6 +75,7 @@ internal static class NativeUi
             _opacity = opacity;
         }
         private Color Fill(float alpha) => new(_fill.r, _fill.g, _fill.b, alpha * _fill.a);
+        internal Color FillColor => Fill(_opacity);
         internal void Refresh()
         {
             var opacity = Plugin.Opacity.Value;

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace BetterAstralParty;
 
-// The battle UI's drawing order, worked out less often (2026-12-25, user-approved; figures in .claude/records/research.md). FairyGUI sorts a
+// The battle UI's drawing order, worked out less often (2026-12-25, user-approved; figures in .agents/skills/bap-guide/references/records/research.md). FairyGUI sorts a
 // panel's parts for batching when something asks for it (Container.DoFairyBatching: it measures what moved and compares the parts in pairs),
 // and a transition that moves, turns or scales its target asks in every frame it plays (Transition.ApplyValue, while
 // invalidateBatchingEveryFrame, which every Play sets). The battle info panel always has some playing, such as an arrow on each player card,

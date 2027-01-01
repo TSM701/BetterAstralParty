@@ -942,6 +942,19 @@ internal static class GameUi
             || director.Field("_defenderData")?.Pointer != fight.Field("_DefenderData")?.Pointer) return;
         // Asked in every step, as it has to see the announcement in the dice step, whatever else reads it.
         var answering = ServerFight.Counterattack(director);
+        var advised = Plugin.ActionAdvice.Value && Plugin.DefenseAdvice.Value;
+        if (step is 5 or 6 && viewer is 0 or 2 && advised)
+        {
+            // A result can precede the first readable die. Observe the exchange even when no panel is shown.
+            if (_observerSummary == null || _observerSummary.Root.Get<bool>("isDisposed")
+                || _observerParent != ui.Pointer)
+            {
+                _observerSummary?.Dispose();
+                _observerSummary = new ChoiceVisual(ui);
+                _observerParent = ui.Pointer;
+            }
+            _observerSummary.Bind(fight, director, viewer, step);
+        }
         var attackerUi = atk!.Field("com_Attack")!;
         var defenderUi = def!.Field("com_Defend")!;
         if (!int.TryParse(defenderUi.Field("txt_Life")!.Get("text")!.String(), NumberStyles.Integer,
@@ -1001,7 +1014,6 @@ internal static class GameUi
         RuntimeObject.Lap("fight.resolved", ref lap);
         if (step == 4) return;
         // Without the advice the KO view still follows the button pointed at.
-        var advised = Plugin.ActionAdvice.Value && Plugin.DefenseAdvice.Value;
         if (!advised && (viewer != 1 || !Plugin.KoDiceTarget.Value)) { ChoiceAdviceUi.Clear(); return; }
         var point = attackerUi.Field("com_Point")!.Field("txt_Point")!;
         if (!Visible(point) || !int.TryParse(point.Get("text")!.String(), NumberStyles.Integer,
@@ -1026,20 +1038,10 @@ internal static class GameUi
         var dodge = ui.Field("btn_Dodge")!;
         var localChoice = ChoiceAdviceUi.Open(defend, dodge);
         // Do not switch a local defender to spectator advice after they already chose.
-        if (!localChoice && viewer == 1) return;
+        if (!localChoice && viewer is not (0 or 2)) return;
         if (!localChoice)
         {
-            if (_observerSummary == null || _observerSummary.Root.Get<bool>("isDisposed")
-                || _observerParent != ui.Pointer)
-            {
-                _observerSummary?.Dispose();
-                _observerSummary = new ChoiceVisual(ui);
-                _observerParent = ui.Pointer;
-            }
-            var scale = Plugin.UiScale.Value;
-            // Its bottom stays 112 above the screen's at UI scale 1, where the 96-high panel ended; a taller one grows upwards.
-            _observerSummary.Show(advice.Value, scale, (ui.Get<float>("width") - ChoiceVisual.Width * scale) / 2,
-                ui.Get<float>("height") - (112 + ChoiceVisual.Height) * scale);
+            _observerSummary!.Show(advice.Value);
             RuntimeObject.Lap("fight.advice", ref lap);
             return;
         }
@@ -1210,7 +1212,8 @@ internal static class GameUi
     private static void HideAdvice(bool keepDice = false)
     {
         CardUi.Hide(keepDice);
-        _observerSummary?.Hide();
+        if (keepDice) _observerSummary?.BeginScan();
+        else _observerSummary?.Hide();
         _adviceShowing = false;
         _defBadge?.Hide();
         _dodgeBadge?.Hide();
@@ -1218,16 +1221,17 @@ internal static class GameUi
 
     private static void ClearAdvice()
     {
+        _observerSummary?.Dispose(); _observerSummary = null;
         ClearAdviceDisplay(); FinalDamageUi.Clear();
     }
 
-    // A language switch only redraws text: the current hit's final damage stays and is relabelled in place.
+    // ChoiceVisual redraws on language changes without losing the public choice or its deadline.
     private static void ClearAdviceDisplay()
     {
-        HideAdvice(); CardUi.Clear(); ChoiceAdviceUi.Clear(); FinalDamageUi.RefreshLanguage(); ShootingStarUi.Clear();
+        _adviceShowing = false;
+        CardUi.Clear(); ChoiceAdviceUi.Clear(); FinalDamageUi.RefreshLanguage(); ShootingStarUi.Clear();
         _defBadge?.Dispose(); _defBadge = null;
         _dodgeBadge?.Dispose(); _dodgeBadge = null;
-        _observerSummary?.Dispose(); _observerSummary = null;
     }
 
     internal static void Stop()

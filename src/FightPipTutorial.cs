@@ -3,7 +3,7 @@ using UnityEngine;
 namespace BetterAstralParty;
 
 // 전투 PIP 첫 안내 / Fight PiP first-time tutorial (user-designed 2026-11-18; drafts artifacts/cc/cctv-fight/v7-hint to
-// v12-tutorial-560, rules in .claude/rules/fight-pip.md). Once, the first time a watched fight opens full screen while Fight
+// v12-tutorial-560, rules in .agents/skills/bap-guide/references/rules/fight-pip.md). Once, the first time a watched fight opens full screen while Fight
 // PiP waits (Start View 전체 화면, "PIP 모드" not pressed in the match): 0.8 s after the battle platform opens, and only in the
 // first 3 s of it, a translucent black screen covers the game with the "PIP 모드" capsule left lit above it in a pulsing
 // yellow ring, the music turns down, and a cream card under the capsule shows the small window over the field (a masked

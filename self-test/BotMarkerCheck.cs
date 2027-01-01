@@ -11,15 +11,93 @@ static class BotMarkerCheck
         bool Near(float a, float b) => Math.Abs(a - b) < 1e-4f;
         bool Full((float Alpha, float Scale)? part) => part is { } p && Near(p.Alpha, 1) && Near(p.Scale, 1);
 
-        Check(BotMarkerPlan.Marked(true, false) && !BotMarkerPlan.Marked(true, true) && !BotMarkerPlan.Marked(true, null)
-            && !BotMarkerPlan.Marked(false, false), "only a person seen in the room whose connection is lost is marked");
+        Check(BotMarkerPlan.Marked(true, false, false) && !BotMarkerPlan.Marked(true, false, true)
+            && !BotMarkerPlan.Marked(true, false, null) && !BotMarkerPlan.Marked(true, true, null)
+            && !BotMarkerPlan.Marked(false, true, false), "live disconnect, reconnect, unknown status and fill bot");
+        var directory = Directory.CreateTempSubdirectory("bap-bot-marker-");
+        try
+        {
+            var logs = new List<string>();
+            BotMarkerRoster Join(long room = 11, long start = 23, bool live = true) =>
+                new(room, start, live, directory.FullName, logs.Add);
+            var original = Join();
+            Check(original.HumanSeen(7, false) && original.HumanSeen(8, false) && !original.HumanSeen(9, true),
+                "two people and one fill bot");
+            original.Save();
+            var path = Path.Combine(directory.FullName, "bot-marker.state");
+            var record = File.ReadAllBytes(path);
+            foreach (var isolated in new[] { Join(live: false), Join(start: 0), Join(room: 0) })
+            {
+                Check(!isolated.HumanSeen(7, true) && isolated.HumanSeen(9, false), "no cache for replay, spectator or incomplete key");
+                isolated.Save();
+            }
+            Check(record.SequenceEqual(File.ReadAllBytes(path)), "no writes from isolated sessions");
+            Check(!Join(room: 12).HumanSeen(7, true) && !Join(start: 24).HumanSeen(7, true), "no carry to a different match");
+            // A fresh process sees a partial list before the replacement arrives. Its snapshot reports Online=true.
+            var partial = Join();
+            partial.HumanSeen(10, false);
+            partial.Save();
+            var resumed = Join();
+            Check(resumed.Marked(7, true, true) && !resumed.Marked(9, true, true)
+                && resumed.HumanSeen(8, true) && resumed.HumanSeen(10, true), "merge partial lists and recognize only replacements");
+            Check(!resumed.Marked(7, false, true), "returning person clears the mark");
+            Check(resumed.Marked(8, true, true) && resumed.Marked(8, true, false)
+                && !resumed.Marked(8, true, true) && !resumed.Marked(8, true, true), "live return outranks stale bot flag");
+            var takeover = Join();
+            Check(takeover.Marked(7, false, false) && takeover.Marked(7, true, true),
+                "a disconnected human can be replaced by an online bot");
+            Check(takeover.Marked(8, false, false) && takeover.Marked(8, true, false) && takeover.Marked(8, true, true),
+                "the bot flag may arrive before the replacement comes online");
+            Check(!resumed.HumanSeen(0, true) && !resumed.HumanSeen(99, true) && resumed.HumanSeen(99, false)
+                && resumed.HumanSeen(99, true), "a late human observation overrides a bot miss");
+            resumed.Save();
+            Check(File.ReadAllBytes(path).Length == 160 && Join().HumanSeen(99, true), "all four fingerprints survive restart");
+            Check(logs.All(line => line == "botMarker.cache matched replacement"), "no player data in cache diagnostics");
+            BotMarkerRoster locked;
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                locked = Join();
+                Check(!locked.Marked(7, true, false) && locked.HumanSeen(8, false), "no guessing during a read lock");
+                locked.Save();
+            }
+            locked.Load();
+            locked.Save();
+            Check(locked.Marked(7, true, true) && Join().HumanSeen(99, true), "read retry retains the original people");
+            var next = Join(start: 25);
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                next.HumanSeen(14, false);
+                next.Save();
+                Check(next.HumanSeen(14, true) && logs.Any(line => line.StartsWith("botMarker.cache write failed=")),
+                    "failed replacement leaves live tracking on");
+            }
+            Check(Join().HumanSeen(7, true) && directory.GetFiles().Length == 1, "failed save preserves the last record and cleans up");
+            next.Save();
+            Check(Join(start: 25).Marked(14, true, true) && !Join().HumanSeen(7, true), "write retry without another observation");
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var before = logs.Count;
+                var busy = Join();
+                for (var i = 0; i < 10; i++) busy.Load();
+                Check(logs.Count - before == 3, "read retries are bounded");
+            }
+            foreach (var bad in new[] { record[..63], new byte[161] })
+            {
+                File.WriteAllBytes(path, bad);
+                var broken = Join();
+                Check(!broken.HumanSeen(7, true) && broken.HumanSeen(8, false), "bad cache leaves live detection on");
+                broken.Save();
+                Check(Join().HumanSeen(8, true), "valid record replaces a corrupt one");
+            }
+        }
+        finally { directory.Delete(true); }
         Check(Near(BotMarkerPlan.EaseOutBack(0), 0) && Near(BotMarkerPlan.EaseOutBack(1), 1), "pop curve ends");
         var peak = Enumerable.Range(0, 101).Max(i => BotMarkerPlan.Opening(i / 100f * BotMarkerPlan.Open)!.Value.Scale);
         Check(peak > 1 && peak < 1.04f, "pop overshoots a little (" + peak + ")");
 
         // First sight: settled, nothing moves.
         var settled = new BotMarkerPlan.State();
-        BotMarkerPlan.Step(settled, true, 7, true, 10);
+        BotMarkerPlan.Step(settled, true, 7, BotMarkerPlan.Marked(true, true, true), 10);
         var parts = BotMarkerPlan.Parts(settled, 10);
         Check(Full(parts.Tag) && Full(parts.Plug) && Full(parts.Cross) && parts.Check == null && !BotMarkerPlan.Moving(settled, 10)
             && !BotMarkerPlan.Gone(settled, 10), "a bar first seen marked shows settled");

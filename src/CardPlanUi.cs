@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace BetterAstralParty;
 
-// 카드 추천 / Card Advice (rework user-settled 2026-12-23; rules in .claude/rules/combat.md, drafts in artifacts/cc/card-combo-drafts):
+// 카드 추천 / Card Advice (rework user-settled 2026-12-23; rules in .agents/skills/bap-guide/references/rules/combat.md, drafts in artifacts/cc/card-combo-drafts):
 // the cards CardPlanner advises stand in a yellow outline (white where the plan is about damage), the others under a dark film,
 // and cords tie them to one capsule with the chance as it stands and as it would be with them. With 둘 다 표시 the cards beyond the
 // saving set have a dashed outline, a dashed cord and a dashed pill in the capsule. CardUi hands over the hand five

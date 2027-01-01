@@ -204,10 +204,10 @@ namespace BetterAstralParty.Diagnostics
             "Fixed launch-file observations are collection-time snapshots, not a reconstructed launch failure or its cause.\r\n" +
             "고정 실행 파일 관측은 ZIP 수집 시점의 상태이며 이전 실행 실패나 원인을 재구성하지 않습니다.\r\n" +
             "게임·로더 파일이 일부 없어도 목록을 수집합니다. 이 목록은 설치 정상 판정이나 복구 검증이 아닙니다.\r\n" +
-            "Fixed paths and typed fields only; card/hand/chat payload, unknown text, full configs, credential stores,\r\n" +
+            "Only approved fields are kept for minimal-v1 records. Card, hand and chat data, full configs, credential stores,\r\n" +
             "raw updater/backup state, dumps and arbitrary files are excluded.\r\n" +
-            "고정 경로와 허용 필드만 요약합니다. 카드·손패·채팅·알 수 없는 텍스트·전체 설정·인증 저장소·\r\n" +
-            "업데이트·백업 상태 원문·덤프·임의 파일은 제외합니다. 일반 게임 진단은 허용 필드만 요약합니다.\r\n" +
+            "minimal-v1 기록은 허용된 항목만 남깁니다. 카드·손패·채팅 내용과 전체 설정, 인증 저장소,\r\n" +
+            "업데이트·백업 상태 원문, 덤프, 그 밖의 파일은 제외합니다.\r\n" +
             "Legacy errors retain fixed feature/subfeature/error-class/site codes. Unsupported values become Unknown.\r\n" +
             "Only up to 16 exact owned stack anchors are mapped; missing/async/native sites may remain Unknown.\r\n" +
             "기존 오류의 고정 기능·분류·위치 코드를 남깁니다. 미등록 값과 확인하지 못한 위치는 Unknown입니다.\r\n" +
@@ -219,11 +219,8 @@ namespace BetterAstralParty.Diagnostics
             "너무 큰 모드·설치 원본은 끝부분만 읽지 않고 제외합니다. 게임 로그는 줄 경계에서만 이어 읽습니다.\r\n" +
             "Missing, old, locked, linked, invalid text and limited files are recorded in summary.json.\r\n" +
             "누락·오래됨·잠김·링크·잘못된 텍스트·제한 사유는 summary.json에 기록합니다.\r\n" +
-            "Recognized records are reserialized from numeric/bool/enum/version/error-type allowlists.\r\n" +
-            "Error text replaces private paths/identifiers and sensitive lines/continuations; limits are counted.\r\n" +
-            "Other sources omit unknown fields and long/unfinished lines.\r\n" +
-            "허용된 수치·bool·enum·버전·오류 타입만 새로 기록합니다. 민감한 줄·이어지는 내용·알 수 없는\r\n" +
-            "필드는 제외합니다. 오류 본문은 개인 경로·식별자·민감한 내용을 가리고 제한을 기록합니다.\r\n" +
+            "Log text is filtered to hide private paths, identifiers and sensitive content.\r\n" +
+            "로그 본문에서 개인 경로와 식별자, 민감한 내용을 가립니다.\r\n" +
             "This is not complete anonymisation. Inspect before sharing. No automatic upload.\r\n" +
             "완전한 익명화를 보장하지 않습니다. 공유 전 내용을 확인하세요.\r\n" +
             "Folder identity is checked and pinned through shell dispatch; Explorer may resolve the path after return.\r\n" +

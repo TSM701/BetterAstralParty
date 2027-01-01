@@ -24,6 +24,11 @@ sealed class RuntimeObject {
     public int Writes;
     public void Set(string key,object value) { Writes++; Data[key]=value; }
     public void SetField(string key,object value) => Data[key]=value;
+    public void Call(string name,bool inside) {
+        if(name!="InvalidateBatchingState" || !inside) throw new Exception("Unexpected batching call");
+        Writes++;
+        Data["sortRequested"]=true;
+    }
 }
 static class Input {
     public static bool Held, Down, Up;
@@ -48,7 +53,7 @@ public static class MotionCheck {
     static Vector2 _pilePressAt;
     static IntPtr _focused;
     static Dictionary<HandGroup,RuntimeObject> PileTargets = new();
-    sealed class Entry { public bool HasLayout, AlphaOwned, Rendered, Owned; public float OwnedAlpha; public bool? Batching; public Vector2 Applied,LastShow; public RuntimeObject? ScaleTween; public RuntimeObject Card = new(); public HandGroup Group; public int Id,Order,FrameOrder; public float AspectValue; }
+    sealed class Entry { public bool HasLayout, AlphaOwned, Rendered, Owned; public float OwnedAlpha; public bool? Batching; public (bool Open, bool Focused) BatchState; public Vector2 Applied,LastShow; public RuntimeObject? ScaleTween; public RuntimeObject Card = new(), Face = new(); public HandGroup Group; public int Id,Order,FrameOrder; public float AspectValue; }
     static readonly Dictionary<IntPtr,Entry> Entries = new();
     static readonly List<Entry> FrameCards = new();
     static readonly List<HandGroup> FrameGroups = new();
@@ -235,16 +240,56 @@ __FOCUS_BLOCK__
         Input.Held=false; Input.Up=true;
         PollPileClick(outside,new(100,100),1,false);
         Check(_expanded==HandGroup.Attack); Input.Up=false; // Pan out and back is not a click.
+        static Entry BatchCard(bool original) {
+            var entry = new Entry { Group=HandGroup.Attack };
+            entry.Card.Data=new() { ["fairyBatching"]=original,["isDisposed"]=false,["sortingOrder"]=0,["_CustomSortingOrder"]=0 };
+            foreach (var node in new[] { entry.Card, entry.Face })
+                node.Data["displayObject"]=new RuntimeObject { Data=new() { ["_flags"]=128 } };
+            return entry;
+        }
+        // Model the overlap gate when foreground sprites could otherwise batch with a material behind the art.
+        // A newly measured label can meet an old picture rectangle still in panel space. Common/Com_Card units.
+        static bool BothOverArt(Entry entry) {
+            var measure=entry.Card.Get<bool>("sortRequested") && (entry.Face.Get("displayObject").Field<int>("_flags")&8)!=0;
+            var art=measure ? (18,19,422,419) : (750,420,940,610);
+            bool Overlaps(int left,int top,int right,int bottom) =>
+                left<art.Item3 && right>art.Item1 && top<art.Item4 && bottom>art.Item2;
+            return Overlaps(76,377,363,449) && Overlaps(19,17,86,84);
+        }
+        var interrupted=BatchCard(false);
+        interrupted.Face.Data.Clear();
+        try { SetCardBatching(interrupted,false); throw new Exception("Expected a missing face"); }
+        catch(KeyNotFoundException) { SetCardBatching(interrupted,true); }
+        Check(!interrupted.Card.Get<bool>("fairyBatching") && interrupted.Batching==null);
+        var detached=BatchCard(false);
+        SetCardBatching(detached,false);
+        detached.Card.Data["displayObject"]=null!;
+        SetCardBatching(detached,true);
+        Check(!detached.Card.Get<bool>("fairyBatching") && detached.Batching==null);
         foreach (var original in new[] { false, true }) {
-            var batchEntry=new Entry { Card=new RuntimeObject { Data=new() { ["fairyBatching"]=original,["isDisposed"]=false } } };
+            var batchEntry=BatchCard(original);
+            var face=batchEntry.Face.Get("displayObject");
+            var outer=batchEntry.Card.Get("displayObject");
             for(int cycle=0;cycle<3;cycle++) {
-                SetCardBatching(batchEntry,false);
-                Check(batchEntry.Card.Get<bool>("fairyBatching"));
-                var writes=batchEntry.Card.Writes;
-                for(int frame=0;frame<100;frame++) SetCardBatching(batchEntry,false);
-                Check(batchEntry.Card.Writes==writes); // No per-frame rebuild.
+                outer.Data["_flags"]=128;
+                foreach(var phase in new[] { 0,1,2,1,0 }) {
+                    _expanded=phase==0 ? null : batchEntry.Group;
+                    _focused=phase==2 ? batchEntry.Card.Pointer : IntPtr.Zero;
+                    face.Data["_flags"]=128;
+                    batchEntry.Card.Data["sortRequested"]=false;
+                    SetCardBatching(batchEntry,false);
+                    Check(batchEntry.Card.Get<bool>("fairyBatching"));
+                    if(!BothOverArt(batchEntry) || face.Field<int>("_flags")!=(128|8))
+                        throw new Exception("Stale artwork bounds on card batch or focus change");
+                    face.Data["_flags"]=128;
+                    Check(!BothOverArt(batchEntry)); // Sorting alone leaves the stale rectangle disjoint.
+                    var writes=batchEntry.Card.Writes;
+                    for(int frame=0;frame<100;frame++) SetCardBatching(batchEntry,false);
+                    Check(batchEntry.Card.Writes==writes && face.Field<int>("_flags")==128);
+                }
                 SetCardBatching(batchEntry,true);
                 Check(batchEntry.Card.Get<bool>("fairyBatching")==original && batchEntry.Batching==null);
+                Check(outer.Field<int>("_flags")==(original ? 128 : 128|8));
             }
             SetCardBatching(batchEntry,false);
             batchEntry.Card.Data["isDisposed"]=true;
@@ -258,8 +303,7 @@ __FOCUS_BLOCK__
         var flatExpandedCache = new[] { "back.art", "front.art", "back.text", "front.text" };
         Check(Array.IndexOf(flatExpandedCache,"back.text") > Array.IndexOf(flatExpandedCache,"front.art"));
         foreach(var focus in new[] { -1,0,1,-1,1,0,-1 }) {
-            var entries=Enumerable.Range(0,2).Select(_=>new Entry { Card=new RuntimeObject { Data=new() {
-                ["fairyBatching"]=false,["isDisposed"]=false,["sortingOrder"]=0,["_CustomSortingOrder"]=0 } } }).ToArray();
+            var entries=new[] { BatchCard(false), BatchCard(false) };
             for(int row=0;row<2;row++) { SetCardBatching(entries[row],false); SetStackOrder(entries[row].Card,row,row==focus); }
             var sorted=entries.OrderBy(e=>e.Card.Get<int>("sortingOrder")).ToArray();
             var rendered=sorted.SelectMany(e=>e.Card.Get<bool>("fairyBatching")

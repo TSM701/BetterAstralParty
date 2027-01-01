@@ -11,19 +11,23 @@ static class DevMenuCheck
         string Ids(DevMenuPlan.Where now) => string.Join(",", DevMenuPlan.Shown(now).Select(item => item.Id));
         var full = Match | Fight | Settings | BotMarker | SoloPip;
         // Every combination DevMenu.Now can give: the home never with a match's flags.
-        for (var flags = 0; flags <= (int)(Home | full); flags++)
-            if ((flags & (int)Home) == 0 || (flags & (int)(Match | Fight | SoloPip)) == 0)
+        for (var flags = 0; flags <= (int)(Home | Lobby | full); flags++)
+            if ((flags & (int)(Home | Lobby)) == 0 || (flags & (int)(Match | Fight | SoloPip)) == 0)
                 Check(DevMenuPlan.Shown((DevMenuPlan.Where)flags).Length <= 10, "ten digits are enough on " + flags);
         Check(DevMenuPlan.Items.Select(item => item.Id).Distinct().Count() == DevMenuPlan.Items.Length, "ids are unique");
         const string anywhere = "uiMeasure,shapeGuard,shapeUnload", blacklist = "blacklistFull,";
         Check(Ids(Home) == "updatePreview,progressPreview,manualInstall,homePreview," + blacklist + anywhere, "the home's items, then every screen's");
-        Check(Ids(Home | Settings) == "updatePreview,manualInstall,homePreview," + blacklist + anywhere + ",settingUnavailable",
-            "the open settings hide the progress preview and add their item last");
+        Check(Ids(Home | Settings) == "updatePreview,manualInstall,homePreview," + blacklist + anywhere + ",replayErrors,settingUnavailable",
+            "only home settings offer the replay preview, before the unavailable preview");
+        Check(DevMenuPlan.Pick(DevMenuPlan.Shown(Home | Settings), 8) == "replayErrors" && !Ids(Settings).Contains("replayErrors"),
+            "replay errors use digit eight on the home settings screen");
         Check(Ids(Match) == "frameProbe,monsterPlates,pipGuide,airbagShow," + anywhere && Ids(Match | BotMarker) == "frameProbe,monsterPlates,botMarker,pipGuide,airbagShow," + anywhere,
             "the connection step only with BOT Marker on");
         Check(Ids(Match | Fight | BotMarker) == "frameProbe,monsterPlates,botMarker,pipGuide,airbagShow,fakeBuffs," + anywhere && Ids(Match | Fight | BotMarker | SoloPip) == "frameProbe,monsterPlates,botMarker,pipGuide,airbagShow,pipSolo,fakeBuffs," + anywhere
             && Ids(Match | SoloPip) == Ids(Match), "the solo bubble only in a solo practice fight with Fight PiP on, the fake buffs only in a fight");
         Check(Ids(Match | Fight | Settings) == Ids(Match) + ",settingUnavailable", "the open settings take the battle rows and with them the fake buffs away");
+        Check(Ids(Lobby) == "inviteGuard," + blacklist + anywhere && !Ids(Lobby | Settings).Contains("inviteGuard")
+            && DevMenuPlan.Pick(DevMenuPlan.Shown(Lobby), 1) == "inviteGuard", "a lobby can test the live Start lock without sending an invite");
         Check(Ids(Anywhere) == blacklist + anywhere && Ids(full).Split(',').Length == 10, "outside a match the blacklist item and every screen's; the fullest screen uses all ten");
         Check(DevMenuPlan.Digit(0) == 1 && DevMenuPlan.Digit(8) == 9 && DevMenuPlan.Digit(9) == 0, "digits follow the keyboard's row");
         var home = DevMenuPlan.Shown(Home);

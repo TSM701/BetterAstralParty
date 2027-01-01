@@ -22,6 +22,9 @@ static class ShapeRasterCheck
             return (data[i], data[i + 1], data[i + 2], data[i + 3]);
         }
         var centre = At(pixels, size / 2, size / 2, size);
+        var dots = ShapeRaster.Dots(104, 8, 6, 6, 5.6f, .52f, .14f);
+        Check(At(dots, 4, 4, 104).A > 0 && At(dots, 4, 15, 104).A == 0 && At(dots, 10, 15, 104).A > 0
+            && At(dots, 94, 60, 104).A == 255 && At(dots, 100, 60, 104).A == 0, "staggered dots grow toward the choice tag");
         Check(centre.A == 255 && centre.R == 255 && centre.B == 242, "centre is the opaque fill");
         Check(At(pixels, 0, 0, size).A == 0, "corner outside the arc is transparent");
         var edge = At(pixels, 0, size / 2, size);
@@ -103,6 +106,17 @@ static class ShapeRasterCheck
         var halfRing = ShapeRaster.HalfRing(144, 64, 12, 16);
         Check(At(halfRing, 136, 72, 144).A == 255 && At(halfRing, 8, 72, 144).A == 0 && At(halfRing, 72, 8, 144).A == 0 && At(halfRing, 72, 136, 144).A == 0
             && At(halfRing, 117, 27, 144).A == 255 && At(halfRing, 117, 117, 144).A == 255 && At(halfRing, 100, 72, 144).A == 0, "half ring: the right band, open ends, clear inside");
+        var rail = ShapeRaster.InviteRail();
+        Check(At(rail, 202, 159, 404).A == 255 && At(rail, 202, 202, 404).A == 0 && At(rail, 399, 202, 404).A == 255, "invite track");
+        var locked = ShapeRaster.InviteLock(false); var unlocked = ShapeRaster.InviteLock(true);
+        Check(At(locked, 55, 57, 152).A == 255 && At(unlocked, 55, 57, 152).A == 0 && At(locked, 76, 89, 152).R == 17, "opening shackle and keyhole");
+        var points = new[] { (0f,-42.5f), (197f,0f), (0f,42.5f), (-197f,0f), (0f,-42.5f) };
+        for (int j = 0; j < points.Length; j++)
+        {
+            var (x,y,fill) = ShapeRaster.InviteRimPoint(j / 4f);
+            Check(Math.Abs(x - points[j].Item1) < .01f && Math.Abs(y - points[j].Item2) < .01f && Math.Abs(fill - (1 - j / 4f)) < .001f,
+                "clockwise invite rim loses a quarter at each cardinal point");
+        }
         // The Battle Status row's checker (2026-12-24): opaque, plain on the left, two greys in squares on the right.
         var checker = ShapeRaster.Checker(BattleStatusLayout.GroundWidth, BattleStatusLayout.GroundHeight);
         (int R, int G, int B, int A) Tile(int x, int y) { var i = ((BattleStatusLayout.GroundHeight - 1 - y) * BattleStatusLayout.GroundWidth + x) * 4; return (checker[i], checker[i + 1], checker[i + 2], checker[i + 3]); }

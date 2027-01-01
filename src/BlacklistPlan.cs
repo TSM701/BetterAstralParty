@@ -7,7 +7,7 @@ namespace BetterAstralParty;
 internal readonly record struct BlacklistEntry(long Id, string Nick, int Level, int Head, int Label);
 
 // Remove Blacklist Limit's file format and decisions, free of the game so the self-test checks them (BlacklistKeeperCheck);
-// rules in .claude/rules/blacklist.md.
+// rules in .agents/skills/bap-guide/references/rules/blacklist.md.
 internal static class BlacklistPlan
 {
     // Bots use smaller IDs; the game's own block button skips them the same way (AccountInfoWindow.RendererRand).

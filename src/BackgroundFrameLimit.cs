@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace BetterAstralParty;
 
-// 백그라운드 프레임 제한 / Limit FPS in Background (user-chosen 2026-12-25, a switch in 성능; rules in .claude/rules/frame-rate.md).
+// 백그라운드 프레임 제한 / Limit FPS in Background (user-chosen 2026-12-25, a switch in 성능; rules in .agents/skills/bap-guide/references/rules/frame-rate.md).
 // The game goes on drawing at its full limit while another window is in use (318 to 320 fps measured, 2026-12-25). Then V-Sync,
 // which ignores the frame rate, goes off and the frame rate to 30; both come back as they were with the focus. Nothing the game
 // saves is written. It works in PvP too, a display setting with no game information, so it runs before the PvP gate.
